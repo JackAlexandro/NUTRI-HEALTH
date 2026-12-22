@@ -254,7 +254,12 @@ const InteractiveCalendar = () => {
   );
 };
 
-function MuroDePago({ children, accesoReal }) {
+function MuroDePago({ children, accesoReal, correoUsuario }) {
+  // 🔗 Enlaces de checkout enlazados a la cuenta: llevan payer_email con el
+  // correo del usuario autenticado (si no hay correo, el enlace queda igual)
+  const enlaceCheckout = (planId) => correoUsuario
+    ? `https://www.mercadopago.com.mx/subscriptions/checkout?preapproval_plan_id=${planId}&payer_email=${encodeURIComponent(correoUsuario)}`
+    : `https://www.mercadopago.com.mx/subscriptions/checkout?preapproval_plan_id=${planId}`;
   // 1. Mientras el sistema consulta a Supabase (Estado inicial)
   if (accesoReal === null) {
     return (
@@ -283,10 +288,10 @@ function MuroDePago({ children, accesoReal }) {
         </p>
 
         <div className="flex flex-col gap-4">
-          <a href="https://www.mercadopago.com.mx/subscriptions/checkout?preapproval_plan_id=f79c4a0f10094a1599596b6881167b68" target="_blank" className="w-full bg-gray-50 text-gray-800 border-2 border-gray-200 py-3 rounded-2xl font-bold hover:bg-gray-100 transition shadow-sm">
+          <a href={enlaceCheckout('f79c4a0f10094a1599596b6881167b68')} target="_blank" className="w-full bg-gray-50 text-gray-800 border-2 border-gray-200 py-3 rounded-2xl font-bold hover:bg-gray-100 transition shadow-sm">
             Plan Estándar ($399 MXN)
           </a>
-          <a href="https://www.mercadopago.com.mx/subscriptions/checkout?preapproval_plan_id=2d6a32fbd9fb4af180556bec8af93e60" target="_blank" className="w-full bg-blue-600 text-white py-4 rounded-2xl font-black text-lg hover:bg-blue-700 transition shadow-lg flex items-center justify-center gap-2">
+          <a href={enlaceCheckout('2d6a32fbd9fb4af180556bec8af93e60')} target="_blank" className="w-full bg-blue-600 text-white py-4 rounded-2xl font-black text-lg hover:bg-blue-700 transition shadow-lg flex items-center justify-center gap-2">
             <Zap className="w-5 h-5 fill-current" /> ADQUIRIR PLAN PLUS ($799 MXN)
           </a>
         </div>
@@ -642,7 +647,7 @@ function MainApp({ externoEmail, userId }) { // 👈 Asegúrate que diga userId 
       // 💳 3. VERIFICAR PAGO EN SUPABASE
       const { data, error } = await supabase
         .from('suscripciones')
-        .select('estado_pago, plan_actual')
+        .select('estado_pago, plan_actual, fecha_vencimiento')
         .eq('correo_nutriologo', correoLimpio)
         .or('estado_pago.eq.approved,estado_pago.eq.authorized')
         .order('id', { ascending: false }) // 👈 NUEVO: Ordena del más nuevo al más viejo
@@ -657,13 +662,19 @@ function MainApp({ externoEmail, userId }) { // 👈 Asegúrate que diga userId 
         throw error;
       }
 
-      if (data) {
+      // 💳 3b. VIGENCIA: la suscripción solo cuenta si no ha vencido
+      // (sin fecha_vencimiento registrada se considera vigente)
+      const suscripcionVigente = !!data && (!data.fecha_vencimiento || new Date(data.fecha_vencimiento) >= new Date());
+      // ⭐ PLAN: Plus solo cuando plan_actual indica Plus
+      const esPlanPlus = !!data && typeof data.plan_actual === 'string' && data.plan_actual.toLowerCase().includes('plus');
+
+      if (suscripcionVigente) {
         console.log("✅ Suscripción activa encontrada:", data.plan_actual);
 
         setSuscripcionActiva(true);
         setPlanActual(data.plan_actual);
         setAccesoPermitido(true);
-        setHasPlusPlan(true);
+        setHasPlusPlan(esPlanPlus);
         setDiasTrialRestantes('PRO');
       } else {
         // Si data es null, la consola dirá que no encontró nada
@@ -690,7 +701,7 @@ function MainApp({ externoEmail, userId }) { // 👈 Asegúrate que diga userId 
         console.log(`📅 Días usados: ${diasTranscurridos}. ¿Trial válido?: ${esValidoTrial}`);
 
         setAccesoPermitido(esValidoTrial);
-        setHasPlusPlan(esValidoTrial);
+        setHasPlusPlan(false); // ⏳ El trial da acceso normal, nunca Plus
       }
     } catch (err) {
       console.error("❌ Error crítico validando acceso:", err);
@@ -3190,7 +3201,7 @@ function MainApp({ externoEmail, userId }) { // 👈 Asegúrate que diga userId 
   }
 
   return (
-    <MuroDePago accesoReal={accesoPermitido}>
+    <MuroDePago accesoReal={accesoPermitido} correoUsuario={usuarioEmail}>
       <div className={`flex bg-gray-50 font-sans text-gray-900 overflow-hidden ${isFullscreen ? 'fixed inset-0 z-[99999] w-screen h-screen m-0 p-0' : 'h-screen w-full relative'}`}>
 
         {alertMessage && (
@@ -4862,7 +4873,7 @@ function doGet(e) {
 
                         <div className="flex flex-col gap-2 mt-4">
                           <a
-                            href="https://www.mercadopago.com.mx/subscriptions/checkout?preapproval_plan_id=f79c4a0f10094a1599596b6881167b68"
+                            href={usuarioEmail ? `https://www.mercadopago.com.mx/subscriptions/checkout?preapproval_plan_id=f79c4a0f10094a1599596b6881167b68&payer_email=${encodeURIComponent(usuarioEmail)}` : "https://www.mercadopago.com.mx/subscriptions/checkout?preapproval_plan_id=f79c4a0f10094a1599596b6881167b68"}
                             target="_blank"
                             rel="noopener noreferrer"
                             className="block text-center w-full bg-gray-50 text-gray-700 border border-gray-200 py-2.5 rounded-xl text-[9px] font-black hover:bg-gray-100 transition-colors uppercase"
@@ -4871,7 +4882,7 @@ function doGet(e) {
                           </a>
 
                           <a
-                            href="https://www.mercadopago.com.mx/subscriptions/checkout?preapproval_plan_id=2d6a32fbd9fb4af180556bec8af93e60"
+                            href={usuarioEmail ? `https://www.mercadopago.com.mx/subscriptions/checkout?preapproval_plan_id=2d6a32fbd9fb4af180556bec8af93e60&payer_email=${encodeURIComponent(usuarioEmail)}` : "https://www.mercadopago.com.mx/subscriptions/checkout?preapproval_plan_id=2d6a32fbd9fb4af180556bec8af93e60"}
                             target="_blank"
                             rel="noopener noreferrer"
                             className="block text-center w-full bg-emerald-600 text-white py-2.5 rounded-xl text-[9px] font-black hover:bg-emerald-700 transition-colors shadow-md border border-emerald-500 uppercase"
