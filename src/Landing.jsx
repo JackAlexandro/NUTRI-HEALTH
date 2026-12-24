@@ -67,23 +67,23 @@ export default function Landing({ onLogin, onRegister }) {
 
       {/* ---------- BARRA SUPERIOR FIJA ---------- */}
       <header className="fixed top-0 inset-x-0 z-50 bg-white/92 backdrop-blur border-b border-emerald-900/10 shadow-[0_1px_12px_rgba(0,96,69,0.06)]">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <img src="/icon-512.png" alt="Nutri Health" className="w-9 h-9 rounded-xl shadow-sm shrink-0" />
-            <span className="font-black text-lg tracking-tight text-slate-800 whitespace-nowrap">
+        <div className="max-w-6xl mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-2 sm:gap-3">
+          <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+            <img src="/icon-512.png" alt="Nutri Health" className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl shadow-sm shrink-0" />
+            <span className="hidden min-[480px]:block font-black text-base sm:text-lg tracking-tight text-slate-800 whitespace-nowrap">
               NUTRI <span className="text-emerald-600">HEALTH</span>
             </span>
           </div>
-          <nav className="flex items-center gap-2 sm:gap-3 shrink-0">
+          <nav className="flex items-center gap-1.5 sm:gap-3 shrink-0">
             <button
               onClick={onLogin}
-              className="px-3.5 sm:px-5 py-2.5 rounded-full font-bold text-sm text-[#006045] border-2 border-emerald-600/30 hover:border-emerald-600 hover:bg-emerald-50 transition-all"
+              className="whitespace-nowrap px-2.5 py-2 text-xs min-[480px]:px-3.5 min-[480px]:text-sm sm:px-5 sm:py-2.5 rounded-full font-bold text-[#006045] border-2 border-emerald-600/30 hover:border-emerald-600 hover:bg-emerald-50 transition-all"
             >
               Iniciar sesión
             </button>
             <button
               onClick={onRegister}
-              className="px-3.5 sm:px-5 py-2.5 rounded-full font-bold text-sm text-white bg-emerald-600 hover:bg-emerald-700 shadow-md shadow-emerald-600/25 transition-all"
+              className="whitespace-nowrap px-2.5 py-2 text-xs min-[480px]:px-3.5 min-[480px]:text-sm sm:px-5 sm:py-2.5 rounded-full font-bold text-white bg-emerald-600 hover:bg-emerald-700 shadow-md shadow-emerald-600/25 transition-all"
             >
               Empezar ahora
             </button>
