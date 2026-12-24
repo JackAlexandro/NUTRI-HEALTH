@@ -215,9 +215,59 @@ export const calculateSomatotype = (measurements) => {
   };
 };
 
+// Las finanzas de un registro NO viven en un campo superior: handleSave las
+// guarda dentro de `extras`, serializado en el string `portionsJSON` del
+// payload (datos.portionsJSON → extras.finance). También se acepta un
+// `finance` superior si algún origen (Sheets) ya lo trae desempacado.
+const getRecordFinance = (record) => {
+  if (record?.finance) return record.finance;
+  try {
+    const raw = record?.portionsJSON || record?.PortionsJSON;
+    const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    return parsed?.extras?.finance || null;
+  } catch {
+    return null;
+  }
+};
+
+// La fecha del registro es la fecha real de guardado: handleSave la genera al
+// guardar (insertar o editar) y queda en `datos.fecha` / columna `fecha`.
+// Llega como texto localizado (p. ej. "12/24/2026" en-US o "24/12/2026"
+// es-MX); se interpreta detectando qué parte no puede ser mes y, si ambas
+// pueden, se asume día/mes (es-MX). Respaldo: created_at de la fila.
+const parseRecordDate = (value) => {
+  if (!value) return null;
+  if (value instanceof Date) return isNaN(value) ? null : value;
+  const text = String(value).trim();
+  const iso = text.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (iso) return new Date(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3]));
+  const slash = text.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+  if (slash) {
+    const a = Number(slash[1]);
+    const b = Number(slash[2]);
+    const year = Number(slash[3]);
+    let day;
+    let month;
+    if (a > 12 && b <= 12) { day = a; month = b; } else if (b > 12 && a <= 12) { month = a; day = b; } else { day = a; month = b; }
+    const parsed = new Date(year, month - 1, day);
+    return isNaN(parsed) ? null : parsed;
+  }
+  const parsed = new Date(text);
+  return isNaN(parsed) ? null : parsed;
+};
+
 const BusinessDashboard = ({ historyData }) => {
+  // «Ingresos del Mes»: solo dinero realmente cobrado (estado «Pagado») de
+  // registros guardados en el mes en curso. Lo «Pendiente» es cobranza por
+  // recibir, no ingreso.
+  const now = new Date();
   const monthlyRevenue = historyData.reduce((acc, current) => {
-    return acc + (parseFloat(current.finance?.monto) || 0);
+    const finance = getRecordFinance(current);
+    if (!finance) return acc;
+    if (String(finance.estado || '').trim().toLowerCase() !== 'pagado') return acc;
+    const recordDate = parseRecordDate(current.fecha || current.Fecha) || parseRecordDate(current.dbCreatedAt || current.created_at);
+    if (!recordDate || recordDate.getFullYear() !== now.getFullYear() || recordDate.getMonth() !== now.getMonth()) return acc;
+    return acc + (parseFloat(finance.monto) || 0);
   }, 0);
   const activePatientsCount = new Set(historyData.map(p => p.Nombre || p.nombre || p.Name)).size;
 
