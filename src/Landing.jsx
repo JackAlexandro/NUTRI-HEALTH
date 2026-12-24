@@ -1,0 +1,292 @@
+import React from 'react';
+import {
+  ClipboardList, Ruler, Calculator, Utensils, TrendingUp, Sparkles,
+  Check, MonitorSmartphone, ShieldCheck, Zap, ArrowRight, HeartPulse
+} from 'lucide-react';
+
+// ============================================================================
+// PORTADA PÚBLICA DE NUTRI HEALTH
+// Pantalla inicial para visitantes sin sesión: explica qué es la plataforma,
+// qué incluye, los planes y cómo se usa (web y app instalable).
+// Los botones llevan al acceso/registro existente (props onLogin / onRegister).
+// ============================================================================
+
+const HERRAMIENTAS = [
+  {
+    icon: ClipboardList,
+    titulo: 'Historia clínica',
+    texto: 'El expediente completo de cada paciente: antecedentes, hábitos, laboratorios y evolución, organizado y siempre a la mano.'
+  },
+  {
+    icon: Ruler,
+    titulo: 'Antropometría y composición corporal',
+    texto: 'Pliegues, perímetros y diámetros con cálculo de porcentaje de grasa, masa muscular y somatotipo.'
+  },
+  {
+    icon: Calculator,
+    titulo: 'Cálculo de energía y requerimientos',
+    texto: 'Harris-Benedict y Mifflin-St Jeor: gasto energético, macros y requerimientos en segundos, con fórmulas validadas.'
+  },
+  {
+    icon: Utensils,
+    titulo: 'Planes de alimentación',
+    texto: 'Cuadro dietosintético, distribución por tiempos de comida y menús listos para entregar a tu paciente.'
+  },
+  {
+    icon: TrendingUp,
+    titulo: 'Seguimiento de pacientes',
+    texto: 'Tu cartera de pacientes con su historial y progreso en un solo lugar, sin hojas sueltas ni archivos perdidos.'
+  },
+  {
+    icon: Sparkles,
+    titulo: 'Herramientas Plus',
+    texto: 'Agenda y calendario, cobranza y finanzas, rutinas de entrenamiento, lectura de laboratorios con IA, WhatsApp integrado y más.'
+  }
+];
+
+const INCLUYE_ESTANDAR = [
+  'Historia clínica completa',
+  'Antropometría y composición corporal',
+  'Cálculo de energía y requerimientos',
+  'Planes de alimentación y menús',
+  'Seguimiento de pacientes'
+];
+
+const INCLUYE_PLUS = [
+  'Todo lo del plan Estándar',
+  'Agenda y calendario de citas',
+  'Cobranza y finanzas de tu consulta',
+  'Rutinas de entrenamiento en la nube',
+  'Lectura de laboratorios con IA (OCR)',
+  'WhatsApp integrado, recetario privado y recall 24 h'
+];
+
+export default function Landing({ onLogin, onRegister }) {
+  return (
+    <div className="min-h-screen bg-white text-slate-800 font-sans antialiased">
+
+      {/* ---------- BARRA SUPERIOR FIJA ---------- */}
+      <header className="fixed top-0 inset-x-0 z-50 bg-white/92 backdrop-blur border-b border-emerald-900/10 shadow-[0_1px_12px_rgba(0,96,69,0.06)]">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <img src="/icon-512.png" alt="Nutri Health" className="w-9 h-9 rounded-xl shadow-sm shrink-0" />
+            <span className="font-black text-lg tracking-tight text-slate-800 whitespace-nowrap">
+              NUTRI <span className="text-emerald-600">HEALTH</span>
+            </span>
+          </div>
+          <nav className="flex items-center gap-2 sm:gap-3 shrink-0">
+            <button
+              onClick={onLogin}
+              className="px-3.5 sm:px-5 py-2.5 rounded-full font-bold text-sm text-[#006045] border-2 border-emerald-600/30 hover:border-emerald-600 hover:bg-emerald-50 transition-all"
+            >
+              Iniciar sesión
+            </button>
+            <button
+              onClick={onRegister}
+              className="px-3.5 sm:px-5 py-2.5 rounded-full font-bold text-sm text-white bg-emerald-600 hover:bg-emerald-700 shadow-md shadow-emerald-600/25 transition-all"
+            >
+              Empezar ahora
+            </button>
+          </nav>
+        </div>
+      </header>
+
+      {/* ---------- HÉROE ---------- */}
+      <section className="pt-32 sm:pt-36 pb-16 sm:pb-20 px-4 sm:px-6 bg-gradient-to-b from-emerald-50 via-white to-white">
+        <div className="max-w-3xl mx-auto text-center">
+          <img
+            src="/icon-512.png"
+            alt="Logo de Nutri Health"
+            className="w-24 h-24 sm:w-28 sm:h-28 rounded-[1.8rem] shadow-xl shadow-emerald-600/20 mx-auto mb-7"
+          />
+          <p className="text-[11px] sm:text-xs font-black uppercase tracking-[0.25em] text-emerald-600 mb-4">
+            Plataforma clínica para nutriólogos
+          </p>
+          <h1 className="text-4xl sm:text-5xl font-black tracking-tight text-slate-900 leading-[1.08] mb-5">
+            Atiende pacientes, calcula y haz crecer tu consulta.{' '}
+            <span className="text-emerald-600">Todo en un solo lugar.</span>
+          </h1>
+          <p className="text-base sm:text-lg text-slate-500 font-medium leading-relaxed max-w-2xl mx-auto mb-9">
+            Nutri Health es la plataforma profesional que reúne tu historia clínica, la antropometría,
+            el cálculo de requerimientos y los planes de alimentación de tus pacientes, sin hojas de
+            cálculo sueltas ni papeles.
+          </p>
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
+            <button
+              onClick={onRegister}
+              className="w-full sm:w-auto px-8 py-4 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white font-black text-base shadow-lg shadow-emerald-600/30 transition-all flex items-center justify-center gap-2"
+            >
+              Empezar mi prueba gratuita <ArrowRight size={19} />
+            </button>
+            <button
+              onClick={onLogin}
+              className="w-full sm:w-auto px-8 py-4 rounded-full bg-white border-2 border-slate-200 hover:border-emerald-600 hover:text-[#006045] text-slate-600 font-bold text-base transition-all"
+            >
+              Ya tengo cuenta
+            </button>
+          </div>
+          <p className="mt-5 text-xs sm:text-sm font-bold text-slate-400 uppercase tracking-widest">
+            14 días de prueba gratis · Sin tarjeta · Cancela cuando quieras
+          </p>
+        </div>
+      </section>
+
+      {/* ---------- QUÉ RECIBES ---------- */}
+      <section className="py-16 sm:py-20 px-4 sm:px-6">
+        <div className="max-w-6xl mx-auto">
+          <div className="text-center max-w-2xl mx-auto mb-12">
+            <h2 className="text-3xl sm:text-4xl font-black tracking-tight text-slate-900 mb-3">
+              Todo lo que recibes
+            </h2>
+            <p className="text-slate-500 font-medium text-base sm:text-lg">
+              Las herramientas reales de tu consulta diaria, integradas en una sola plataforma.
+            </p>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+            {HERRAMIENTAS.map(({ icon: Icon, titulo, texto }) => (
+              <article
+                key={titulo}
+                className="bg-white border border-slate-100 rounded-3xl p-7 shadow-[0_4px_24px_rgba(0,96,69,0.06)] hover:shadow-[0_10px_36px_rgba(0,96,69,0.12)] hover:-translate-y-0.5 transition-all"
+              >
+                <div className="w-12 h-12 rounded-2xl bg-emerald-100 text-[#006045] flex items-center justify-center mb-4">
+                  <Icon size={24} />
+                </div>
+                <h3 className="font-black text-lg text-slate-800 mb-1.5">{titulo}</h3>
+                <p className="text-sm text-slate-500 font-medium leading-relaxed">{texto}</p>
+              </article>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* ---------- PLANES ---------- */}
+      <section className="py-16 sm:py-20 px-4 sm:px-6 bg-emerald-50/70">
+        <div className="max-w-5xl mx-auto">
+          <div className="text-center max-w-2xl mx-auto mb-12">
+            <h2 className="text-3xl sm:text-4xl font-black tracking-tight text-slate-900 mb-3">
+              Planes claros, sin sorpresas
+            </h2>
+            <p className="text-slate-500 font-medium text-base sm:text-lg">
+              Empieza con <strong className="text-[#006045]">14 días de prueba gratuita</strong> y
+              elige tu plan cuando estés listo. El pago se realiza dentro de la app, de forma segura con Mercado Pago.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-stretch max-w-4xl mx-auto">
+            {/* Estándar */}
+            <article className="bg-white rounded-[2rem] border-2 border-slate-100 p-8 flex flex-col shadow-[0_4px_24px_rgba(0,96,69,0.05)]">
+              <h3 className="font-black text-xl text-slate-800">Estándar</h3>
+              <p className="text-sm font-medium text-slate-400 mt-1 mb-6">Lo esencial para tu consulta diaria</p>
+              <p className="mb-7">
+                <span className="text-5xl font-black text-slate-900">$399</span>
+                <span className="font-bold text-slate-400"> MXN / mes</span>
+              </p>
+              <ul className="space-y-3 mb-8">
+                {INCLUYE_ESTANDAR.map(item => (
+                  <li key={item} className="flex items-start gap-2.5 text-sm font-medium text-slate-600">
+                    <Check size={18} className="text-emerald-500 shrink-0 mt-0.5" /> {item}
+                  </li>
+                ))}
+              </ul>
+              <button
+                onClick={onRegister}
+                className="mt-auto w-full py-3.5 rounded-full border-2 border-emerald-600 text-[#006045] font-black hover:bg-emerald-50 transition-all"
+              >
+                Empezar prueba gratuita
+              </button>
+            </article>
+
+            {/* Plus */}
+            <article className="relative bg-[#006045] rounded-[2rem] p-8 flex flex-col shadow-xl shadow-emerald-900/25 text-white">
+              <span className="absolute -top-3.5 right-8 bg-amber-400 text-emerald-950 text-[11px] font-black uppercase tracking-widest px-3.5 py-1.5 rounded-full flex items-center gap-1 shadow">
+                <Zap size={12} className="fill-current" /> Más completo
+              </span>
+              <h3 className="font-black text-xl">Plus</h3>
+              <p className="text-sm font-medium text-emerald-200 mt-1 mb-6">Toda la plataforma, sin límites</p>
+              <p className="mb-7">
+                <span className="text-5xl font-black">$799</span>
+                <span className="font-bold text-emerald-200"> MXN / mes</span>
+              </p>
+              <ul className="space-y-3 mb-8">
+                {INCLUYE_PLUS.map(item => (
+                  <li key={item} className="flex items-start gap-2.5 text-sm font-medium text-emerald-50">
+                    <Check size={18} className="text-emerald-300 shrink-0 mt-0.5" /> {item}
+                  </li>
+                ))}
+              </ul>
+              <button
+                onClick={onRegister}
+                className="mt-auto w-full py-3.5 rounded-full bg-white text-[#006045] font-black hover:bg-emerald-50 transition-all shadow-lg"
+              >
+                Empezar prueba gratuita
+              </button>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      {/* ---------- WEB Y APP ---------- */}
+      <section className="py-16 sm:py-20 px-4 sm:px-6">
+        <div className="max-w-4xl mx-auto text-center">
+          <div className="w-14 h-14 rounded-2xl bg-emerald-100 text-[#006045] flex items-center justify-center mx-auto mb-5">
+            <MonitorSmartphone size={28} />
+          </div>
+          <h2 className="text-3xl sm:text-4xl font-black tracking-tight text-slate-900 mb-4">
+            En la web y en tu celular
+          </h2>
+          <p className="text-slate-500 font-medium text-base sm:text-lg leading-relaxed max-w-2xl mx-auto mb-4">
+            Nutri Health funciona en cualquier navegador y también puedes{' '}
+            <strong className="text-[#006045]">instalarla como app en tu celular</strong> (Android o iPhone)
+            directamente desde este mismo sitio, sin tiendas ni descargas complicadas: entra desde tu
+            navegador y elige <em>«Instalar app»</em> o <em>«Agregar a pantalla de inicio»</em>.
+          </p>
+          <p className="text-slate-500 font-medium text-base sm:text-lg">
+            La misma cuenta y la misma plataforma, estés donde estés.
+          </p>
+          <div className="mt-8 flex items-center justify-center gap-2 text-sm font-bold text-[#006045]">
+            <ShieldCheck size={18} /> Tus datos y los de tus pacientes, protegidos con tu cuenta personal.
+          </div>
+        </div>
+      </section>
+
+      {/* ---------- CTA FINAL ---------- */}
+      <section className="px-4 sm:px-6 pb-16 sm:pb-20">
+        <div className="max-w-5xl mx-auto bg-emerald-900 rounded-[2.5rem] px-6 py-14 sm:p-16 text-center text-white relative overflow-hidden">
+          <HeartPulse className="absolute -right-8 -bottom-8 w-48 h-48 text-emerald-800/60" />
+          <h2 className="relative text-3xl sm:text-4xl font-black tracking-tight mb-4">
+            ¿Listo para modernizar tu consulta?
+          </h2>
+          <p className="relative text-emerald-100 font-medium text-base sm:text-lg max-w-xl mx-auto mb-8">
+            Crea tu cuenta en minutos y prueba Nutri Health gratis durante 14 días.
+          </p>
+          <button
+            onClick={onRegister}
+            className="relative px-9 py-4 rounded-full bg-white text-[#006045] font-black text-base shadow-xl hover:bg-emerald-50 transition-all inline-flex items-center gap-2"
+          >
+            Crear mi cuenta <ArrowRight size={19} />
+          </button>
+        </div>
+      </section>
+
+      {/* ---------- PIE ---------- */}
+      <footer className="bg-emerald-950 text-emerald-200/80 px-4 sm:px-6 py-10">
+        <div className="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-5">
+          <div className="flex items-center gap-2.5">
+            <img src="/icon-512.png" alt="Nutri Health" className="w-8 h-8 rounded-lg" />
+            <div className="leading-tight">
+              <p className="font-black text-white text-sm">NUTRI <span className="text-emerald-400">HEALTH</span></p>
+              <p className="text-[11px] font-medium">Plataforma profesional para nutriólogos</p>
+            </div>
+          </div>
+          <nav className="flex items-center gap-6 text-sm font-bold">
+            <a href="/privacidad.html" className="hover:text-white transition-colors">Aviso de privacidad</a>
+            <a href="/eliminar-cuenta.html" className="hover:text-white transition-colors">Eliminar mi cuenta</a>
+          </nav>
+        </div>
+        <p className="text-center text-[11px] font-medium text-emerald-200/50 mt-7">
+          © {new Date().getFullYear()} Nutri Health. Todos los derechos reservados.
+        </p>
+      </footer>
+    </div>
+  );
+}
