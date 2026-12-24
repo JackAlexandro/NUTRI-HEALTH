@@ -2,7 +2,7 @@ import React, { useState, useMemo, useEffect, useRef } from 'react';
 import {
   User, Key, CheckCircle, Mail, Activity, Calculator, PieChart, Utensils, Save, Menu, ChevronRight, ChevronLeft,
   UserCircle2, ArrowRight, PlusCircle, ShieldQuestion, X, Zap, BookOpen, Loader2, Printer, Download, FileText, Maximize, Minimize, Lock,
-  Database, ExternalLink, Settings, UserSearch, Search, Edit, Camera, Trash2, Upload, RefreshCcw, RefreshCw, Eye, MapPin, LineChart,
+  Database, ExternalLink, Settings, UserSearch, Search, Edit, Camera, Trash2, Upload, RefreshCcw, RefreshCw, Eye, MapPin, LineChart, LogOut,
   TestTube, MessageCircle, Clock, CalendarDays, Calendar, Dumbbell, ChevronDown, ChevronUp, DollarSign, ShoppingCart, Hash, BarChart, ShoppingBag,
   Scan, Tag, Bookmark, FolderOpen, PanelRightOpen, PanelRightClose, Sparkles
 } from 'lucide-react';
@@ -486,7 +486,123 @@ const LoginNutriHealth = ({ onComplete, isDarkMode, initialUser, initialMode, on
   );
 };
 
-function MainApp({ externoEmail, userId }) { // 👈 Asegúrate que diga userId aquí
+// --- BLOQUEO CON NIP ---
+// Bloquear NO cierra la sesión de Supabase: solo oculta la app tras un NIP de
+// 4 dígitos para volver rápido sin escribir correo y contraseña.
+// El NIP se guarda SOLO con hash (SHA-256 + sal aleatoria), nunca en texto
+// plano, asociado a la cuenta (userId) en este dispositivo (localStorage).
+const nipStorageKey = (userId) => `nutri_nip_${userId || 'anon'}`;
+
+const nipHash = async (nip, salt) => {
+  if (window.crypto && crypto.subtle) {
+    const data = new TextEncoder().encode(`${salt}:${nip}`);
+    const digest = await crypto.subtle.digest('SHA-256', data);
+    return Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2, '0')).join('');
+  }
+  // Respaldo para contextos sin crypto.subtle (no debería ocurrir en https)
+  let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+  const texto = `${salt}:${nip}`;
+  for (let i = 0; i < texto.length; i++) {
+    const ch = texto.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 2654435761);
+    h2 = Math.imul(h2 ^ ch, 1597334677);
+  }
+  return `fb${(h1 >>> 0).toString(16)}${(h2 >>> 0).toString(16)}`;
+};
+
+const leerNipGuardado = (userId) => {
+  try {
+    const raw = localStorage.getItem(nipStorageKey(userId));
+    return raw ? JSON.parse(raw) : null;
+  } catch { return null; }
+};
+
+const guardarNip = async (userId, nip) => {
+  const salt = Array.from(crypto.getRandomValues(new Uint8Array(16))).map(b => b.toString(16).padStart(2, '0')).join('');
+  const hash = await nipHash(nip, salt);
+  localStorage.setItem(nipStorageKey(userId), JSON.stringify({ salt, hash }));
+};
+
+const verificarNip = async (userId, nip) => {
+  const guardado = leerNipGuardado(userId);
+  if (!guardado || !guardado.salt || !guardado.hash) return false;
+  return (await nipHash(nip, guardado.salt)) === guardado.hash;
+};
+
+// Pantalla de bloqueo: pide el NIP del usuario actual. Tras 5 intentos
+// fallidos sale del bloqueo y exige el ingreso completo (correo + contraseña).
+const PantallaBloqueo = ({ email, userId, onUnlock, onUsePassword, onSignOut }) => {
+  const [nip, setNip] = useState('');
+  const [intentos, setIntentos] = useState(0);
+  const [error, setError] = useState('');
+  const [verificando, setVerificando] = useState(false);
+
+  const intentarDesbloqueo = async (e) => {
+    e.preventDefault();
+    if (!/^\d{4}$/.test(nip) || verificando) return;
+    setVerificando(true);
+    const ok = await verificarNip(userId, nip);
+    if (ok) { onUnlock(); return; }
+    const nuevosIntentos = intentos + 1;
+    setIntentos(nuevosIntentos);
+    setNip('');
+    setVerificando(false);
+    if (nuevosIntentos >= 5) {
+      // Demasiados intentos fallidos: se abandona el bloqueo y se pide el
+      // ingreso completo con correo y contraseña.
+      onUsePassword();
+      return;
+    }
+    setError(`NIP incorrecto. Te quedan ${5 - nuevosIntentos} intento(s).`);
+  };
+
+  return (
+    <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-emerald-900/95 overflow-hidden">
+      <div className="w-full max-w-sm bg-white rounded-[3rem] shadow-2xl p-10 relative z-10">
+        <div className="text-center mb-8">
+          <div className="w-16 h-16 bg-emerald-100 rounded-full flex items-center justify-center mx-auto mb-4 text-emerald-600 shadow-inner">
+            <Lock size={28} />
+          </div>
+          <h2 className="text-2xl font-black text-gray-800">
+            NUTRI <span className="text-emerald-500">HEALTH</span>
+          </h2>
+          <p className="text-xs font-bold text-gray-400 mt-1 uppercase tracking-widest">Pantalla bloqueada</p>
+          {email && <p className="text-xs font-medium text-gray-500 mt-3">{email}</p>}
+          <p className="text-xs text-gray-400 mt-1">Escribe tu NIP de 4 dígitos para desbloquear.</p>
+        </div>
+
+        <form onSubmit={intentarDesbloqueo} className="space-y-4">
+          <input
+            type="password"
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            maxLength={4}
+            placeholder="••••"
+            className="w-full p-4 rounded-xl border-2 border-gray-50 bg-gray-50 text-center text-2xl tracking-[0.5em] font-black"
+            value={nip}
+            onChange={e => setNip(e.target.value.replace(/\D/g, '').slice(0, 4))}
+            autoFocus
+          />
+          {error && <p className="text-red-500 text-[10px] font-bold text-center uppercase">{error}</p>}
+          <button type="submit" disabled={verificando || nip.length !== 4} className="w-full py-4 bg-emerald-600 text-white font-black rounded-xl shadow-lg hover:bg-emerald-700 transition-all disabled:opacity-50">
+            {verificando ? '...' : 'DESBLOQUEAR'}
+          </button>
+        </form>
+
+        <div className="mt-6 text-center border-t border-gray-100 pt-4 flex flex-col gap-3">
+          <button type="button" onClick={onUsePassword} className="text-xs font-bold text-gray-400 hover:text-emerald-600 transition-colors">
+            ¿No recuerdas tu NIP? Usa tu contraseña
+          </button>
+          <button type="button" onClick={onSignOut} className="text-[10px] font-black text-gray-400 hover:text-red-500 transition-colors uppercase tracking-widest">
+            Cerrar sesión
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que diga userId aquí
   const { t, i18n } = useTranslation();
   const cambiarIdioma = (lng) => i18n.changeLanguage(lng);
 
@@ -506,6 +622,49 @@ function MainApp({ externoEmail, userId }) { // 👈 Asegúrate que diga userId 
   const [usuarioEmail, setUsuarioEmail] = useState(externoEmail || "");
   const [hasPlusPlan, setHasPlusPlan] = useState(false);
   const [isAuthenticated, setIsAuthenticated] = useState(true); // 👈 Si MainApp se montó, es porque ya está autenticado
+
+  // --- BLOQUEO CON NIP Y CIERRE DE SESIÓN REAL ---
+  const [isLocked, setIsLocked] = useState(false);
+  const [showNipSetup, setShowNipSetup] = useState(false);
+  const [nipNuevo, setNipNuevo] = useState('');
+  const [nipConfirmacion, setNipConfirmacion] = useState('');
+  const [nipSetupError, setNipSetupError] = useState('');
+
+  // Cierre de sesión REAL: signOut en Supabase + limpiar el estado de la app.
+  // destino: 'landing' (portada) o 'login' (ingreso completo directo).
+  const cerrarSesionReal = async (destino = 'landing') => {
+    try { await supabase.auth.signOut(); } catch (e) { /* la limpieza local va igual abajo */ }
+    localStorage.removeItem('nutri_auth');
+    if (onLogout) {
+      onLogout(destino);
+    } else {
+      window.location.reload();
+    }
+  };
+
+  const handleCerrarSesion = () => cerrarSesionReal('landing');
+
+  // Bloquear: la sesión sigue viva; solo se oculta la app tras el NIP.
+  // Si aún no hay NIP en este dispositivo, primero se crea (con confirmación).
+  const handleBloquear = () => {
+    if (leerNipGuardado(userId)) {
+      setIsLocked(true);
+    } else {
+      setNipNuevo('');
+      setNipConfirmacion('');
+      setNipSetupError('');
+      setShowNipSetup(true);
+    }
+  };
+
+  const handleCrearNipYBloquear = async (e) => {
+    e.preventDefault();
+    if (!/^\d{4}$/.test(nipNuevo)) { setNipSetupError('El NIP debe tener exactamente 4 dígitos.'); return; }
+    if (nipNuevo !== nipConfirmacion) { setNipSetupError('Los NIP no coinciden. Escríbelo dos veces igual.'); return; }
+    await guardarNip(userId, nipNuevo);
+    setShowNipSetup(false);
+    setIsLocked(true);
+  };
   // 👇 1. NUEVOS ESTADOS PARA EL BOTÓN "S" 👇
   const [diasTrialRestantes, setDiasTrialRestantes] = useState(0);
   const [mostrarInfoTrial, setMostrarInfoTrial] = useState(false);
@@ -2038,43 +2197,6 @@ function MainApp({ externoEmail, userId }) { // 👈 Asegúrate que diga userId 
     </div>
   );
 
-  // --- 4. SISTEMA DE AUTENTICACIÓN CENTRALIZADO ---
-  const handleLogin = async (e) => {
-    if (e) e.preventDefault();
-    setIsAuthenticating(true);
-    setAuthError('');
-
-    // Verificación de respaldo local (Fallback)
-    if (passwordInput.trim() === FALLBACK_PASSWORD) {
-      setIsAuthenticated(true);
-      localStorage.setItem('nutri_auth', 'true');
-      setIsAuthenticating(false);
-      return;
-    }
-
-    try {
-      // Intento de validación remota para sincronización de equipos
-      const urlFinal = `${ADMIN_PASSWORD_URL}?id=${APP_ID}`;
-      const response = await fetch(urlFinal);
-      if (!response.ok) throw new Error("Error de conexión con el servidor de licencias");
-
-      const data = await response.json();
-
-      if (passwordInput.trim() === String(data.password).trim()) {
-        setIsAuthenticated(true);
-        localStorage.setItem('nutri_auth', 'true');
-      } else {
-        setAuthError('Contraseña incorrecta. Verifica tus credenciales.');
-        setPasswordInput('');
-      }
-    } catch (error) {
-      console.warn("Fallo de validación remota, usando bypass de administrador local.");
-      setAuthError('Error de red. Intenta con la contraseña de emergencia.');
-    } finally {
-      setIsAuthenticating(false);
-    }
-  };
-
   // ==========================================
   // FUNCIONES DE RENDERIZADO DE LA INTERFAZ
   // ==========================================
@@ -3170,41 +3292,19 @@ function MainApp({ externoEmail, userId }) { // 👈 Asegúrate que diga userId 
     );
   }
 
-  if (!isAuthenticated) {
+  // Pantalla de bloqueo con NIP: la sesión de Supabase sigue viva, así que al
+  // desbloquear se vuelve directo a la app sin pedir correo y contraseña.
+  // (Antes aquí había un login interno con un contrato distinto al de
+  // LoginNutriHealth: su onComplete reventaba y el botón CONTINUAR no hacía
+  // nada hasta recargar la página. Ese era el fallo de reingreso reportado.)
+  if (isLocked) {
     return (
-      <LoginNutriHealth
-        isDarkMode={false}
-        onComplete={async (userData, setLoginError, setIsLoginLoading) => {
-          setIsLoginLoading(true);
-
-          // 1. Verificación de Respaldo Local (Tu contraseña de emergencia)
-          if (userData.password.trim() === FALLBACK_PASSWORD) {
-            setIsAuthenticated(true);
-            localStorage.setItem('nutri_auth', 'true');
-            setIsLoginLoading(false);
-            return;
-          }
-
-          // 2. Verificación Remota con tu Servidor
-          try {
-            const urlFinal = `${ADMIN_PASSWORD_URL}?id=${APP_ID}`;
-            const response = await fetch(urlFinal);
-            if (!response.ok) throw new Error("Error de conexión");
-
-            const data = await response.json();
-
-            if (userData.password.trim() === String(data.password).trim()) {
-              setIsAuthenticated(true);
-              localStorage.setItem('nutri_auth', 'true');
-            } else {
-              setLoginError('Contraseña incorrecta. Verifica tus credenciales.');
-            }
-          } catch (error) {
-            setLoginError('Error de red. Intenta con la contraseña de emergencia.');
-          } finally {
-            setIsLoginLoading(false);
-          }
-        }}
+      <PantallaBloqueo
+        email={usuarioEmail}
+        userId={userId}
+        onUnlock={() => setIsLocked(false)}
+        onUsePassword={() => cerrarSesionReal('login')}
+        onSignOut={handleCerrarSesion}
       />
     );
   }
@@ -3212,6 +3312,55 @@ function MainApp({ externoEmail, userId }) { // 👈 Asegúrate que diga userId 
   return (
     <MuroDePago accesoReal={accesoPermitido} correoUsuario={usuarioEmail}>
       <div className={`flex bg-gray-50 font-sans text-gray-900 overflow-hidden ${isFullscreen ? 'fixed inset-0 z-[99999] w-screen h-screen m-0 p-0' : 'h-screen w-full relative'}`}>
+
+        {/* MODAL: CREAR NIP DE BLOQUEO (solo la primera vez en este dispositivo) */}
+        {showNipSetup && (
+          <div className="fixed inset-0 bg-black/50 z-[10000] flex items-center justify-center p-4">
+            <div className="bg-white rounded-2xl p-6 max-w-sm w-full shadow-2xl animate-in zoom-in-95">
+              <div className="text-center mb-4">
+                <div className="w-12 h-12 bg-emerald-100 rounded-full flex items-center justify-center mx-auto mb-3 text-emerald-600">
+                  <Lock className="w-6 h-6" />
+                </div>
+                <h3 className="text-lg font-bold text-gray-900">Crea tu NIP de bloqueo</h3>
+                <p className="text-xs text-gray-500 mt-2 leading-relaxed">
+                  Es la primera vez que bloqueas en este dispositivo. Crea un NIP de 4 dígitos:
+                  con él desbloquearás la pantalla sin escribir tu correo y contraseña.
+                  Se guarda protegido (con hash), nunca en texto plano.
+                </p>
+              </div>
+              <form onSubmit={handleCrearNipYBloquear} className="space-y-3">
+                <input
+                  type="password"
+                  inputMode="numeric"
+                  autoComplete="new-password"
+                  maxLength={4}
+                  placeholder="NIP de 4 dígitos"
+                  className="w-full p-3 rounded-xl border-2 border-gray-100 bg-gray-50 text-center text-xl tracking-[0.5em] font-black"
+                  value={nipNuevo}
+                  onChange={e => setNipNuevo(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                  autoFocus
+                />
+                <input
+                  type="password"
+                  inputMode="numeric"
+                  autoComplete="new-password"
+                  maxLength={4}
+                  placeholder="Confirma tu NIP"
+                  className="w-full p-3 rounded-xl border-2 border-gray-100 bg-gray-50 text-center text-xl tracking-[0.5em] font-black"
+                  value={nipConfirmacion}
+                  onChange={e => setNipConfirmacion(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                />
+                {nipSetupError && <p className="text-red-500 text-[10px] font-bold text-center uppercase">{nipSetupError}</p>}
+                <button type="submit" className="w-full py-3 bg-emerald-600 text-white font-black rounded-xl hover:bg-emerald-700 transition-all">
+                  CREAR NIP Y BLOQUEAR
+                </button>
+                <button type="button" onClick={() => setShowNipSetup(false)} className="w-full py-2 text-xs font-bold text-gray-400 hover:text-gray-600 transition-colors">
+                  Cancelar
+                </button>
+              </form>
+            </div>
+          </div>
+        )}
 
         {alertMessage && (
           <div className="fixed inset-0 bg-black/50 z-[999999] flex items-center justify-center p-4">
@@ -3281,8 +3430,11 @@ function MainApp({ externoEmail, userId }) { // 👈 Asegúrate que diga userId 
               {isSaving ? <Loader2 className="w-3 h-3 mr-2 animate-spin" /> : <Save className="w-3 h-3 mr-2" />} {isSaving ? "Guardando..." : "Guardar"}
             </button>
 
-            <button onClick={() => { localStorage.removeItem('nutri_auth'); setIsAuthenticated(false); }} className="w-full flex items-center justify-center px-3 py-1.5 mt-2 bg-red-50 text-red-600 hover:bg-red-100 rounded-lg transition-colors text-[11px] font-bold border border-red-100">
-              <Lock className="w-3 h-3 mr-1.5" /> Bloquear Sistema
+            <button onClick={handleBloquear} className="w-full flex items-center justify-center px-3 py-1.5 mt-2 bg-amber-50 text-amber-700 hover:bg-amber-100 rounded-lg transition-colors text-[11px] font-bold border border-amber-100">
+              <Lock className="w-3 h-3 mr-1.5" /> Bloquear
+            </button>
+            <button onClick={handleCerrarSesion} className="w-full flex items-center justify-center px-3 py-1.5 bg-red-50 text-red-600 hover:bg-red-100 rounded-lg transition-colors text-[11px] font-bold border border-red-100">
+              <LogOut className="w-3 h-3 mr-1.5" /> Cerrar sesión
             </button>
           </div>
         </aside>
@@ -5297,6 +5449,29 @@ export default function App() {
     return () => { activo = false; };
   }, []);
 
+  // Cierre de sesión real: MainApp ya ejecutó el signOut en Supabase; aquí
+  // solo se limpia el estado raíz y se vuelve a la portada ('landing') o
+  // directo al ingreso completo ('login', p. ej. desde «Usar mi contraseña»).
+  const handleLogout = (destino = 'landing') => {
+    localStorage.removeItem('nutri_auth');
+    setSessionUser(null);
+    setAuthMode('login');
+    setAuthView(destino === 'login' ? 'login' : 'landing');
+  };
+
+  // Red de seguridad: si la sesión de Supabase se cierra por cualquier vía,
+  // la app regresa sola a la pantalla sin sesión (sin tocar authView, para no
+  // pisar el destino elegido por handleLogout).
+  useEffect(() => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
+      if (event === 'SIGNED_OUT') {
+        localStorage.removeItem('nutri_auth');
+        setSessionUser(null);
+      }
+    });
+    return () => subscription.unsubscribe();
+  }, []);
+
   if (checkingSession) {
     return (
       <div className="min-h-screen bg-[#006045] flex flex-col items-center justify-center gap-5 p-6">
@@ -5307,7 +5482,7 @@ export default function App() {
   }
 
   if (sessionUser) {
-    return <MainApp externoEmail={sessionUser.email} userId={sessionUser.id} />;
+    return <MainApp externoEmail={sessionUser.email} userId={sessionUser.id} onLogout={handleLogout} />;
   }
 
   if (authView === 'landing') {
