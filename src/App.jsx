@@ -783,6 +783,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
 
   const [isCameraOpen, setIsCameraOpen] = useState(false);
   const [cameraFacingMode, setCameraFacingMode] = useState('environment');
+  const [cameraError, setCameraError] = useState('');
   const videoRef = useRef(null);
   const canvasRef = useRef(null);
   const streamRef = useRef(null);
@@ -988,6 +989,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
     }
     setIsCameraOpen(true);
     setCameraFacingMode(mode);
+    setCameraError('');
     if (streamRef.current) streamRef.current.getTracks().forEach(t => t.stop());
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: mode } });
@@ -1006,6 +1008,59 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
   const stopCamera = () => {
     if (streamRef.current) streamRef.current.getTracks().forEach(t => t.stop());
     setIsCameraOpen(false);
+    setCameraError('');
+  };
+
+  // Capturar el frame actual del video: misma compresión que «Cargar Archivo»
+  // (máx. 300 px por lado, JPEG calidad 0.6) y mismo destino (patient.foto).
+  // Cualquier fallo muestra un mensaje dentro del modal; la app nunca se rompe.
+  const capturePhoto = () => {
+    try {
+      const video = videoRef.current;
+      const canvas = canvasRef.current;
+      if (!video || !canvas || !video.videoWidth || !video.videoHeight) {
+        setCameraError("La cámara aún no está lista. Espera un momento e inténtalo de nuevo.");
+        return;
+      }
+      let width = video.videoWidth;
+      let height = video.videoHeight;
+      const MAX_DIMENSION = 300;
+      if (width > height) {
+        if (width > MAX_DIMENSION) {
+          height *= MAX_DIMENSION / width;
+          width = MAX_DIMENSION;
+        }
+      } else {
+        if (height > MAX_DIMENSION) {
+          width *= MAX_DIMENSION / height;
+          height = MAX_DIMENSION;
+        }
+      }
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) throw new Error('Canvas sin contexto 2D');
+      ctx.drawImage(video, 0, 0, width, height);
+      const compressedBase64 = canvas.toDataURL('image/jpeg', 0.6);
+      setPatient(prev => ({ ...prev, foto: compressedBase64 }));
+      stopCamera();
+    } catch (err) {
+      console.error('Error al capturar la foto:', err);
+      setCameraError("No se pudo capturar la foto. Inténtalo de nuevo o cierra la cámara con la X.");
+    }
+  };
+
+  // Alternar entre cámara trasera ('environment') y frontal ('user')
+  // reiniciando el stream con el nuevo facingMode.
+  const toggleCamera = async () => {
+    try {
+      const nextMode = cameraFacingMode === 'environment' ? 'user' : 'environment';
+      setCameraError('');
+      await startCamera(nextMode);
+    } catch (err) {
+      console.error('Error al cambiar de cámara:', err);
+      setCameraError("No se pudo cambiar de cámara.");
+    }
   };
 
   const bodyComp = useMemo(() => {
@@ -4395,6 +4450,12 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                 className="w-full h-auto max-h-[70vh] object-contain bg-gray-900"
               ></video>
               <canvas ref={canvasRef} className="hidden"></canvas>
+
+              {cameraError && (
+                <div className="w-full bg-red-600 text-white text-xs font-bold text-center px-3 py-2">
+                  {cameraError}
+                </div>
+              )}
 
               <div className="absolute top-4 right-4">
                 <button onClick={stopCamera} className="bg-black/50 text-white p-2 rounded-full hover:bg-red-500 backdrop-blur-sm">
