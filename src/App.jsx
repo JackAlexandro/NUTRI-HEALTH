@@ -22,6 +22,9 @@ const supabaseKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
 // 3. CREACIÓN DEL CLIENTE (Aquí es donde te marcaba el error)
 export const supabase = createClient(supabaseUrl, supabaseKey);
 
+// Portada pública (landing) para visitantes sin sesión
+import Landing from './Landing.jsx';
+
 // 👇 CEREBRO DE IA ADAPTABLE PRO (EDICIÓN LANZAMIENTO) 👇
 const geminiApiKey = import.meta.env.VITE_GEMINI_API_KEY;
 
@@ -311,12 +314,13 @@ function MuroDePago({ children, accesoReal, correoUsuario }) {
 // ...
 
 // --- NUEVO COMPONENTE DE LOGIN CON RECUPERACIÓN DE CONTRASEÑA ---
-const LoginNutriHealth = ({ onComplete, isDarkMode, initialUser }) => {
+const LoginNutriHealth = ({ onComplete, isDarkMode, initialUser, initialMode, onBack }) => {
   const { t, i18n } = useTranslation();
   const cambiarIdioma = (lng) => i18n.changeLanguage(lng);
 
   // Agregamos el modo 'reset' para cuando el usuario ya viene del correo
-  const [authMode, setAuthMode] = useState('login');
+  // initialMode permite abrir directo en 'register' desde la portada pública
+  const [authMode, setAuthMode] = useState(initialMode || 'login');
   const [userData, setUserData] = useState(initialUser || { name: '', email: '', password: '', confirmPassword: '' });
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
@@ -464,6 +468,11 @@ const LoginNutriHealth = ({ onComplete, isDarkMode, initialUser }) => {
               <div className="text-xs font-medium text-gray-400">
                 ¿No tienes cuenta? <button type="button" onClick={() => { setAuthMode('register'); setError(''); setSuccessMsg(''); }} className="font-bold text-emerald-500 uppercase tracking-wide">Regístrate</button>
               </div>
+              {onBack && (
+                <button type="button" onClick={onBack} className="text-[10px] font-black text-gray-400 hover:text-emerald-600 transition-colors uppercase tracking-widest">
+                  ← Volver a la portada
+                </button>
+              )}
             </>
           ) : (
             <button type="button" onClick={() => { setAuthMode('login'); setError(''); setSuccessMsg(''); }} className="text-[10px] font-black text-gray-400 hover:text-emerald-600 transition-colors uppercase tracking-widest">
@@ -5263,19 +5272,63 @@ function doGet(e) {
 // --- AL FINAL DEL ARCHIVO ---
 export default function App() {
   const [sessionUser, setSessionUser] = useState(null);
+  // 'landing' = portada pública | 'login' = pantalla de acceso/registro
+  const [authView, setAuthView] = useState('landing');
+  const [authMode, setAuthMode] = useState('login'); // modo inicial del acceso: 'login' | 'register'
+  const [checkingSession, setCheckingSession] = useState(true);
+
+  // Si ya existe una sesión viva de Supabase, el usuario entra directo a la app.
+  // Si viene de un correo de recuperación (type=recovery), NO se entra directo:
+  // se muestra el acceso para que el login cambie a modo 'reset' como siempre.
+  useEffect(() => {
+    let activo = true;
+    const esRecuperacion = window.location.hash.includes('type=recovery');
+    if (esRecuperacion) setAuthView('login');
+    supabase.auth.getSession()
+      .then(({ data }) => {
+        if (!activo) return;
+        if (data.session && !esRecuperacion) {
+          localStorage.setItem('nutri_auth', 'true');
+          setSessionUser(data.session.user);
+        }
+        setCheckingSession(false);
+      })
+      .catch(() => { if (activo) setCheckingSession(false); });
+    return () => { activo = false; };
+  }, []);
+
+  if (checkingSession) {
+    return (
+      <div className="min-h-screen bg-[#006045] flex flex-col items-center justify-center gap-5 p-6">
+        <img src="/icon-512.png" alt="Nutri Health" className="w-20 h-20 rounded-[1.4rem] shadow-2xl" />
+        <p className="text-emerald-100 font-black uppercase tracking-[0.25em] text-xs animate-pulse">Cargando Nutri Health…</p>
+      </div>
+    );
+  }
+
+  if (sessionUser) {
+    return <MainApp externoEmail={sessionUser.email} userId={sessionUser.id} />;
+  }
+
+  if (authView === 'landing') {
+    return (
+      <Landing
+        onLogin={() => { setAuthMode('login'); setAuthView('login'); }}
+        onRegister={() => { setAuthMode('register'); setAuthView('login'); }}
+      />
+    );
+  }
 
   return (
-    <>
-      {!sessionUser ? (
-        <LoginNutriHealth onComplete={(user) => {
-          // Guardamos en localStorage para que otras partes del código no se rompan
-          localStorage.setItem('nutri_auth', 'true');
-          setSessionUser(user);
-        }} />
-      ) : (
-        <MainApp externoEmail={sessionUser.email} userId={sessionUser.id} />
-      )}
-    </>
+    <LoginNutriHealth
+      initialMode={authMode}
+      onBack={() => setAuthView('landing')}
+      onComplete={(user) => {
+        // Guardamos en localStorage para que otras partes del código no se rompan
+        localStorage.setItem('nutri_auth', 'true');
+        setSessionUser(user);
+      }}
+    />
   );
 }
 console.log("Despierta Vercel V2.8");
