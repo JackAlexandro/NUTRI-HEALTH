@@ -307,7 +307,36 @@ const InteractiveCalendar = () => {
   );
 };
 
+// 🌐 CONTEXTO PLAY: dentro de la app Android (TWA de Google Play) no debe
+// mostrarse ningún botón, enlace o flujo hacia el checkout de Mercado Pago.
+// La marca se activa por el referrer android-app:// de la TWA o con el
+// interruptor ?play=1 (y se quita con ?play=0) y persiste en localStorage.
+const AVISO_CONTEXTO_PLAY = 'En la aplicación las suscripciones estarán disponibles muy pronto. Gracias por tu paciencia.';
+
+function detectarContextoPlay() {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('play') === '1') {
+      localStorage.setItem('nh_contexto_play', '1');
+    } else if (params.get('play') === '0') {
+      localStorage.removeItem('nh_contexto_play');
+    } else if (document.referrer && document.referrer.startsWith('android-app://')) {
+      localStorage.setItem('nh_contexto_play', '1');
+    }
+    return localStorage.getItem('nh_contexto_play') === '1';
+  } catch (e) {
+    return false;
+  }
+}
+
+function useContextoPlay() {
+  const [esContextoPlay] = useState(() => detectarContextoPlay());
+  return esContextoPlay;
+}
+
+
 function MuroDePago({ children, accesoReal, correoUsuario }) {
+  const esContextoPlay = useContextoPlay();
   // 🔗 Enlaces de checkout enlazados a la cuenta: llevan payer_email con el
   // correo del usuario autenticado (si no hay correo, el enlace queda igual)
   const enlaceCheckout = (planId) => correoUsuario
@@ -340,6 +369,10 @@ function MuroDePago({ children, accesoReal, correoUsuario }) {
           Tu suscripción a **Nutri Health Pro** no está activa o el pago está pendiente de procesar.
         </p>
 
+        {esContextoPlay ? (
+          <p className="text-gray-600 text-base font-medium leading-relaxed bg-gray-50 border border-gray-200 rounded-2xl p-4">{AVISO_CONTEXTO_PLAY}</p>
+        ) : (
+          <>
         <div className="flex flex-col gap-4">
           <a href={enlaceCheckout('f79c4a0f10094a1599596b6881167b68')} target="_blank" className="w-full bg-gray-50 text-gray-800 border-2 border-gray-200 py-3 rounded-2xl font-bold hover:bg-gray-100 transition shadow-sm">
             Plan Estándar ($399 MXN)
@@ -348,6 +381,8 @@ function MuroDePago({ children, accesoReal, correoUsuario }) {
             <Zap className="w-5 h-5 fill-current" /> ADQUIRIR PLAN PLUS ($799 MXN)
           </a>
         </div>
+          </>
+        )}
         <p className="mt-6 text-[10px] text-gray-400 font-bold uppercase tracking-widest">
           Si ya pagaste, espera 2 minutos y refresca la página.
         </p>
@@ -655,6 +690,9 @@ const PantallaBloqueo = ({ email, userId, onUnlock, onUsePassword, onSignOut }) 
 function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que diga userId aquí
   const { t, i18n } = useTranslation();
   const cambiarIdioma = (lng) => i18n.changeLanguage(lng);
+
+  // Contexto Google Play (TWA): oculta todo enlace de pago de Mercado Pago
+  const esContextoPlay = useContextoPlay();
 
   // --- VARIABLES FALTANTES DE RECETAS Y PLANTILLAS ---
   const [newRecipeTitle, setNewRecipeTitle] = useState('');
@@ -5116,6 +5154,10 @@ function doGet(e) {
                           <p className="text-[10px] font-black text-gray-800 uppercase line-clamp-1">{planActual || 'Nutri Health Pro'}</p>
                         </div>
 
+                        {esContextoPlay ? (
+                          <p className="text-[10px] text-gray-600 text-center leading-snug font-medium">{AVISO_CONTEXTO_PLAY}</p>
+                        ) : (
+                          <>
                         <div className="flex flex-col gap-2">
                           <button
                             onClick={() => window.open('https://www.mercadopago.com.mx/subscriptions', '_blank')}
@@ -5135,6 +5177,8 @@ function doGet(e) {
                         <p className="text-[7px] text-gray-400 mt-3 text-center leading-tight uppercase font-bold">
                           Gestiona tus pagos en <br /> el portal de Mercado Pago
                         </p>
+                          </>
+                        )}
                       </div>
                     ) : (
                       /* --- VISTA: USUARIO EN TRIAL (SIN PAGO) --- */
@@ -5143,6 +5187,10 @@ function doGet(e) {
                           Te quedan <strong className="text-emerald-600 text-xl mx-1">{diasTrialRestantes}</strong> días de prueba.
                         </p>
 
+                        {esContextoPlay ? (
+                          <p className="text-[10px] text-gray-600 text-center leading-snug font-medium mt-4">{AVISO_CONTEXTO_PLAY}</p>
+                        ) : (
+                          <>
                         <div className="flex flex-col gap-2 mt-4">
                           <a
                             href={usuarioEmail ? `https://www.mercadopago.com.mx/subscriptions/checkout?preapproval_plan_id=f79c4a0f10094a1599596b6881167b68&payer_email=${encodeURIComponent(usuarioEmail)}` : "https://www.mercadopago.com.mx/subscriptions/checkout?preapproval_plan_id=f79c4a0f10094a1599596b6881167b68"}
@@ -5166,6 +5214,8 @@ function doGet(e) {
                         <p className="text-[8px] text-gray-400 mt-3 text-center leading-tight">
                           El acceso se desbloquea <br /> automáticamente al pagar.
                         </p>
+                          </>
+                        )}
                       </div>
                     )}
                   </div>
