@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "app.vercel.nutri_health_drab.twa",
+      "sha256_cert_fingerprints": [
+        "27:34:91:83:B8:32:AF:B5:1E:C6:14:03:C8:F9:E2:F1:54:37:8E:E2:F2:B6:6F:52:FA:A5:B6:60:EE:E1:A5:CE"
+      ]
+    }
+  }
+]
