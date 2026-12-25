@@ -47,11 +47,72 @@ const finanzasDe = (record) => {
 const extrasDe = (record) => parsePortions(record)?.extras || {};
 
 const folioDe = (record) => {
+  // Folio secuencial POR CUENTA (arreglo #6): se prefiere el número `folio`
+  // guardado en el registro, con el mismo formato EX-0000 que muestra la
+  // pantalla, para que la exportación siempre concuerde con la app.
+  const folio = parseInt(record?.folio, 10);
+  if (Number.isFinite(folio) && folio > 0) return `EX-${String(folio).padStart(4, '0')}`;
   const directo = campo(record, 'ID', 'registroId', 'id');
   if (directo) return directo;
   const num = String(record?.dbId ?? '').replace(/\D/g, '');
   return num ? `EX-${num.padStart(4, '0')}` : '';
 };
+
+// Mes de la consulta en formato aaaa-mm: primero la fecha ISO inmutable
+// (arreglo #3) y, en registros viejos, la fecha en texto (dd/mm/aaaa o ISO).
+const mesDe = (record) => {
+  const iso = campo(record, 'fechaISO', 'FechaISO');
+  const mIso = String(iso || '').match(/^(\d{4})-(\d{2})/);
+  if (mIso) return `${mIso[1]}-${mIso[2]}`;
+  const texto = String(campo(record, 'fecha', 'Fecha') || '');
+  const mLat = texto.match(/(\d{1,2})[/-](\d{1,2})[/-](\d{4})/);
+  if (mLat) return `${mLat[3]}-${mLat[2].padStart(2, '0')}`;
+  const mIso2 = texto.match(/(\d{4})-(\d{2})/);
+  if (mIso2) return `${mIso2[1]}-${mIso2[2]}`;
+  return 'Sin fecha';
+};
+
+// ------------------------------------------------------------
+// Hoja «Resumen»: totales por estado de pago y por mes, para
+// conciliar el mes en un minuto sin revisar fila por fila.
+// «Monto cobrado» suma SOLO lo «Pagado» (misma regla que el
+// tablero de Ingresos del Mes); «Monto total» suma todo monto
+// capturado, cobrado o no.
+// ------------------------------------------------------------
+export function construirResumenPacientes(pacientes) {
+  const lista = pacientes || [];
+  const porEstado = new Map();
+  const porMes = new Map();
+  const acum = (mapa, clave) => {
+    if (!mapa.has(clave)) mapa.set(clave, { registros: 0, cobrado: 0, total: 0 });
+    return mapa.get(clave);
+  };
+  for (const p of lista) {
+    const fin = finanzasDe(p) || {};
+    const monto = parseFloat(fin.monto);
+    const montoValido = Number.isNaN(monto) ? 0 : monto;
+    const estado = String(fin.estado || '').trim() || 'Sin dato';
+    const esPagado = estado.toLowerCase() === 'pagado';
+    const e = acum(porEstado, estado);
+    e.registros += 1; e.total += montoValido; if (esPagado) e.cobrado += montoValido;
+    const m = acum(porMes, mesDe(p));
+    m.registros += 1; m.total += montoValido; if (esPagado) m.cobrado += montoValido;
+  }
+  const redondea = (n) => Math.round(n * 100) / 100;
+  const filas = [
+    ['Resumen de registros de pacientes'],
+    ['Total de registros', lista.length],
+    [],
+    ['Totales por estado de pago'],
+    ['Estado de pago', 'Registros', 'Monto cobrado', 'Monto total'],
+    ...[...porEstado.entries()].map(([estado, v]) => [estado, v.registros, redondea(v.cobrado), redondea(v.total)]),
+    [],
+    ['Totales por mes'],
+    ['Mes', 'Registros', 'Monto cobrado (solo Pagado)', 'Monto total'],
+    ...[...porMes.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([mes, v]) => [mes, v.registros, redondea(v.cobrado), redondea(v.total)]),
+  ];
+  return filas;
+}
 
 // ------------------------------------------------------------
 // Hoja de cálculo: una fila por paciente, columnas legibles.
@@ -134,12 +195,18 @@ function nodoXml(clave, valor, nivel) {
   return `${pad}<${tag}${attr}>${escaparXml(valor)}</${tag}>`;
 }
 
-export function construirXmlPacientes(pacientes, correoCuenta = '') {
+export function construirXmlPacientes(pacientes, correoCuenta = '', opciones = {}) {
+  const incluirFoto = opciones.incluirFoto !== false;
   const lista = pacientes || [];
   const fecha = new Date().toISOString();
   const encabezado = `<?xml version="1.0" encoding="UTF-8"?>\n<exportacionNutriHealth version="1" fechaExportacion="${escaparXml(fecha)}" cuenta="${escaparXml(correoCuenta)}" totalRegistros="${lista.length}">`;
   const cuerpo = lista.map((p) => {
-    const { dbId, ...datos } = p || {};
+    const { dbId, ...datosCrudos } = p || {};
+    // XML ligero: sin la foto en base64 el archivo pesa una fracción y
+    // sirve igual para migrar o respaldar los datos clínicos.
+    const datos = incluirFoto
+      ? datosCrudos
+      : Object.fromEntries(Object.entries(datosCrudos).filter(([k]) => !/^foto/i.test(k)));
     const hijos = Object.entries(datos).map(([k, v]) => nodoXml(k, v, 2)).join('\n');
     const attrId = dbId !== undefined && dbId !== null ? ` dbId="${escaparXml(dbId)}"` : '';
     return hijos
