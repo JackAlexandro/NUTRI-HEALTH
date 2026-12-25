@@ -903,6 +903,17 @@ const PantallaBloqueo = ({ email, userId, onUnlock, onUsePassword, onSignOut }) 
   );
 };
 
+// Caché local de la biblioteca (recetas, plantillas, menús, notas y rutinas)
+// separada por cuenta: la fuente de verdad es la tabla `biblioteca` de
+// Supabase; esta caché solo acelera la primera pintura de cada cuenta y
+// nunca se comparte entre cuentas del mismo navegador.
+const leerCacheBiblioteca = (userId, legacyKey, defecto) => {
+  try {
+    const raw = localStorage.getItem(`${legacyKey}_${userId || 'anon'}`);
+    return raw ? JSON.parse(raw) : defecto;
+  } catch (e) { return defecto; }
+};
+
 function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que diga userId aquí
   const { t, i18n } = useTranslation();
   const cambiarIdioma = (lng) => i18n.changeLanguage(lng);
@@ -1032,19 +1043,72 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
   const [groceryListText, setGroceryListText] = useState('');
   const [groceryListText2, setGroceryListText2] = useState('');
   const [menuOptionsCount, setMenuOptionsCount] = useState(1);
-  const [menuLibrary, setMenuLibrary] = useState(() => JSON.parse(localStorage.getItem('nutri_menu_library')) || { 'KETO': [], 'VEGAN': [], 'GENERAL': [] });
-  const [notesLibrary, setNotesLibrary] = useState(() => JSON.parse(localStorage.getItem('nutri_notes_library')) || { 'DIGESTIÓN': [], 'DEPORTE': [], 'GENERAL': [] });
-  const [globalRecipes, setGlobalRecipes] = useState(() => JSON.parse(localStorage.getItem('nutri_recipes')) || []);
-  const [savedTemplates, setSavedTemplates] = useState(() => JSON.parse(localStorage.getItem('nutri_templates')) || []);
+  const [menuLibrary, setMenuLibrary] = useState(() => leerCacheBiblioteca(userId, 'nutri_menu_library', { 'KETO': [], 'VEGAN': [], 'GENERAL': [] }));
+  const [notesLibrary, setNotesLibrary] = useState(() => leerCacheBiblioteca(userId, 'nutri_notes_library', { 'DIGESTIÓN': [], 'DEPORTE': [], 'GENERAL': [] }));
+  const [globalRecipes, setGlobalRecipes] = useState(() => leerCacheBiblioteca(userId, 'nutri_recipes', []));
+  const [savedTemplates, setSavedTemplates] = useState(() => leerCacheBiblioteca(userId, 'nutri_templates', []));
 
   // --- 5. MÓDULO DE ENTRENAMIENTO PLUS (CLOUD SYNC) ---
-  const [workoutLibrary, setWorkoutLibrary] = useState(() => JSON.parse(localStorage.getItem('nutri_workout_library_v4')) || { 'PIERNA': [], 'BRAZO': [], 'ESPALDA': [], 'PECHO': [], 'GENERAL': [] });
+  const [workoutLibrary, setWorkoutLibrary] = useState(() => leerCacheBiblioteca(userId, 'nutri_workout_library_v4', { 'PIERNA': [], 'BRAZO': [], 'ESPALDA': [], 'PECHO': [], 'GENERAL': [] }));
   const [selectedFolder, setSelectedFolder] = useState('PIERNA');
   const [newRoutineName, setNewRoutineName] = useState('');
   const [showSaveForm, setShowSaveForm] = useState(false);
   const [expandedTemplates, setExpandedTemplates] = useState({});
   const [editingFolder, setEditingFolder] = useState(null);
   const [editingFolderName, setEditingFolderName] = useState('');
+
+  // --- BIBLIOTECA EN LA NUBE (tabla `biblioteca`, una fila por tipo y cuenta) ---
+  // Recetas, plantillas, menús, notas y rutinas viven en Supabase con RLS por
+  // usuario: siguen a la cuenta entre equipos y NO se comparten entre cuentas
+  // del mismo navegador. La caché local queda separada por cuenta.
+  const BIBLIOTECA_TIPOS = [
+    { tipo: 'recetas', key: 'nutri_recipes' },
+    { tipo: 'plantillas', key: 'nutri_templates' },
+    { tipo: 'menus', key: 'nutri_menu_library' },
+    { tipo: 'notas', key: 'nutri_notes_library' },
+    { tipo: 'rutinas', key: 'nutri_workout_library_v4' },
+  ];
+  const guardarBiblioteca = (tipo, legacyKey, datos) => {
+    try { localStorage.setItem(`${legacyKey}_${userId || 'anon'}`, JSON.stringify(datos)); } catch (e) { /* sin almacenamiento */ }
+    if (!userId) return;
+    supabase.from('biblioteca')
+      .upsert({ user_id: userId, tipo, datos, actualizado_en: new Date().toISOString() }, { onConflict: 'user_id,tipo' })
+      .then(({ error }) => { if (error) console.error('Error al guardar la biblioteca en la nube:', error); });
+  };
+  const bibliotecaCargadaRef = useRef(false);
+  useEffect(() => {
+    if (!userId || bibliotecaCargadaRef.current) return;
+    bibliotecaCargadaRef.current = true;
+    (async () => {
+      try {
+        const { data, error } = await supabase.from('biblioteca').select('tipo, datos').eq('user_id', userId);
+        if (error) throw error;
+        const porTipo = {};
+        (data || []).forEach(r => { porTipo[r.tipo] = r.datos; });
+        const setters = { recetas: setGlobalRecipes, plantillas: setSavedTemplates, menus: setMenuLibrary, notas: setNotesLibrary, rutinas: setWorkoutLibrary };
+        for (const { tipo, key } of BIBLIOTECA_TIPOS) {
+          if (porTipo[tipo] !== undefined && porTipo[tipo] !== null) {
+            // La nube manda: se pinta lo de la cuenta y se refresca su caché.
+            setters[tipo](porTipo[tipo]);
+            try { localStorage.setItem(`${key}_${userId}`, JSON.stringify(porTipo[tipo])); } catch (e) { /* sin almacenamiento */ }
+          } else {
+            // Migración única al primer ingreso: lo que este navegador guardaba
+            // con las llaves viejas (sin cuenta) sube a ESTA cuenta una sola vez
+            // y la llave vieja se borra para que ninguna otra cuenta lo herede.
+            let local = null;
+            try { local = JSON.parse(localStorage.getItem(key)); } catch (e) { /* sin datos */ }
+            const tiene = Array.isArray(local) ? local.length > 0 : (local && Object.values(local).some(a => Array.isArray(a) && a.length > 0));
+            if (tiene) {
+              setters[tipo](local);
+              try { localStorage.setItem(`${key}_${userId}`, JSON.stringify(local)); } catch (e) { /* sin almacenamiento */ }
+              await supabase.from('biblioteca').upsert({ user_id: userId, tipo, datos: local, actualizado_en: new Date().toISOString() }, { onConflict: 'user_id,tipo' });
+            }
+          }
+          try { localStorage.removeItem(key); } catch (e) { /* sin almacenamiento */ }
+        }
+      } catch (e) { console.error('Error al cargar la biblioteca en la nube:', e); }
+    })();
+  }, [userId]);
 
   // --- 6. HERRAMIENTAS PLUS (OCR, FINANZAS, AGENDA, MARCAS) ---
   const [extras, setExtras] = useState({
@@ -2135,7 +2199,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
     };
     const updated = [...savedTemplates, newTpl];
     setSavedTemplates(updated);
-    localStorage.setItem('nutri_templates', JSON.stringify(updated));
+    guardarBiblioteca('plantillas', 'nutri_templates', updated);
     setNewTemplateName('');
     setAlertMessage(`Plantilla "${newTemplateName}" guardada en tu Base de Datos local.`);
   };
@@ -2152,7 +2216,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
   const handleDeleteTemplate = (id) => {
     const updated = savedTemplates.filter(t => t.id !== id);
     setSavedTemplates(updated);
-    localStorage.setItem('nutri_templates', JSON.stringify(updated));
+    guardarBiblioteca('plantillas', 'nutri_templates', updated);
   };
 
   const saveNewRecipe = () => {
@@ -2160,7 +2224,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
     const newRecipe = { id: Date.now().toString(), title: newRecipeTitle, content: newRecipeContent };
     const updated = [...globalRecipes, newRecipe];
     setGlobalRecipes(updated);
-    localStorage.setItem('nutri_recipes', JSON.stringify(updated));
+    guardarBiblioteca('recetas', 'nutri_recipes', updated);
     setNewRecipeTitle('');
     setNewRecipeContent('');
     setAlertMessage(`Receta "${newRecipe.title}" añadida a tu catálogo visual.`);
@@ -2169,7 +2233,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
   const deleteRecipe = (id) => {
     const updated = globalRecipes.filter(r => r.id !== id);
     setGlobalRecipes(updated);
-    localStorage.setItem('nutri_recipes', JSON.stringify(updated));
+    guardarBiblioteca('recetas', 'nutri_recipes', updated);
     if (extras.activeRecipes?.includes(id)) {
       handleExtrasChange('activeRecipes', extras.activeRecipes.filter(rId => rId !== id));
     }
@@ -2409,7 +2473,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
 
     setWorkoutLibrary(prev => {
       const newLib = { ...prev, [name]: [] };
-      localStorage.setItem('nutri_workout_library_v4', JSON.stringify(newLib));
+      guardarBiblioteca('rutinas', 'nutri_workout_library_v4', newLib);
       return newLib;
     });
     setEditingFolder(name);
@@ -2432,7 +2496,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
       else newLib[key] = workoutLibrary[key];
     }
     setWorkoutLibrary(newLib);
-    localStorage.setItem('nutri_workout_library_v4', JSON.stringify(newLib));
+    guardarBiblioteca('rutinas', 'nutri_workout_library_v4', newLib);
     if (selectedFolder === oldName) setSelectedFolder(trimmedName);
     setEditingFolder(null);
   };
@@ -2443,7 +2507,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
     const newLib = { ...workoutLibrary };
     delete newLib[folderName];
     setWorkoutLibrary(newLib);
-    localStorage.setItem('nutri_workout_library_v4', JSON.stringify(newLib));
+    guardarBiblioteca('rutinas', 'nutri_workout_library_v4', newLib);
     if (selectedFolder === folderName) setSelectedFolder(Object.keys(newLib)[0]);
   };
 
@@ -2453,7 +2517,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
     const newLib = { ...workoutLibrary };
     newLib[selectedFolder].push({ id: Date.now(), name: newRoutineName, content: extras.workoutRoutine });
     setWorkoutLibrary(newLib);
-    localStorage.setItem('nutri_workout_library_v4', JSON.stringify(newLib));
+    guardarBiblioteca('rutinas', 'nutri_workout_library_v4', newLib);
     setNewRoutineName('');
     setShowSaveForm(false);
     setAlertMessage(`Rutina guardada en ${selectedFolder}.`);
@@ -2463,7 +2527,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
     const newLib = { ...workoutLibrary };
     newLib[folder] = newLib[folder].filter(r => r.id !== id);
     setWorkoutLibrary(newLib);
-    localStorage.setItem('nutri_workout_library_v4', JSON.stringify(newLib));
+    guardarBiblioteca('rutinas', 'nutri_workout_library_v4', newLib);
   };
 
   const toggleExpandTemplate = (id) => {
@@ -5150,7 +5214,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
 
             newLib[activeLibFolder].push({ id: Date.now(), name: newLibItemName, content: targetText });
             setLibrary(newLib);
-            localStorage.setItem(storageKey, JSON.stringify(newLib));
+            guardarBiblioteca(isMenu ? 'menus' : 'notas', storageKey, newLib);
             setNewLibItemName('');
             setShowLibSaveForm(false);
             setAlertMessage(`Guardado en la carpeta ${activeLibFolder}.`);
@@ -5160,7 +5224,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
             const newLib = { ...currentLibrary };
             newLib[folder] = newLib[folder].filter(item => item.id !== id);
             setLibrary(newLib);
-            localStorage.setItem(storageKey, JSON.stringify(newLib));
+            guardarBiblioteca(isMenu ? 'menus' : 'notas', storageKey, newLib);
           };
 
           const loadContent = (content) => {
