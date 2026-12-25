@@ -1144,6 +1144,8 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
   const [isExporting, setIsExporting] = useState(false);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [showFinanceModal, setShowFinanceModal] = useState(false);
+  // Ronda 2 (N1): confirmación explícita al guardar con datos base faltantes.
+  const [showSaveValidation, setShowSaveValidation] = useState(false);
   const [showTemplatesModal, setShowTemplatesModal] = useState(false);
   const [showLibModal, setShowLibModal] = useState(false);
   const [showNewConfirm, setShowNewConfirm] = useState(false);
@@ -1539,7 +1541,15 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
     const fatMass = (siriFat / 100) * peso;
     const leanMass = peso - fatMass;
 
-    return { densidad, siriFat, fatMass, leanMass };
+    // Ronda 2 (N1): la composición SOLO es un dato real si están los
+    // insumos que la fórmula usa: la suma de los 4 pliegues de Siri > 0,
+    // el peso y el género (sin género NO se aplica la rama femenina por
+    // defecto). Si falta algo, `valida` es false y la app muestra y
+    // guarda «sin capturar» en vez de un 0.0 % fabricado. Con los
+    // insumos completos el cálculo es exactamente el de siempre.
+    const valida = sumaPliegues > 0 && peso > 0 && (patient.genero === 'Masculino' || patient.genero === 'Femenino');
+
+    return { densidad, siriFat, fatMass, leanMass, sumaPliegues, valida };
   }, [antropo, patient.genero, patient.peso]);
 
   // CALCULO ISAK
@@ -1554,6 +1564,12 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
     // Arreglo #1: sin peso/talla/edad capturados no se calcula nada (antes
     // los valores inventados 65/160/25 producían un GET «real» falso).
     if (Number.isNaN(p) || Number.isNaN(t) || Number.isNaN(e)) {
+      return { geb: 0, afKcal: 0, etaKcal: 0, get: 0 };
+    }
+
+    // Ronda 2 (N1): sin género tampoco se calcula energía: aplicar la
+    // rama femenina por defecto fabricaría un GET «real» sin medirlo.
+    if (patient.genero !== 'Masculino' && patient.genero !== 'Femenino') {
       return { geb: 0, afKcal: 0, etaKcal: 0, get: 0 };
     }
 
@@ -1611,7 +1627,20 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
   }, [portions]);
 
   // --- 💾 FUNCIÓN DE GUARDADO (FIX: HISTORIAL CRONOLÓGICO) ---
-  const handleSave = async () => {
+  const handleSave = async (confirmado = false) => {
+    // Ronda 2 (N1): validación mínima ANTES de persistir. Sin nombre no
+    // hay expediente que guardar; si faltan datos base se pide
+    // confirmación explícita y la composición corporal se guarda como
+    // «sin capturar» (null), jamás como un 0.0 % fabricado.
+    if (!patient.nombre?.trim()) {
+      setAlertMessage("Falta el nombre del paciente: escríbelo en Historia Clínica para poder guardar el expediente.");
+      setActiveTab('historia');
+      return false;
+    }
+    if (!confirmado && faltanDatosBase) {
+      setShowSaveValidation(true);
+      return false;
+    }
     setIsSaving(true);
     // Folio secuencial dentro de ESTA cuenta (arreglo #6) e identidad
     // estable del paciente: si el expediente ya traía uid se conserva (los
@@ -1639,8 +1668,11 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
       modificadoEn: ahoraISO,
       ...patient,
       ...antropo,
-      porcentajeGrasa: bodyComp.siriFat.toFixed(2),
-      getObjetivo: energy.get.toFixed(0),
+      // Ronda 2 (N1): sin insumos completos NO hay composición que
+      // guardar: queda null («sin capturar»), no un 0.0 inventado. Y sin
+      // datos base tampoco hay GET objetivo que afirmar.
+      porcentajeGrasa: bodyComp.valida ? bodyComp.siriFat.toFixed(2) : null,
+      getObjetivo: faltanDatosBase ? null : energy.get.toFixed(0),
       portionsJSON: JSON.stringify({
         portions,
         energySettings,
@@ -1895,7 +1927,31 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
         if (parsed.energySettings) setEnergySettings(parsed.energySettings);
         if (parsed.macros) setMacros(parsed.macros);
         if (parsed.distribution) setDistribution(parsed.distribution);
-        if (parsed.extras) setExtras(prev => ({ ...prev, ...parsed.extras }));
+        if (parsed.extras) {
+          if (isNewConsultation) {
+            // Ronda 2 (N2): una consulta NUEVA no hereda el cobro ni la
+            // próxima cita de la consulta anterior (eso duplicaba
+            // ingresos «Pagado» y resucitaba citas viejas). Se parte de
+            // los extras base y solo se conserva lo que es DEL PACIENTE
+            // (teléfono, marcas, labs, metas…), nunca finanzas ni agenda.
+            const heredados = { ...parsed.extras };
+            delete heredados.finance;
+            delete heredados.agendaDate;
+            delete heredados.agendaTime;
+            setExtras({
+              countryCode: '+52', phone: '', recall: '', agendaDate: '', agendaTime: '', pesoMeta: '', workoutGoal: '', workoutRoutine: '',
+              labs: { glucosa: '', colesterol: '', trigliceridos: '', notas: '' }, labsFeedback: '',
+              finance: { monto: '', metodo: 'Efectivo', estado: 'Pagado', notas: '' }, brands: [], activeRecipes: [], showISAK: false, groceryCost: '', groceryCost2: '',
+              ...heredados
+            });
+          } else {
+            setExtras(prev => ({ ...prev, ...parsed.extras }));
+          }
+        } else if (isNewConsultation) {
+          // Sin extras guardados: tampoco se arrastra lo que el formulario
+          // anterior tuviera capturado en finanzas o agenda.
+          setExtras(prev => ({ ...prev, agendaDate: '', agendaTime: '', finance: { monto: '', metodo: 'Efectivo', estado: 'Pagado', notas: '' } }));
+        }
 
         // Cuestionario Clínico
         const savedHistory = parsed.medicalHistory || parsed.historialMedico || parsed.medical_history;
@@ -1927,7 +1983,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
     setShowHistoryModal(false);
     setActiveTab('historia');
     pendienteBaselineRef.current = true; // el formulario cargado es la nueva base «sin cambios»
-    setAlertMessage(isNewConsultation ? "Iniciando nueva consulta (usando datos anteriores)." : `Expediente cargado para editar.`);
+    setAlertMessage(isNewConsultation ? "Iniciando nueva consulta: se copiaron los datos del paciente; el cobro y la próxima cita empiezan en blanco." : `Expediente cargado para editar.`);
   };
 
   // --- 🛡️ ARREGLO #2: QUE NINGUNA CAPTURA SE PIERDA EN SILENCIO ---
@@ -3226,14 +3282,14 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
               <div className="space-y-4">
                 <div className="bg-white/10 p-3 rounded-2xl backdrop-blur-sm border border-white/10 flex justify-between items-center">
                   <span className="text-[10px] font-bold uppercase">Grasa Corporal</span>
-                  <span className="text-xl font-black">{sinPliegues || !patient.peso ? '—' : `${bodyComp.siriFat.toFixed(1)}%`}</span>
+                  <span className="text-xl font-black">{!bodyComp.valida ? '—' : `${bodyComp.siriFat.toFixed(1)}%`}</span>
                 </div>
                 <div className="bg-white/10 p-3 rounded-2xl backdrop-blur-sm border border-white/10 flex justify-between items-center">
                   <span className="text-[10px] font-bold uppercase">Masa Magra</span>
-                  <span className="text-xl font-black">{sinPliegues || !patient.peso ? '—' : `${bodyComp.leanMass.toFixed(1)}kg`}</span>
+                  <span className="text-xl font-black">{!bodyComp.valida ? '—' : `${bodyComp.leanMass.toFixed(1)}kg`}</span>
                 </div>
-                {(sinPliegues || faltanDatosBase) && (
-                  <p className="text-[10px] font-bold text-emerald-50/90 text-center leading-snug">Captura peso y pliegues en esta pestaña (y edad, talla y género en Historia Clínica) para ver los resultados.</p>
+                {(!bodyComp.valida || faltanDatosBase) && (
+                  <p className="text-[10px] font-bold text-emerald-50/90 text-center leading-snug">Captura peso y los 4 pliegues de Siri en esta pestaña (y edad, talla y género en Historia Clínica) para ver los resultados. Sin género no se calcula: no se asume ninguno.</p>
                 )}
               </div>
             </div>
@@ -3928,8 +3984,8 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
             <div className="grid grid-cols-3 gap-4 h-auto">
               <div className="bg-emerald-600 p-4 rounded-3xl text-white flex flex-col justify-center items-center shadow-md">
                 <span className="text-[9px] font-bold opacity-80 uppercase block">Grasa Corporal</span>
-                <p className="text-4xl font-black">{bodyComp?.siriFat?.toFixed(1) || 0}%</p>
-                <p className="text-[9px] mt-1 font-bold bg-white/20 px-2 py-0.5 rounded-full uppercase">Masa Magra: {bodyComp?.leanMass?.toFixed(1) || 0}kg</p>
+                <p className="text-4xl font-black">{bodyComp?.valida ? `${bodyComp.siriFat.toFixed(1)}%` : 'Sin capturar'}</p>
+                <p className="text-[9px] mt-1 font-bold bg-white/20 px-2 py-0.5 rounded-full uppercase">Masa Magra: {bodyComp?.valida ? `${bodyComp.leanMass.toFixed(1)}kg` : 'sin capturar'}</p>
               </div>
               <div className="bg-slate-100 p-4 rounded-3xl border border-slate-200 flex flex-col justify-center items-center">
                 <span className="text-[9px] font-bold text-slate-400 uppercase block">IMC (Estado)</span>
@@ -3937,7 +3993,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
 
                 {/* REEMPLAZO BLINDADO: Filtro inteligente para atletas */}
                 <p className="text-[10px] font-bold text-emerald-600 uppercase mt-1 text-center">
-                  {(parseFloat(imc) >= 25 && parseFloat(imc) < 30 && (parseFloat(bodyComp?.siriFat) <= 15 || parseFloat(somatotypeData?.mesomorphy) >= 5.0))
+                  {(parseFloat(imc) >= 25 && parseFloat(imc) < 30 && ((bodyComp?.valida && parseFloat(bodyComp?.siriFat) <= 15) || parseFloat(somatotypeData?.mesomorphy) >= 5.0))
                     ? "ATLÉTICO (ALTA MASA MAGRA)"
                     : imcClass}
                 </p>
@@ -4314,10 +4370,45 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                 </div>
               </div>
 
-              <div className="flex justify-end pt-4 border-t mt-4">
-                <button onClick={() => setShowFinanceModal(false)} className="w-full px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 text-sm font-bold flex justify-center items-center shadow-sm transition-colors">
-                  Guardar Registro
+              <div className="pt-4 border-t mt-4">
+                {/* Ronda 2 (N3): este botón GUARDA DE VERDAD — persiste el
+                    cobro junto con todo el expediente (antes solo cerraba
+                    el modal y el cobro se perdía si no se guardaba el
+                    paciente desde otro botón). */}
+                <p className="text-[11px] text-gray-500 mb-2">Al tocar «Guardar Registro» se guarda el cobro junto con todo el expediente del paciente, en ese momento.</p>
+                <button
+                  onClick={async () => { const ok = await handleSave(); if (ok) setShowFinanceModal(false); }}
+                  disabled={isSaving}
+                  className="w-full px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:opacity-60 text-sm font-bold flex justify-center items-center shadow-sm transition-colors"
+                >
+                  {isSaving ? 'Guardando…' : 'Guardar Registro'}
                 </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* MODAL VALIDACIÓN DE GUARDADO (ronda 2, N1): guardar con datos
+            base faltantes exige confirmación explícita; la composición
+            sin insumos se guarda como «sin capturar», nunca fabricada. */}
+        {showSaveValidation && (
+          <div className="fixed inset-0 bg-black/50 z-[80] flex items-center justify-center animate-in fade-in px-4">
+            <div className="bg-white rounded-xl p-5 max-w-sm w-full shadow-xl">
+              <h3 className="text-lg font-bold text-gray-800 mb-2">Faltan datos base</h3>
+              <p className="text-sm text-gray-600 mb-3">
+                A esta consulta le falta: <strong>{[
+                  (patient.peso === '' || patient.peso === null || patient.peso === undefined) ? 'peso' : null,
+                  (patient.talla === '' || patient.talla === null || patient.talla === undefined) ? 'talla' : null,
+                  (patient.edad === '' || patient.edad === null || patient.edad === undefined) ? 'edad' : null,
+                  !patient.genero ? 'género' : null
+                ].filter(Boolean).join(', ')}</strong>.
+              </p>
+              <p className="text-sm text-gray-600 mb-4">
+                Sin esos datos no se puede calcular la energía{!bodyComp.valida ? ' ni la composición corporal: ambos quedarán como «sin capturar» en el expediente' : ''}. Puedes completar los datos o guardar de todos modos.
+              </p>
+              <div className="flex flex-col gap-2">
+                <button onClick={() => setShowSaveValidation(false)} className="w-full px-4 py-2.5 bg-emerald-600 text-white rounded-lg text-sm font-bold">Completar los datos</button>
+                <button onClick={async () => { setShowSaveValidation(false); await handleSave(true); }} className="w-full px-4 py-2.5 bg-white border border-gray-300 text-gray-700 rounded-lg text-sm font-bold">Guardar de todos modos</button>
               </div>
             </div>
           </div>
@@ -4694,7 +4785,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                                 </div>
                                 <div className="flex flex-col items-end gap-1">
                                   <span className="text-[9px] bg-gray-100 px-2 py-1 rounded-lg font-mono font-bold text-gray-500 border border-gray-200">
-                                    {formatExpedienteId(paciente.registro_id || paciente.ID || paciente.id)}
+                                    {formatExpedienteId(folioDeRegistro(paciente))}
                                   </span>
                                   <span className="text-[10px] font-black text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-lg">
                                     {paciente.peso || paciente.Peso || "-"} KG
