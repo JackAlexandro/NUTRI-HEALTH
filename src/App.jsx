@@ -1941,7 +1941,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
     - CERO introducciones de IA.
     - MÁXIMO 3 líneas cortas.
     - Usa este estilo exacto:
-      🩸 Estado: [Breve diagnóstico]
+      🩸 Estado: [Breve análisis]
       ⚠️ Riesgo: [Nivel]
       🍽️ Acción: [Recomendación clínica muy corta]`;
 
@@ -4850,7 +4850,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                       <div className="p-5 bg-white border-2 border-red-100 rounded-3xl">
                         <h6 className="font-black text-red-700 uppercase text-xs mb-2 flex items-center"><Scan size={18} className="mr-2" /> OCR Vision IA (Labs)</h6>
-                        <p className="text-[10px] text-gray-600">Sube fotos de estudios de sangre. La IA extrae Glucosa, Colesterol y Triglicéridos. Presiona <strong>"Diagnóstico IA"</strong> para generar un análisis de riesgo interpretado para el paciente.</p>
+                        <p className="text-[10px] text-gray-600">Sube fotos de estudios de sangre. La IA extrae Glucosa, Colesterol y Triglicéridos. Presiona <strong>"Asistente IA"</strong> para generar un análisis de apoyo que el profesional interpreta y valida.</p>
                       </div>
 
                       <div className="p-5 bg-white border-2 border-emerald-100 rounded-3xl">
@@ -5299,7 +5299,7 @@ function doGet(e) {
                     <textarea placeholder="Valores adicionales..." value={extras.labs.notas} onChange={(e) => handleExtrasChange('notas', e.target.value, true)} className="mt-1 p-2 border rounded shadow-inner w-full resize-none h-16 bg-white"></textarea>
                   </div>
                   <button onClick={handleAnalyzeLabsAI} disabled={isAnalyzingLabs} className="w-full py-2 bg-red-600 text-white font-bold rounded border hover:bg-red-700 flex justify-center items-center transition-colors shadow-sm mt-2">
-                    {isAnalyzingLabs ? <Loader2 className="w-3 h-3 animate-spin mr-1.5" /> : <Sparkles className="w-3 h-3 mr-1.5" />} Diagnóstico IA
+                    {isAnalyzingLabs ? <Loader2 className="w-3 h-3 animate-spin mr-1.5" /> : <Sparkles className="w-3 h-3 mr-1.5" />} Asistente IA
                   </button>
                   {extras.labsFeedback && (
                     <div className="mt-3 p-3 bg-white border border-red-100 rounded-lg text-gray-800 shadow-sm leading-relaxed border-l-2 border-l-red-500">
