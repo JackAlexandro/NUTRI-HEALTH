@@ -234,6 +234,19 @@ const getRecordFinance = (record) => {
   }
 };
 
+// Los «extras» completos de un registro (agenda, finanzas, labs, teléfono…)
+// viven en la misma ruta: datos.portionsJSON → extras.
+const getRecordExtras = (record) => {
+  if (record?.extras) return record.extras;
+  try {
+    const raw = record?.portionsJSON || record?.PortionsJSON;
+    const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    return parsed?.extras || null;
+  } catch {
+    return null;
+  }
+};
+
 // La fecha del registro es la fecha real de guardado: handleSave la genera al
 // guardar (insertar o editar) y queda en `datos.fecha` / columna `fecha`.
 // Llega como texto localizado (p. ej. "12/24/2026" en-US o "24/12/2026"
@@ -918,6 +931,13 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
   const [showTemplatesModal, setShowTemplatesModal] = useState(false);
   const [showLibModal, setShowLibModal] = useState(false);
   const [showNewConfirm, setShowNewConfirm] = useState(false);
+  // Arreglo #2: control de cambios sin guardar y borrador automático.
+  const [formDirty, setFormDirty] = useState(false);
+  const [snapshotHash, setSnapshotHash] = useState(null);
+  const [pacientePendiente, setPacientePendiente] = useState(null);
+  const [showSwitchConfirm, setShowSwitchConfirm] = useState(false);
+  const [borradorRecuperable, setBorradorRecuperable] = useState(null);
+  const pendienteBaselineRef = useRef(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [showPdfConfirm, setShowPdfConfirm] = useState(false);
   const [showWaConfirm, setShowWaConfirm] = useState(false);
@@ -1405,6 +1425,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
         }
       }
 
+      pendienteBaselineRef.current = true; // lo guardado ya no es «cambio sin guardar» ni borrador
       setShowSaveMessage(true);
       setTimeout(() => setShowSaveMessage(false), 3000);
       fetchHistory(true);
@@ -1627,8 +1648,148 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
 
     setShowHistoryModal(false);
     setActiveTab('historia');
+    pendienteBaselineRef.current = true; // el formulario cargado es la nueva base «sin cambios»
     setAlertMessage(isNewConsultation ? "Iniciando nueva consulta (usando datos anteriores)." : `Expediente cargado para editar.`);
   };
+
+  // --- 🛡️ ARREGLO #2: QUE NINGUNA CAPTURA SE PIERDA EN SILENCIO ---
+  // Se vigila el formulario contra una «foto» base (lo último cargado o
+  // guardado). Si hay cambios sin guardar: (a) cargar otro paciente desde el
+  // Historial pide confirmación antes de descartar, y (b) se guarda un
+  // borrador automático local que sobrevive a una recarga y se ofrece
+  // recuperar al volver.
+  const capturarFormulario = () => ({
+    patient, antropo, portions, distribution, extras, medicalHistory,
+    menuText, menuText2, notesText, groceryListText, groceryListText2,
+    currentRecordId, pacienteUidActual, fechaConsultaActual, folioActual, creadoEnActual
+  });
+  const serializarFormulario = () => JSON.stringify(capturarFormulario());
+
+  const aplicarFormulario = (f) => {
+    if (!f) return;
+    if (f.patient) setPatient(f.patient);
+    if (f.antropo) setAntropo(f.antropo);
+    if (f.portions) setPortions(f.portions);
+    if (f.distribution) setDistribution(f.distribution);
+    if (f.extras) setExtras(prev => ({ ...prev, ...f.extras }));
+    if (Array.isArray(f.medicalHistory)) setMedicalHistory(f.medicalHistory);
+    setMenuText(f.menuText || '');
+    setMenuText2(f.menuText2 || '');
+    setMenuOptionsCount(f.menuText2 ? 2 : 1);
+    setNotesText(f.notesText || '');
+    setGroceryListText(f.groceryListText || '');
+    setGroceryListText2(f.groceryListText2 || '');
+    setCurrentRecordId(f.currentRecordId || null);
+    setPacienteUidActual(f.pacienteUidActual || null);
+    setFechaConsultaActual(f.fechaConsultaActual || hoyISO());
+    setFolioActual(f.folioActual || null);
+    setCreadoEnActual(f.creadoEnActual || null);
+    setActiveTab('historia');
+  };
+
+  // Al cargar/guardar/reiniciar, la siguiente foto del formulario se vuelve
+  // la base «sin cambios» y el borrador deja de hacer falta.
+  useEffect(() => {
+    if (pendienteBaselineRef.current) {
+      pendienteBaselineRef.current = false;
+      setSnapshotHash(serializarFormulario());
+      try { localStorage.removeItem(`nutri_borrador_${userId}`); } catch (e) { /* sin almacenamiento */ }
+    }
+  });
+
+  // Foto inicial (formulario en blanco) al montar.
+  useEffect(() => {
+    if (snapshotHash === null) setSnapshotHash(serializarFormulario());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const hashFormularioActual = serializarFormulario();
+  useEffect(() => {
+    setFormDirty(snapshotHash !== null && hashFormularioActual !== snapshotHash);
+  }, [hashFormularioActual, snapshotHash]);
+
+  // Borrador automático (1 s después del último cambio sin guardar).
+  useEffect(() => {
+    if (!userId || !formDirty) return;
+    if (!patient.nombre?.trim() && !currentRecordId) return;
+    const t = setTimeout(() => {
+      try {
+        localStorage.setItem(`nutri_borrador_${userId}`, JSON.stringify({ guardadoEn: new Date().toISOString(), formulario: capturarFormulario() }));
+      } catch (e) { /* sin almacenamiento */ }
+    }, 1000);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [formDirty, hashFormularioActual, userId]);
+
+  // Al entrar, ofrecer recuperar el borrador de una sesión interrumpida.
+  useEffect(() => {
+    if (!userId) return;
+    try {
+      const raw = localStorage.getItem(`nutri_borrador_${userId}`);
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      if (parsed?.formulario && (parsed.formulario.patient?.nombre?.trim() || parsed.formulario.currentRecordId)) {
+        setBorradorRecuperable(parsed);
+      }
+    } catch (e) { /* borrador ilegible: se ignora */ }
+  }, [userId]);
+
+  const recuperarBorrador = () => {
+    if (!borradorRecuperable) return;
+    setSnapshotHash(serializarFormulario()); // la base pasa a ser lo que había en pantalla
+    aplicarFormulario(borradorRecuperable.formulario);
+    setBorradorRecuperable(null);
+    setAlertMessage('Borrador recuperado. Revísalo y toca Guardar para enviarlo a tu nube privada.');
+  };
+
+  const descartarBorrador = () => {
+    try { localStorage.removeItem(`nutri_borrador_${userId}`); } catch (e) { /* sin almacenamiento */ }
+    setBorradorRecuperable(null);
+  };
+
+  // Cargar otro paciente SIN perder lo capturado: si hay cambios sin
+  // guardar, primero se pregunta (guardar / descartar / cancelar).
+  const ejecutarCargaPaciente = (p, isNew, despues) => {
+    loadPatientForEditing(p, isNew);
+    if (despues) despues();
+  };
+
+  const solicitarCargaPaciente = (p, isNew, despues) => {
+    if (formDirty) {
+      setPacientePendiente({ p, isNew, despues });
+      setShowSwitchConfirm(true);
+    } else {
+      ejecutarCargaPaciente(p, isNew, despues);
+    }
+  };
+
+  const confirmarCambioPaciente = async (guardar) => {
+    const pendiente = pacientePendiente;
+    setShowSwitchConfirm(false);
+    setPacientePendiente(null);
+    if (!pendiente) return;
+    if (guardar) {
+      const ok = await handleSave();
+      if (!ok) return; // el guardado falló: no se cambia de paciente
+    }
+    ejecutarCargaPaciente(pendiente.p, pendiente.isNew, pendiente.despues);
+  };
+
+  // Arreglo #9: reagendar a un toque desde el Historial (abre la Agenda
+  // Rápida del paciente, ya sin candado Plus).
+  const reagendarPaciente = (p) => {
+    solicitarCargaPaciente(p, false, () => {
+      setIsRightDrawerOpen(true);
+      setExpandedTool('agenda');
+    });
+  };
+
+  // Citas del día (arreglo #9): visibles para todos los planes.
+  const hoyISOValor = hoyISO();
+  const citasDeHoy = historyData
+    .map((h) => ({ registro: h, extras: getRecordExtras(h) }))
+    .filter((x) => x.extras && x.extras.agendaDate === hoyISOValor)
+    .sort((a, b) => String(a.extras.agendaTime || '').localeCompare(String(b.extras.agendaTime || '')));
 
   const handleDownloadPDF = () => {
     setShowPdfConfirm(true);
@@ -1748,6 +1909,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
     setDistributionError(false);
     setActiveTab('historia');
     setShowNewConfirm(false);
+    pendienteBaselineRef.current = true; // el formulario en blanco es la nueva base
   };
 
   const handleSaveTemplate = () => {
@@ -1840,7 +2002,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
   };
 
   const selectPatientSuggestion = (p) => {
-    loadPatientForEditing(p, true);
+    solicitarCargaPaciente(p, true);
     setShowPatientSuggestions(false);
   };
 
@@ -2179,7 +2341,9 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
   };
 
   const toggleTool = (tool) => {
-    if (!hasPlusPlan) {
+    // Arreglo #9: la Agenda Rápida (reagendar la próxima cita) ya NO es Plus:
+    // es una tarea diaria básica y queda abierta para todos los planes.
+    if (!hasPlusPlan && tool !== 'agenda') {
       setAlertMessage("Esta herramienta es exclusiva del Plan Plus. ¡Actualiza tu cuenta para desbloquear todo el panel de herramientas avanzadas!");
       return;
     }
@@ -2593,12 +2757,17 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
           <h3 className="text-base font-semibold text-gray-700 mb-3 flex items-center"><Camera className="w-4 h-4 mr-2 text-emerald-600" /> Fotografía de Control</h3>
           <div className="flex-1 flex flex-col items-center justify-center border-2 border-dashed border-gray-200 rounded-xl p-3 bg-gray-50 relative group">
             {patient.foto ? (
-              <div className="relative w-full aspect-square max-w-[180px] mx-auto rounded-xl overflow-hidden shadow-sm border border-gray-200 bg-white">
-                <img src={patient.foto} alt="Paciente" className="w-full h-full object-contain p-1" />
-                <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity z-10 flex items-center justify-center">
-                  <button onClick={handleRemovePhoto} className="p-2 bg-red-500 text-white rounded-full hover:bg-red-600 shadow-lg transform hover:scale-110 transition-transform">
-                    <Trash2 className="w-4 h-4" />
-                  </button>
+              <div className="w-full">
+                <div className="relative w-full aspect-square max-w-[180px] mx-auto rounded-xl overflow-hidden shadow-sm border border-gray-200 bg-white">
+                  <img src={patient.foto} alt="Paciente" className="w-full h-full object-contain p-1" />
+                </div>
+                {/* Arreglo #11: Cambiar/Quitar SIEMPRE visibles (antes quitar
+                    dependía del hover del mouse: en el celular era imposible
+                    corregir una foto equivocada). */}
+                <div className="flex gap-2 mt-3 w-full px-1">
+                  <button onClick={() => startCamera('environment')} className="flex-1 py-2 bg-emerald-600 text-white rounded-lg text-[11px] font-bold shadow-sm hover:bg-emerald-700">Tomar Foto</button>
+                  <button onClick={() => document.getElementById('fileInput').click()} className="flex-1 py-2 bg-white border border-gray-300 text-gray-700 rounded-lg text-[11px] font-bold shadow-sm hover:bg-gray-50">Cambiar</button>
+                  <button onClick={handleRemovePhoto} className="flex-1 py-2 bg-red-50 border border-red-200 text-red-600 rounded-lg text-[11px] font-bold shadow-sm hover:bg-red-100 flex items-center justify-center gap-1"><Trash2 className="w-3.5 h-3.5" /> Quitar</button>
                 </div>
               </div>
             ) : (
@@ -4090,6 +4259,31 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
               {/* DASHBOARD: Estadísticas rápidas del nutriólogo */}
               <BusinessDashboard historyData={historyData} />
 
+              {/* CITAS DE HOY (arreglo #9): visibles para todos los planes */}
+              {citasDeHoy.length > 0 && (
+                <div className="mb-4 bg-purple-50 border border-purple-100 rounded-2xl p-3 shrink-0">
+                  <p className="text-[10px] font-black uppercase tracking-widest text-purple-700 mb-2 flex items-center">
+                    <CalendarDays className="w-3.5 h-3.5 mr-1.5" /> Citas de hoy · {formatoFechaLegible(hoyISOValor)}
+                  </p>
+                  <div className="flex flex-col gap-1.5">
+                    {citasDeHoy.map((c, i) => (
+                      <div key={i} className="flex items-center justify-between bg-white rounded-xl px-3 py-2 border border-purple-100">
+                        <span className="text-xs font-bold text-gray-700">
+                          {c.registro.nombre || c.registro.Nombre || 'Paciente'}
+                          <span className="text-purple-600 font-black ml-2">{c.extras.agendaTime || 'Sin hora'}</span>
+                        </span>
+                        <button
+                          onClick={() => reagendarPaciente(c.registro)}
+                          className="px-3 py-1.5 bg-purple-600 text-white rounded-lg text-[10px] font-black uppercase hover:bg-purple-700 transition-colors"
+                        >
+                          Reagendar
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               {/* BARRA DE HERRAMIENTAS: Buscador y Filtros de Vista */}
               <div className="flex flex-col md:flex-row gap-3 mb-4 shrink-0">
                 <div className="relative flex-1">
@@ -4184,25 +4378,36 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                                 {paciente.motivoConsulta || paciente.Motivo || "Consulta de seguimiento"}
                               </p>
 
-                              <div className="mt-auto pt-4 border-t border-gray-50 flex gap-2">
+                              <div className="mt-auto pt-4 border-t border-gray-50 flex gap-2 items-stretch">
                                 <button
-                                  onClick={() => loadPatientForEditing(paciente, false)}
+                                  onClick={() => solicitarCargaPaciente(paciente, false)}
                                   className="flex-1 py-2.5 bg-gray-50 text-gray-600 border border-gray-200 rounded-xl text-[10px] font-black hover:bg-emerald-50 hover:text-emerald-700 hover:border-emerald-200 transition-all flex items-center justify-center gap-2 uppercase"
                                 >
                                   <Edit className="w-3 h-3" /> Revisar
                                 </button>
                                 <button
-                                  onClick={() => loadPatientForEditing(paciente, true)}
+                                  onClick={() => solicitarCargaPaciente(paciente, true)}
                                   className="flex-1 py-2.5 bg-emerald-600 text-white rounded-xl text-[10px] font-black hover:bg-emerald-700 shadow-md shadow-emerald-100 transition-all flex items-center justify-center gap-2 uppercase"
                                 >
                                   <PlusCircle className="w-3 h-3" /> Nueva Cita
                                 </button>
                                 <button
-                                  onClick={() => { setPatientToDelete(paciente); setShowDeleteConfirm(true); }}
-                                  className="p-2.5 text-gray-300 hover:text-red-500 transition-colors"
+                                  onClick={() => reagendarPaciente(paciente)}
+                                  className="flex-1 py-2.5 bg-purple-600 text-white rounded-xl text-[10px] font-black hover:bg-purple-700 shadow-md shadow-purple-100 transition-all flex items-center justify-center gap-2 uppercase"
                                 >
-                                  <Trash2 className="w-4 h-4" />
+                                  <CalendarDays className="w-3 h-3" /> Reagendar
                                 </button>
+                                {/* Arreglo #15: la papelera va separada de los
+                                    botones de acción, con su propia zona. */}
+                                <div className="flex items-center pl-2 ml-1 border-l border-gray-200">
+                                  <button
+                                    onClick={() => { setPatientToDelete(paciente); setShowDeleteConfirm(true); }}
+                                    title="Eliminar registro"
+                                    className="p-2.5 text-gray-300 hover:text-red-500 hover:bg-red-50 rounded-xl transition-colors"
+                                  >
+                                    <Trash2 className="w-4 h-4" />
+                                  </button>
+                                </div>
                               </div>
                             </div>
                           );
@@ -4267,6 +4472,33 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
         )}
 
         {/* MODAL NUEVO PACIENTE ACTUALIZADO (GUARDA/DESCARTA) */}
+        {/* MODAL: CAMBIAR DE PACIENTE CON CAMBIOS SIN GUARDAR (arreglo #2) */}
+        {showSwitchConfirm && (
+          <div className="fixed inset-0 bg-black/50 z-[80] flex items-center justify-center animate-in fade-in px-4">
+            <div className="bg-white rounded-xl p-5 max-w-sm w-full shadow-xl">
+              <h3 className="text-lg font-bold text-gray-800 mb-2">Tienes cambios sin guardar</h3>
+              <p className="text-sm text-gray-600 mb-5">Estás capturando la consulta de <strong>{patient.nombre || 'este paciente'}</strong> y todavía no la guardas. Si cambias de paciente ahora, esa captura se pierde. ¿Qué quieres hacer?</p>
+              <div className="flex flex-col space-y-2">
+                <button
+                  onClick={() => confirmarCambioPaciente(true)}
+                  className="w-full px-3 py-2.5 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 text-sm font-bold flex items-center justify-center shadow-sm transition-colors"
+                >
+                  <Save className="w-4 h-4 mr-2" /> Guardar y cambiar de paciente
+                </button>
+                <button
+                  onClick={() => confirmarCambioPaciente(false)}
+                  className="w-full px-3 py-2.5 border border-red-200 bg-red-50 text-red-600 rounded-lg hover:bg-red-100 text-sm font-bold transition-colors"
+                >
+                  Descartar cambios y cambiar
+                </button>
+                <button onClick={() => { setShowSwitchConfirm(false); setPacientePendiente(null); }} className="w-full px-3 py-2 text-gray-500 hover:text-gray-700 text-sm font-medium transition-colors mt-1">
+                  Cancelar, sigo capturando
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
         {showNewConfirm && (
           <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center animate-in fade-in px-4">
             <div className="bg-white rounded-xl p-5 max-w-sm w-full shadow-xl">
@@ -5254,27 +5486,23 @@ function doGet(e) {
                 {isRightDrawerOpen ? <PanelRightClose className="w-4 h-4" /> : <PanelRightOpen className="w-4 h-4" />}
               </button>
 
-              {/* BOTÓN MINI CALENDARIO (MÓVIL) */}
+              {/* BOTÓN MINI CALENDARIO (MÓVIL) — arreglo #9: abierto para
+                  todos los planes; arreglo #15: sin punto pulsante eterno,
+                  el punto fijo solo aparece si HOY hay citas. */}
               <button
-                onClick={() => {
-                  if (!hasPlusPlan) {
-                    setAlertMessage("El Mini Calendario es una función exclusiva del Plan Plus. ¡Actualiza tu cuenta para visualizar y gestionar todas tus citas programadas!");
-                    return;
-                  }
-                  setShowMiniCalendar(true);
-                }}
-                className={`p-1.5 rounded-md border transition-colors relative ${hasPlusPlan ? 'bg-gray-50 text-gray-500 hover:text-purple-600 border-gray-100' : 'bg-gray-100 text-gray-400 border-gray-200'}`}
-                title={hasPlusPlan ? "Citas y Calendario" : "Función bloqueada (Plan Plus)"}
+                onClick={() => setShowMiniCalendar(true)}
+                className="p-1.5 rounded-md border transition-colors relative bg-gray-50 text-gray-500 hover:text-purple-600 border-gray-100"
+                title="Citas y Calendario"
               >
-                {hasPlusPlan ? <CalendarDays className="w-4 h-4" /> : <Lock className="w-4 h-4" />}
-                <span className="absolute -top-0.5 -right-0.5 flex h-2.5 w-2.5">
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
-                  <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-amber-500 border border-white"></span>
-                </span>
+                <CalendarDays className="w-4 h-4" />
+                {citasDeHoy.length > 0 && (
+                  <span className="absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-amber-500 border border-white"></span>
+                )}
               </button>
 
-              <button onClick={() => setShowFinanceModal(true)} className="text-gray-500 hover:text-green-600 p-1.5 bg-gray-50 rounded-md border border-gray-100" title="Finanzas">
-                <DollarSign className="w-4 h-4" />
+              {/* Arreglo #4: cobrar con TEXTO, no solo un icono «$» */}
+              <button onClick={() => setShowFinanceModal(true)} className="flex items-center gap-1 px-2 py-1.5 bg-green-600 text-white rounded-md text-[11px] font-black shadow-sm" title="Cobrar la consulta">
+                <DollarSign className="w-4 h-4" /> Cobrar
               </button>
               <button onClick={openSettings} className="text-gray-500 hover:text-emerald-600 p-1.5 bg-gray-50 rounded-md border border-gray-100">
                 <Settings className="w-4 h-4" />
@@ -5308,27 +5536,22 @@ function doGet(e) {
                 {isRightDrawerOpen ? <PanelRightClose className="w-4 h-4" /> : <PanelRightOpen className="w-4 h-4" />}
               </button>
 
-              {/* BOTÓN MINI CALENDARIO (ESCRITORIO) */}
+              {/* BOTÓN MINI CALENDARIO (ESCRITORIO) — arreglos #9 y #15:
+                  abierto para todos; punto fijo solo si hoy hay citas. */}
               <button
-                onClick={() => {
-                  if (!hasPlusPlan) {
-                    setAlertMessage("El Mini Calendario es una función exclusiva del Plan Plus. ¡Actualiza tu cuenta para visualizar y gestionar todas tus citas programadas!");
-                    return;
-                  }
-                  setShowMiniCalendar(true);
-                }}
-                className={`flex items-center justify-center p-1.5 rounded-md border transition-colors relative ${hasPlusPlan ? 'bg-gray-50 text-gray-500 hover:text-purple-600 border-gray-200' : 'bg-gray-100 text-gray-400 border-gray-200'}`}
-                title={hasPlusPlan ? "Citas y Calendario" : "Función bloqueada (Plan Plus)"}
+                onClick={() => setShowMiniCalendar(true)}
+                className="flex items-center justify-center p-1.5 rounded-md border transition-colors relative bg-gray-50 text-gray-500 hover:text-purple-600 border-gray-200"
+                title="Citas y Calendario"
               >
-                {hasPlusPlan ? <CalendarDays className="w-4 h-4" /> : <Lock className="w-4 h-4" />}
-                <span className="absolute -top-1 -right-1 flex h-2.5 w-2.5">
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
-                  <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-amber-500 border border-white"></span>
-                </span>
+                <CalendarDays className="w-4 h-4" />
+                {citasDeHoy.length > 0 && (
+                  <span className="absolute -top-1 -right-1 h-2.5 w-2.5 rounded-full bg-amber-500 border border-white"></span>
+                )}
               </button>
 
-              <button onClick={() => setShowFinanceModal(true)} className="flex items-center justify-center p-1.5 text-gray-500 hover:text-green-600 bg-gray-50 rounded-md border border-gray-200" title="Finanzas">
-                <DollarSign className="w-4 h-4" />
+              {/* Arreglo #4: cobrar con TEXTO, no solo un icono «$» */}
+              <button onClick={() => setShowFinanceModal(true)} className="flex items-center gap-1.5 px-3 py-1.5 bg-green-600 text-white rounded-md text-xs font-black hover:bg-green-700 shadow-sm transition-colors" title="Cobrar la consulta">
+                <DollarSign className="w-4 h-4" /> Cobrar
               </button>
               <button onClick={openSettings} className="flex items-center justify-center p-1.5 text-gray-500 hover:text-emerald-600 bg-gray-50 rounded-md border border-gray-200" title="Ajustes">
                 <Settings className="w-4 h-4" />
@@ -5345,6 +5568,33 @@ function doGet(e) {
           {/* DYNAMIC CONTENT AREA */}
           <div id="main-scroll-area" className="flex-1 overflow-auto scroll-smooth w-full">
             <div className="max-w-[1200px] mx-auto w-full transition-all duration-300 nh-px nh-py">
+              {/* BORRADOR RECUPERABLE (arreglo #2) */}
+              {borradorRecuperable && (
+                <div className="mb-3 bg-amber-50 border border-amber-200 rounded-2xl px-4 py-3 flex flex-col sm:flex-row sm:items-center gap-3 shadow-sm">
+                  <p className="text-xs font-bold text-amber-800 flex-1">
+                    Tienes un borrador sin guardar de <span className="font-black">{borradorRecuperable.formulario?.patient?.nombre || 'un paciente'}</span>
+                    {borradorRecuperable.guardadoEn ? ` (interrumpido el ${formatoFechaLegible(borradorRecuperable.guardadoEn)})` : ''}. ¿Quieres seguir donde ibas?
+                  </p>
+                  <div className="flex gap-2 shrink-0">
+                    <button onClick={recuperarBorrador} className="px-3 py-2 bg-amber-500 text-white rounded-xl text-[11px] font-black uppercase hover:bg-amber-600 transition-colors">Recuperar borrador</button>
+                    <button onClick={descartarBorrador} className="px-3 py-2 bg-white border border-amber-200 text-amber-700 rounded-xl text-[11px] font-black uppercase hover:bg-amber-100 transition-colors">Descartar</button>
+                  </div>
+                </div>
+              )}
+              {/* AVISO DE CAMBIOS SIN GUARDAR + GUARDAR A UN TOQUE (arreglo #2) */}
+              {formDirty && !borradorRecuperable && (
+                <div className="mb-3 bg-emerald-50 border border-emerald-200 rounded-2xl px-4 py-2.5 flex items-center gap-3 shadow-sm">
+                  <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0"></span>
+                  <p className="text-xs font-bold text-emerald-800 flex-1">Tienes cambios sin guardar en esta consulta. Tu borrador se guarda solo en este dispositivo, pero aún no está en tu nube.</p>
+                  <button onClick={handleSave} disabled={isSaving} className="px-3 py-2 bg-emerald-600 text-white rounded-xl text-[11px] font-black uppercase hover:bg-emerald-700 transition-colors shrink-0 flex items-center gap-1.5">
+                    {isSaving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />} Guardar
+                  </button>
+                </div>
+              )}
+              {/* INGRESOS A LA VISTA (arreglo #4): el tablero ya no vive solo
+                  dentro del modal Historial; también está en la pantalla
+                  principal, en la pestaña de Historia Clínica. */}
+              {activeTab === 'historia' && <BusinessDashboard historyData={historyData} />}
               {activeTab === 'historia' && renderHistoria()}
               {activeTab === 'antropo' && renderAntropometria()}
               {activeTab === 'get' && renderGET()}
@@ -5443,7 +5693,7 @@ function doGet(e) {
                             rel="noopener noreferrer"
                             className="block text-center w-full bg-emerald-600 text-white py-2.5 rounded-xl text-[9px] font-black hover:bg-emerald-700 transition-colors shadow-md border border-emerald-500 uppercase"
                           >
-                            Adquirir Plan Pro ($799)
+                            Adquirir Plan Plus ($799)
                           </a>
                         </div>
 
@@ -5552,9 +5802,8 @@ function doGet(e) {
               <button onClick={() => toggleTool('agenda')} className="w-full p-3 flex justify-between items-center hover:bg-gray-50 transition-colors">
                 <span className="font-bold text-sm text-gray-700 flex items-center">
                   <CalendarDays className="w-4 h-4 mr-2 text-purple-500" /> Agenda Rápida
-                  <span className="bg-gradient-to-r from-amber-400 to-orange-500 text-white text-[8px] font-black px-1.5 py-0.5 rounded-full uppercase tracking-widest shadow-sm flex items-center ml-2">Plus</span>
                 </span>
-                {!hasPlusPlan ? <Lock className="w-4 h-4 text-gray-400" /> : (expandedTool === 'agenda' ? <ChevronUp className="w-4 h-4 text-gray-400" /> : <ChevronDown className="w-4 h-4 text-gray-400" />)}
+                {expandedTool === 'agenda' ? <ChevronUp className="w-4 h-4 text-gray-400" /> : <ChevronDown className="w-4 h-4 text-gray-400" />}
               </button>
               {expandedTool === 'agenda' && (
                 <div className="p-3 border-t border-gray-100 bg-purple-50/30 text-xs space-y-3">
