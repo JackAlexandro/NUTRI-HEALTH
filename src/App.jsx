@@ -260,6 +260,41 @@ const parseRecordDate = (value) => {
   return isNaN(parsed) ? null : parsed;
 };
 
+// --- FECHAS ISO (arreglo de usabilidad #3) ---
+// Desde ahora la fecha de consulta se guarda SIEMPRE en ISO (aaaa-mm-dd),
+// sin depender del idioma del navegador. Los registros viejos en texto se
+// siguen leyendo con parseRecordDate, pero ningún guardado nuevo escribe
+// texto localizado ni mueve la fecha original de un registro al editarlo.
+const hoyISO = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
+const fechaAISO = (value) => {
+  const d = parseRecordDate(value);
+  if (!d) return hoyISO();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
+const formatoFechaLegible = (value) => {
+  const d = parseRecordDate(value);
+  if (!d) return value || '-';
+  return d.toLocaleDateString('es-MX', { day: '2-digit', month: '2-digit', year: 'numeric' });
+};
+
+// --- IDENTIDAD DE PACIENTE Y FOLIO POR CUENTA (arreglo #6) ---
+// Los pacientes nuevos reciben un uid propio y estable (ya no se deriva del
+// nombre: dos homónimos no se fusionan). Los registros que ya existían
+// conservan como uid su nombre normalizado, para no partir su historial.
+const generarPacienteUid = () => `pac_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
+const uidDesdeNombre = (nombre) => (nombre || '').trim().toLowerCase().replace(/\s+/g, '_');
+const folioDeRegistro = (r) => {
+  const directo = parseInt(r?.folio, 10);
+  if (Number.isFinite(directo) && directo > 0) return directo;
+  const n = parseInt(String(r?.registro_id || r?.ID || r?.id || r?.dbId || '').match(/\d+/)?.[0] || '', 10);
+  return Number.isFinite(n) ? n : 0;
+};
+
 const BusinessDashboard = ({ historyData }) => {
   // «Ingresos del Mes»: solo dinero realmente cobrado (estado «Pagado») de
   // registros guardados en el mes en curso. Lo «Pendiente» es cobranza por
@@ -269,11 +304,26 @@ const BusinessDashboard = ({ historyData }) => {
     const finance = getRecordFinance(current);
     if (!finance) return acc;
     if (String(finance.estado || '').trim().toLowerCase() !== 'pagado') return acc;
-    const recordDate = parseRecordDate(current.fecha || current.Fecha) || parseRecordDate(current.dbCreatedAt || current.created_at);
+    const recordDate = parseRecordDate(current.fechaISO || current.fecha || current.Fecha) || parseRecordDate(current.dbCreatedAt || current.created_at);
     if (!recordDate || recordDate.getFullYear() !== now.getFullYear() || recordDate.getMonth() !== now.getMonth()) return acc;
     return acc + (parseFloat(finance.monto) || 0);
   }, 0);
-  const activePatientsCount = new Set(historyData.map(p => p.Nombre || p.nombre || p.Name)).size;
+  // Tablero honesto (arreglo #8): «Pacientes Activos» = pacientes con al
+  // menos una consulta en los últimos 90 días (antes contaba todos los
+  // nombres del historial). La tercera tarjeta ya no es un «Reto Salud»
+  // escrito a mano: son las consultas reales del mes en curso.
+  const hace90Dias = now.getTime() - 90 * 86400000;
+  const pacientesActivosSet = new Set();
+  let consultasDelMes = 0;
+  historyData.forEach((p) => {
+    const d = parseRecordDate(p.fechaISO || p.fecha || p.Fecha) || parseRecordDate(p.dbCreatedAt || p.created_at);
+    if (!d) return;
+    if (d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth()) consultasDelMes += 1;
+    if (d.getTime() >= hace90Dias) {
+      pacientesActivosSet.add(p.pacienteUid || p.paciente_uid || (p.nombre || p.Nombre || p.Name || '').trim().toLowerCase());
+    }
+  });
+  const activePatientsCount = pacientesActivosSet.size;
 
   return (
     <div className="grid grid-cols-1 md:grid-cols-3 gap-2 sm:gap-3 mb-3 shrink-0">
@@ -284,10 +334,12 @@ const BusinessDashboard = ({ historyData }) => {
       <div className="bg-gradient-to-br from-blue-500 to-indigo-700 p-3 rounded-lg text-white shadow-sm">
         <h4 className="text-xs font-medium opacity-90 flex items-center"><Activity className="w-3.5 h-3.5 mr-1.5" /> Pacientes Activos</h4>
         <p className="text-xl font-black mt-1">{activePatientsCount}</p>
+        <p className="text-[10px] opacity-80 font-medium">con consulta en los últimos 90 días</p>
       </div>
       <div className="bg-gradient-to-br from-purple-500 to-pink-700 p-3 rounded-lg text-white shadow-sm">
-        <h4 className="text-xs font-medium opacity-90 flex items-center"><ShoppingBag className="w-3.5 h-3.5 mr-1.5" /> Retos Activos</h4>
-        <p className="text-xl font-black mt-1">1 <span className="text-[10px] font-normal opacity-80">("Reto Salud")</span></p>
+        <h4 className="text-xs font-medium opacity-90 flex items-center"><CalendarDays className="w-3.5 h-3.5 mr-1.5" /> Consultas del Mes</h4>
+        <p className="text-xl font-black mt-1">{consultasDelMes}</p>
+        <p className="text-[10px] opacity-80 font-medium">registros guardados este mes</p>
       </div>
     </div>
   );
@@ -778,10 +830,23 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
   const [showPatientSuggestions, setShowPatientSuggestions] = useState(false);
   const [currentRecordId, setCurrentRecordId] = useState(null);
   const [patientToDelete, setPatientToDelete] = useState(null);
+  // Identidad y folio del expediente en curso (arreglos #3 y #6):
+  // - pacienteUidActual: uid estable del paciente (real si es nuevo; el
+  //   nombre normalizado si viene de un registro anterior, para no partirlo).
+  // - fechaConsultaActual: fecha ISO del registro cargado; al editar NO se
+  //   mueve (solo se anota modificadoEn). Una consulta nueva usa hoy.
+  // - folioActual: folio secuencial DENTRO de esta cuenta.
+  const [pacienteUidActual, setPacienteUidActual] = useState(null);
+  const [fechaConsultaActual, setFechaConsultaActual] = useState(() => hoyISO());
+  const [folioActual, setFolioActual] = useState(null);
+  const [creadoEnActual, setCreadoEnActual] = useState(null);
 
   // --- 3. CORAZÓN CLÍNICO (PACIENTE, ANTROPOMETRÍA E ISAK) ---
+  // Arreglo #1: el paciente nuevo nace SIN valores inventados. Edad, género,
+  // peso y talla van vacíos («sin capturar») hasta que el nutriólogo los
+  // capture; los cálculos se marcan como pendientes mientras falten.
   const [patient, setPatient] = useState({
-    nombre: '', edad: 25, genero: 'Femenino', peso: 65, talla: 160, motivoConsulta: '', suplementos: '', foto: ''
+    nombre: '', edad: '', genero: '', peso: '', talla: '', motivoConsulta: '', suplementos: '', foto: ''
   });
   const [antropo, setAntropo] = useState({
     pliegueTri: '', pliegueSub: '', pliegueSupra: '', pliegueBici: '',
@@ -1000,8 +1065,11 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
 
   // --- 11. FUNCIONES DE APOYO (IDs, CALENDARIO, SYNC) ---
   const formatExpedienteId = (id) => `EX-${String(id || 0).match(/\d+/)?.[0]?.padStart(4, '0') || '0000'}`;
-  const nextRecordId = historyData.length > 0 ? (parseInt(String(historyData[0].ID || historyData[0].id || 0).match(/\d+/)?.[0] || 0) + 1) : 1;
-  const displayId = currentRecordId ? formatExpedienteId(currentRecordId) : formatExpedienteId(nextRecordId);
+  // Folio secuencial POR CUENTA (arreglo #6): el siguiente folio es el mayor
+  // folio entre los registros de ESTA cuenta + 1. Antes el folio salía del id
+  // global de la tabla compartida y «saltaba» entre cuentas.
+  const siguienteFolio = historyData.reduce((max, r) => Math.max(max, folioDeRegistro(r)), 0) + 1;
+  const displayId = formatExpedienteId(folioActual || siguienteFolio);
 
   // Sincronización de Rutinas Cloud
   const syncRoutinesToSheets = async (dataToSave) => {
@@ -1197,6 +1265,12 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
     const t = parseFloat(patient.talla);
     const e = parseFloat(patient.edad);
 
+    // Arreglo #1: sin peso/talla/edad capturados no se calcula nada (antes
+    // los valores inventados 65/160/25 producían un GET «real» falso).
+    if (Number.isNaN(p) || Number.isNaN(t) || Number.isNaN(e)) {
+      return { geb: 0, afKcal: 0, etaKcal: 0, get: 0 };
+    }
+
     if (energySettings.formula === 'harris') {
       if (patient.genero === 'Masculino') {
         geb = 66.5 + (13.75 * p) + (5.003 * t) - (6.75 * e);
@@ -1217,6 +1291,14 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
 
     return { geb, afKcal, etaKcal, get };
   }, [patient, energySettings]);
+
+  // Arreglo #1: marcas de «sin capturar» para la interfaz y los resultados.
+  const faltanDatosBase = patient.peso === '' || patient.peso === null || patient.peso === undefined
+    || patient.talla === '' || patient.talla === null || patient.talla === undefined
+    || patient.edad === '' || patient.edad === null || patient.edad === undefined
+    || !patient.genero;
+  const sinPliegues = !['pliegueTri', 'pliegueSub', 'pliegueSupra', 'pliegueBici', 'pliegueSupraespinal', 'pliegueAbdominal']
+    .some((k) => parseFloat(antropo[k]) > 0);
 
   const targets = useMemo(() => {
     const totalKcal = energy.get;
@@ -1245,16 +1327,30 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
   // --- 💾 FUNCIÓN DE GUARDADO (FIX: HISTORIAL CRONOLÓGICO) ---
   const handleSave = async () => {
     setIsSaving(true);
-    const idPaciente = displayId;
-
-    // CLAVE: Generamos el UID para agrupar el expediente único
-    const pacienteUID = patient.nombre.trim().toLowerCase().replace(/\s+/g, '_');
+    // Folio secuencial dentro de ESTA cuenta (arreglo #6) e identidad
+    // estable del paciente: si el expediente ya traía uid se conserva (los
+    // registros viejos conservan su uid de nombre normalizado); un paciente
+    // realmente nuevo recibe un uid propio, no derivado del nombre.
+    const esEdicion = !!currentRecordId;
+    const folio = folioActual || siguienteFolio;
+    const idPaciente = formatExpedienteId(folio);
+    const pacienteUID = pacienteUidActual || generarPacienteUid();
+    // Fecha ISO inmutable (arreglo #3): al editar se conserva la fecha
+    // original del registro y solo se anota la modificación; una consulta
+    // nueva nace con la fecha de hoy en ISO (aaaa-mm-dd).
+    const fechaFinal = esEdicion ? (fechaConsultaActual || hoyISO()) : hoyISO();
+    const ahoraISO = new Date().toISOString();
 
     const payload = {
       ID: idPaciente,
       id: idPaciente,
       registroId: idPaciente,
-      fecha: new Date().toLocaleDateString(),
+      folio,
+      pacienteUid: pacienteUID,
+      fecha: fechaFinal,
+      fechaISO: fechaFinal,
+      creadoEn: esEdicion ? (creadoEnActual || ahoraISO) : ahoraISO,
+      modificadoEn: ahoraISO,
       ...patient,
       ...antropo,
       porcentajeGrasa: bodyComp.siriFat.toFixed(2),
@@ -1274,8 +1370,8 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
     };
 
     try {
-      if (currentRecordId) {
-        // 📝 EDITAR: Corregir consulta existente
+      if (esEdicion) {
+        // 📝 EDITAR: Corregir consulta existente (la fecha NO se mueve)
         const { error } = await supabase
           .from('pacientes')
           .update({
@@ -1300,7 +1396,13 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
           }])
           .select();
         if (error) throw error;
-        if (data && data[0]) setCurrentRecordId(data[0].id);
+        if (data && data[0]) {
+          setCurrentRecordId(data[0].id);
+          setFolioActual(folio);
+          setPacienteUidActual(pacienteUID);
+          setFechaConsultaActual(fechaFinal);
+          setCreadoEnActual(payload.creadoEn);
+        }
       }
 
       setShowSaveMessage(true);
@@ -1439,13 +1541,24 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
 
     const d = p.datos ? p.datos : p;
 
-    // Datos Generales
+    // Identidad, fecha y folio del expediente (arreglos #3 y #6): se
+    // conserva el uid que el registro ya traiga; si es un registro anterior
+    // sin uid propio, se usa su nombre normalizado (su agrupación histórica)
+    // para no partir el expediente. Al editar, la fecha original queda fija.
+    const nombreCargado = d.nombre || d.Nombre || d.Name || '';
+    setPacienteUidActual(d.pacienteUid || d.paciente_uid || uidDesdeNombre(nombreCargado) || null);
+    setFechaConsultaActual(isNewConsultation ? hoyISO() : fechaAISO(d.fechaISO || d.fecha || d.Fecha));
+    setFolioActual(isNewConsultation ? null : (folioDeRegistro({ ...d, dbId: p.dbId }) || null));
+    setCreadoEnActual(d.creadoEn || null);
+
+    // Datos Generales (arreglo #1: sin valores inventados al cargar; lo que
+    // el registro no traiga queda vacío, «sin capturar»)
     setPatient({
-      nombre: d.nombre || d.Nombre || d.Name || '',
-      edad: parseInt(d.edad || d.Edad) || 25,
-      genero: d.genero || d.Genero || d.Género || 'Femenino',
-      peso: parseFloat(d.peso || d.Peso) || 65,
-      talla: parseFloat(d.talla || d.Talla) || 160,
+      nombre: nombreCargado,
+      edad: d.edad ?? d.Edad ?? '',
+      genero: d.genero || d.Genero || d.Género || '',
+      peso: d.peso ?? d.Peso ?? '',
+      talla: d.talla ?? d.Talla ?? '',
       motivoConsulta: d.motivoConsulta || d.Motivo || d['Motivo de Consulta'] || '',
       suplementos: d.suplementos || d.Suplementos || '',
       foto: d.foto || d.Foto || ''
@@ -1600,9 +1713,20 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
 
   const confirmNewPatient = () => {
     setCurrentRecordId(null);
+    setPacienteUidActual(null);
+    setFolioActual(null);
+    setFechaConsultaActual(hoyISO());
+    setCreadoEnActual(null);
 
-    setPatient({ nombre: '', edad: 25, genero: 'Femenino', peso: 65, talla: 160, motivoConsulta: '', suplementos: '', foto: '' });
-    setAntropo({ pliegueTri: 15, pliegueSub: 10, pliegueSupra: 18, pliegueBici: 7, circBrazo: 29, diamMuneca: 5, diamFemur: 7.5, circPantorrilla: 35, diamHumero: 6.5 });
+    // Arreglo #1: paciente nuevo SIN valores inventados (antes nacía con
+    // 25 años / 65 kg / 160 cm y pliegues precargados).
+    setPatient({ nombre: '', edad: '', genero: '', peso: '', talla: '', motivoConsulta: '', suplementos: '', foto: '' });
+    setAntropo({
+      pliegueTri: '', pliegueSub: '', pliegueSupra: '', pliegueBici: '',
+      pliegueSupraespinal: '', pliegueAbdominal: '', pliegueMuslo: '', plieguePantorrilla: '',
+      circBrazo: '', circBrazoFlex: '', circCintura: '', circCadera: '', circPantorrilla: '',
+      diamMuneca: '', diamHumero: '', diamFemur: ''
+    });
 
     setEnergySettings({ formula: 'harris', af: 10, eta: 10 });
     setMacros({ protPercent: 20, lipPercent: 25, hcPercent: 55 });
@@ -1690,8 +1814,9 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
         const uniquePatientsMap = historyData.reduce((map, p) => {
           const pName = (p.Nombre || p.nombre || p.Name || "Sin Nombre").trim();
           if (pName.toLowerCase().includes(value.toLowerCase())) {
-            if (!map.has(pName.toLowerCase())) {
-              map.set(pName.toLowerCase(), p);
+            const clave = p.pacienteUid || p.paciente_uid || pName.toLowerCase();
+            if (!map.has(clave)) {
+              map.set(clave, p);
             }
           }
           return map;
@@ -2426,11 +2551,12 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-medium text-gray-600">Edad (años)</label>
-                  <input type="number" name="edad" value={patient.edad} onChange={handlePatientChange} className="mt-1 w-full px-2 py-1.5 text-sm border rounded-md" />
+                  <input type="number" name="edad" value={patient.edad} onChange={handlePatientChange} placeholder="Sin capturar" className="mt-1 w-full px-2 py-1.5 text-sm border rounded-md" />
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-gray-600">Género</label>
                   <select name="genero" value={patient.genero} onChange={handlePatientChange} className="mt-1 w-full px-2 py-1.5 text-sm border rounded-md">
+                    <option value="">Sin capturar</option>
                     <option>Femenino</option>
                     <option>Masculino</option>
                   </select>
@@ -2440,11 +2566,11 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                 <div>
                   <label className="block text-xs font-medium text-gray-600">Peso Actual (kg)</label>
-                  <input type="number" name="peso" value={patient.peso} onChange={handlePatientChange} className="mt-1 w-full px-2 py-1.5 text-sm border rounded-md" />
+                  <input type="number" name="peso" value={patient.peso} onChange={handlePatientChange} placeholder="Sin capturar" className="mt-1 w-full px-2 py-1.5 text-sm border rounded-md" />
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-gray-600">Talla (cm)</label>
-                  <input type="number" name="talla" value={patient.talla} onChange={handlePatientChange} className="mt-1 w-full px-2 py-1.5 text-sm border rounded-md" />
+                  <input type="number" name="talla" value={patient.talla} onChange={handlePatientChange} placeholder="Sin capturar" className="mt-1 w-full px-2 py-1.5 text-sm border rounded-md" />
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-blue-600">Peso Meta (kg)</label>
@@ -2567,6 +2693,16 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                   <label className="block text-[10px] font-bold text-gray-500 uppercase">Bicipital</label>
                   <input type="number" name="pliegueBici" value={antropo.pliegueBici || ''} onChange={handleAntropoChange} className="mt-1 w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none transition-all" />
                 </div>
+                {/* Arreglo #15: muslo y pantorrilla ya existían en los datos y
+                    en el PDF, pero no tenían campo en el formulario. */}
+                <div>
+                  <label className="block text-[10px] font-bold text-gray-500 uppercase">Muslo</label>
+                  <input type="number" name="pliegueMuslo" value={antropo.pliegueMuslo || ''} onChange={handleAntropoChange} className="mt-1 w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none transition-all" />
+                </div>
+                <div>
+                  <label className="block text-[10px] font-bold text-gray-500 uppercase">Pantorrilla</label>
+                  <input type="number" name="plieguePantorrilla" value={antropo.plieguePantorrilla || ''} onChange={handleAntropoChange} className="mt-1 w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none transition-all" />
+                </div>
                 {extras.showISAK && (
                   <>
                     <div className="animate-in slide-in-from-top-2">
@@ -2597,6 +2733,12 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                 <div>
                   <label className="block text-[10px] font-bold text-gray-500 uppercase">Cintura (cm)</label>
                   <input type="number" name="circCintura" value={antropo.circCintura || ''} onChange={handleAntropoChange} className="mt-1 w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none" />
+                </div>
+                {/* Arreglo #15: la circunferencia de cadera ya se guardaba y
+                    salía en el PDF, pero no tenía campo en el formulario. */}
+                <div>
+                  <label className="block text-[10px] font-bold text-gray-500 uppercase">Cadera (cm)</label>
+                  <input type="number" name="circCadera" value={antropo.circCadera || ''} onChange={handleAntropoChange} className="mt-1 w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none" />
                 </div>
                 <div>
                   <label className="block text-[10px] font-bold text-gray-500 uppercase">Brazo Relaj.</label>
@@ -2637,12 +2779,15 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
               <div className="space-y-4">
                 <div className="bg-white/10 p-3 rounded-2xl backdrop-blur-sm border border-white/10 flex justify-between items-center">
                   <span className="text-[10px] font-bold uppercase">Grasa Corporal</span>
-                  <span className="text-xl font-black">{bodyComp.siriFat.toFixed(1)}%</span>
+                  <span className="text-xl font-black">{sinPliegues || !patient.peso ? '—' : `${bodyComp.siriFat.toFixed(1)}%`}</span>
                 </div>
                 <div className="bg-white/10 p-3 rounded-2xl backdrop-blur-sm border border-white/10 flex justify-between items-center">
                   <span className="text-[10px] font-bold uppercase">Masa Magra</span>
-                  <span className="text-xl font-black">{bodyComp.leanMass.toFixed(1)}kg</span>
+                  <span className="text-xl font-black">{sinPliegues || !patient.peso ? '—' : `${bodyComp.leanMass.toFixed(1)}kg`}</span>
                 </div>
+                {(sinPliegues || faltanDatosBase) && (
+                  <p className="text-[10px] font-bold text-emerald-50/90 text-center leading-snug">Captura peso y pliegues en esta pestaña (y edad, talla y género en Historia Clínica) para ver los resultados.</p>
+                )}
               </div>
             </div>
 
@@ -3040,7 +3185,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                 </h3>
                 <div className="flex items-center mt-1 space-x-2">
                   <span className="text-[10px] bg-blue-100 text-blue-800 px-2 py-0.5 rounded font-bold border border-blue-200">
-                    Peso Base: {patient.peso} kg
+                    {patient.peso ? `Peso Base: ${patient.peso} kg` : 'Peso sin capturar'}
                   </span>
                 </div>
               </div>
@@ -3242,12 +3387,16 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
   // ==========================================
 
   if (isPrinting) {
-    const tallaM = patient.talla / 100;
-    const imc = (patient.peso / (tallaM * tallaM)).toFixed(1);
+    const tallaM = parseFloat(patient.talla) / 100;
+    const pesoNum = parseFloat(patient.peso);
+    // Arreglo #1: sin peso/talla capturados el IMC se muestra «—», no NaN.
+    const imc = (pesoNum > 0 && tallaM > 0) ? (pesoNum / (tallaM * tallaM)).toFixed(1) : '—';
     const getImcClass = (val) => {
-      if (val < 18.5) return "Bajo Peso";
-      if (val < 25) return "Normal";
-      if (val < 30) return "Sobrepeso";
+      const v = parseFloat(val);
+      if (Number.isNaN(v)) return "Sin capturar";
+      if (v < 18.5) return "Bajo Peso";
+      if (v < 25) return "Normal";
+      if (v < 30) return "Sobrepeso";
       return "Obesidad";
     };
     const imcClass = getImcClass(imc);
@@ -3275,7 +3424,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
             </div>
             <div className="text-right">
               <p className="font-black text-2xl text-slate-800 uppercase tracking-tight">{patient.nombre || 'Expediente'}</p>
-              <p className="text-[10px] text-slate-500 font-bold uppercase">Consulta: {new Date().toLocaleDateString()}</p>
+              <p className="text-[10px] text-slate-500 font-bold uppercase">Consulta: {formatoFechaLegible(fechaConsultaActual)}</p>
               {tieneCita && (
                 <p className="text-[10px] text-purple-600 font-black mt-1 uppercase bg-purple-50 px-2 py-0.5 rounded-lg inline-block">
                   PRÓXIMA CITA: {extras.agendaDate} {extras.agendaTime ? `@ ${extras.agendaTime}` : ''}
@@ -3290,19 +3439,19 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
             <div className="grid grid-cols-5 gap-4 mb-4">
               <div className="border-l-2 border-emerald-500 pl-2">
                 <span className="text-[8px] font-bold text-gray-400 uppercase block">Edad</span>
-                <span className="text-xs font-black">{patient.edad} años</span>
+                <span className="text-xs font-black">{patient.edad === '' || patient.edad === null ? '—' : `${patient.edad} años`}</span>
               </div>
               <div className="border-l-2 border-emerald-500 pl-2">
                 <span className="text-[8px] font-bold text-gray-400 uppercase block">Género</span>
-                <span className="text-xs font-black">{patient.genero}</span>
+                <span className="text-xs font-black">{patient.genero || '—'}</span>
               </div>
               <div className="border-l-2 border-emerald-500 pl-2">
                 <span className="text-[8px] font-bold text-gray-400 uppercase block">Peso</span>
-                <span className="text-xs font-black">{patient.peso} kg</span>
+                <span className="text-xs font-black">{patient.peso === '' || patient.peso === null ? '—' : `${patient.peso} kg`}</span>
               </div>
               <div className="border-l-2 border-emerald-500 pl-2">
                 <span className="text-[8px] font-bold text-gray-400 uppercase block">Talla</span>
-                <span className="text-xs font-black">{patient.talla} cm</span>
+                <span className="text-xs font-black">{patient.talla === '' || patient.talla === null ? '—' : `${patient.talla} cm`}</span>
               </div>
               <div className="border-l-2 border-blue-500 pl-2">
                 <span className="text-[8px] font-bold text-blue-400 uppercase block">Peso Meta</span>
@@ -3984,10 +4133,13 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                     {(() => {
                       let itemsFinales = [];
                       if (historyViewMode === 'pacientes') {
+                        // Expediente único por uid (arreglo #6): los registros
+                        // con uid propio se agrupan por uid; los anteriores
+                        // sin uid siguen agrupados por nombre normalizado.
                         const mapUnicos = new Map();
                         historyData.forEach(p => {
-                          const nombreNormalizado = (p.nombre || p.Nombre || "Sin Nombre").trim().toLowerCase();
-                          if (!mapUnicos.has(nombreNormalizado)) mapUnicos.set(nombreNormalizado, p);
+                          const clave = p.pacienteUid || p.paciente_uid || (p.nombre || p.Nombre || "Sin Nombre").trim().toLowerCase();
+                          if (!mapUnicos.has(clave)) mapUnicos.set(clave, p);
                         });
                         itemsFinales = Array.from(mapUnicos.values());
                       } else {
@@ -4001,7 +4153,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                         })
                         .map((paciente, idx) => {
                           const nombreP = paciente.nombre || paciente.Nombre || "Sin Nombre";
-                          const fechaP = paciente.fecha || paciente.Fecha || "-";
+                          const fechaP = formatoFechaLegible(paciente.fechaISO || paciente.fecha || paciente.Fecha);
 
                           return (
                             <div key={idx} className="bg-white p-4 rounded-3xl shadow-sm border border-gray-100 hover:border-emerald-400 transition-all group flex flex-col">
@@ -5146,9 +5298,9 @@ function doGet(e) {
               <span className="bg-emerald-50 text-emerald-700 font-mono px-2 py-0.5 rounded border border-emerald-200 text-[10px] font-bold flex items-center tracking-widest">
                 <FileText className="w-3 h-3 mr-1" /> {displayId}
               </span>
-              <span className="text-gray-500">Edad: {patient.edad}</span>
-              <span className="text-gray-500">Peso: {patient.peso} kg</span>
-              <span className="text-gray-500">GET: <strong className="text-emerald-600">{energy.get.toFixed(0)} kcal</strong></span>
+              <span className="text-gray-500">Edad: {patient.edad === '' || patient.edad === null ? '—' : patient.edad}</span>
+              <span className="text-gray-500">Peso: {patient.peso === '' || patient.peso === null ? 'sin capturar' : `${patient.peso} kg`}</span>
+              <span className="text-gray-500">GET: <strong className="text-emerald-600">{faltanDatosBase ? '—' : `${energy.get.toFixed(0)} kcal`}</strong></span>
             </div>
             <div className="flex items-center space-x-3">
 
@@ -5326,10 +5478,10 @@ function doGet(e) {
               </button>
               {expandedTool === 'graficas' && (
                 <div className="p-3 border-t border-gray-100 bg-gray-50/50 text-xs">
-                  {historyData.filter(h => (h.Nombre || h.nombre || h.Name)?.toLowerCase() === patient.nombre?.toLowerCase() && patient.nombre).length > 0 ? (
+                  {historyData.filter(h => patient.nombre && ((pacienteUidActual && (h.pacienteUid || h.paciente_uid) === pacienteUidActual) || (h.Nombre || h.nombre || h.Name)?.toLowerCase() === patient.nombre?.toLowerCase())).length > 0 ? (
                     <div className="space-y-2">
                       <p className="text-gray-500 mb-2">Pesos históricos registrados:</p>
-                      {historyData.filter(h => (h.Nombre || h.nombre || h.Name)?.toLowerCase() === patient.nombre?.toLowerCase()).map((h, i) => (
+                      {historyData.filter(h => patient.nombre && ((pacienteUidActual && (h.pacienteUid || h.paciente_uid) === pacienteUidActual) || (h.Nombre || h.nombre || h.Name)?.toLowerCase() === patient.nombre?.toLowerCase())).map((h, i) => (
                         <div key={i} className="flex justify-between items-center bg-white p-2 border border-gray-200 rounded-lg shadow-sm hover:border-blue-300">
                           <span className="font-medium text-gray-600 flex items-center"><CalendarDays className="w-3 h-3 mr-1.5 text-gray-400" /> {h.Fecha || h.fecha}</span>
                           <span className="font-bold text-blue-600 bg-blue-50 px-2 py-0.5 rounded border border-blue-100">{h.Peso || h.peso} kg</span>
