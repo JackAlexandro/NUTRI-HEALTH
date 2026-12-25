@@ -524,7 +524,17 @@ function MuroDePago({ children, accesoReal, correoUsuario, infoAcceso, onReverif
   } else if (caso === 'plan_vencido') {
     tituloMuro = 'Tu plan venció';
     mensajeMuro = `Tu plan venció el ${infoAcceso?.fechaVencimiento ? new Date(infoAcceso.fechaVencimiento).toLocaleDateString('es-MX', { day: 'numeric', month: 'long', year: 'numeric' }) : '—'}. Renueva para seguir entrando: tus pacientes y tu información siguen guardados.`;
+  } else if (caso === 'pago_en_proceso') {
+    // Ronda 2 (N10): estado propio para pagos pendientes de confirmación.
+    tituloMuro = 'Tu pago se está procesando';
+    mensajeMuro = 'Mercado Pago todavía está confirmando tu pago. En cuanto lo apruebe, esta pantalla se desbloquea sola (se revisa automáticamente cada 20 segundos y al volver a esta pestaña): no tienes que hacer nada más, y tus pacientes y tu información siguen guardados.';
   }
+
+  // Ronda 2 (N12): el muro también dice la verdad sobre el trabajo en
+  // curso: si en ESTE dispositivo quedó un borrador sin guardar, se
+  // conserva y se podrá recuperar al restablecer el acceso.
+  let hayBorradorLocal = false;
+  try { hayBorradorLocal = Object.keys(localStorage).some(k => k.startsWith('nutri_borrador_')); } catch (e) { /* sin almacenamiento */ }
 
   const verificarAhora = async () => {
     if (!onReverificar || verificando) return;
@@ -540,6 +550,9 @@ function MuroDePago({ children, accesoReal, correoUsuario, infoAcceso, onReverif
         </div>
         <h2 className="text-3xl font-black text-gray-800 mb-4 tracking-tighter">{tituloMuro}</h2>
         <p className="text-gray-600 mb-6 text-base font-medium leading-relaxed max-w-lg mx-auto">{mensajeMuro}</p>
+        {hayBorradorLocal && (
+          <p className="text-xs text-gray-500 font-medium max-w-lg mx-auto -mt-3 mb-6">Nota: en este dispositivo quedó un borrador de una captura sin guardar. Se conserva tal cual y podrás recuperarlo en cuanto restablezcas tu acceso.</p>
+        )}
 
         {esContextoPlay ? (
           <p className="text-gray-600 text-base font-medium leading-relaxed bg-gray-50 border border-gray-200 rounded-2xl p-4">{AVISO_CONTEXTO_PLAY}</p>
@@ -653,16 +666,23 @@ const LoginNutriHealth = ({ onComplete, isDarkMode, initialUser, initialMode, on
         setAuthMode('login');
       }
     } catch (err) {
-      // Arreglo #10: TODOS los errores en español claro y accionable,
-      // nunca el mensaje crudo en inglés de Supabase.
-      let msg = err.message || 'Ocurrió un error inesperado.';
-      if (msg.includes("Invalid login")) msg = "Correo o contraseña incorrectos. Revisa que estén bien escritos e inténtalo de nuevo.";
-      else if (msg.includes("Email not confirmed")) msg = "Tu correo aún no está confirmado. Revisa tu bandeja de entrada (y el spam) y toca el enlace de confirmación que te enviamos al registrarte.";
-      else if (msg.includes("User already registered")) msg = "Este correo ya tiene una cuenta. Inicia sesión o usa «¿Olvidaste tu contraseña?» si no la recuerdas.";
-      else if (msg.includes("Password should be")) msg = "La contraseña debe tener al menos 6 caracteres.";
-      else if (msg.includes("Unable to validate email") || msg.includes("invalid format")) msg = "Ese correo no se ve válido. Revisa que tenga la forma nombre@correo.com.";
-      else if (msg.includes("rate limit") || msg.includes("Rate limit")) msg = "Hiciste demasiados intentos seguidos. Espera unos minutos e inténtalo de nuevo.";
-      else if (msg.includes("Failed to fetch") || msg.includes("NetworkError") || msg.includes("fetch failed")) msg = "Sin conexión: revisa tu internet e inténtalo de nuevo. No se perdió nada.";
+      // Arreglo #10 + ronda 2 (#10): TODOS los errores en español claro
+      // y accionable, nunca el mensaje crudo en inglés de Supabase. La
+      // lista es finita, así que al final hay un RESPALDO genérico: si
+      // ningún patrón coincide, jamás se muestra el texto crudo.
+      const crudo = err.message || '';
+      let msg = null;
+      if (crudo.includes("Invalid login")) msg = "Correo o contraseña incorrectos. Revisa que estén bien escritos e inténtalo de nuevo.";
+      else if (crudo.includes("Email not confirmed")) msg = "Tu correo aún no está confirmado. Revisa tu bandeja de entrada (y el spam) y toca el enlace de confirmación que te enviamos al registrarte.";
+      else if (crudo.includes("User already registered")) msg = "Este correo ya tiene una cuenta. Inicia sesión o usa «¿Olvidaste tu contraseña?» si no la recuerdas.";
+      else if (crudo.includes("Password should be")) msg = "La contraseña debe tener al menos 6 caracteres.";
+      else if (crudo.includes("Unable to validate email") || crudo.includes("invalid format")) msg = "Ese correo no se ve válido. Revisa que tenga la forma nombre@correo.com.";
+      else if (crudo.includes("rate limit") || crudo.includes("Rate limit") || crudo.includes("over_email_send_rate_limit") || crudo.includes("email rate limit")) msg = "Hiciste demasiados intentos seguidos o pediste demasiados correos. Espera unos minutos e inténtalo de nuevo.";
+      else if (crudo.includes("Failed to fetch") || crudo.includes("NetworkError") || crudo.includes("fetch failed")) msg = "Sin conexión: revisa tu internet e inténtalo de nuevo. No se perdió nada.";
+      else if (crudo.includes("JWT expired") || crudo.includes("Token has expired") || crudo.includes("token is expired")) msg = "Tu sesión venció. Vuelve a iniciar sesión para continuar.";
+      else if (crudo.includes("User not found")) msg = "No existe una cuenta con ese correo. Revisa que esté bien escrito o regístrate primero.";
+      else if (crudo && /[áéíóúñ¿¡]/i.test(crudo)) msg = crudo; // ya viene en español (errores propios de la app, p. ej. «Las contraseñas no coinciden»)
+      if (!msg) msg = "Algo salió mal y no pudimos completar la acción. Revisa tu conexión e inténtalo de nuevo; si sigue pasando, cierra sesión y vuelve a entrar.";
       setError(msg);
     } finally {
       setIsLoading(false);
@@ -884,7 +904,7 @@ const PantallaBloqueo = ({ email, userId, onUnlock, onUsePassword, onSignOut }) 
             onChange={e => setNip(e.target.value.replace(/\D/g, '').slice(0, 4))}
             autoFocus
           />
-          {error && <p className="text-red-500 text-[10px] font-bold text-center uppercase">{error}</p>}
+          {error && <p className="text-red-500 text-xs font-bold text-center">{error}</p>}
           <button type="submit" disabled={verificando || nip.length !== 4} className="w-full py-4 bg-emerald-600 text-white font-black rounded-xl shadow-lg hover:bg-emerald-700 transition-all disabled:opacity-50">
             {verificando ? '...' : 'DESBLOQUEAR'}
           </button>
@@ -1000,6 +1020,10 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
     try { return JSON.parse(localStorage.getItem(`nutri_history_cache_${userId}`)) || []; } catch (e) { return []; }
   });
   const [isLoadingHistory, setIsLoadingHistory] = useState(false);
+  // Ronda 2 (N4): false hasta que la PRIMERA descarga completa del
+  // historial termina; mientras tanto, lo visible puede ser solo la
+  // caché local (últimos 30) y exportar daría un archivo parcial.
+  const [historialListo, setHistorialListo] = useState(false);
   const [historySearchTerm, setHistorySearchTerm] = useState('');
   const [historyViewMode, setHistoryViewMode] = useState('pacientes');
   const [patientSuggestions, setPatientSuggestions] = useState([]);
@@ -1068,47 +1092,192 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
     { tipo: 'notas', key: 'nutri_notes_library' },
     { tipo: 'rutinas', key: 'nutri_workout_library_v4' },
   ];
+  // --- Biblioteca en la nube con sincronización VISIBLE (ronda 2, N5) ---
+  // Antes el guardado era «fire-and-forget»: si la subida fallaba solo
+  // quedaba un console.error y al entrar desde otro equipo la nube
+  // pisaba lo local sin avisar. Ahora: (a) cada subida verifica la
+  // versión (actualizado_en) que esta sesión conocía; si la nube trae
+  // una más nueva, hay CONFLICTO visible y el nutriólogo decide qué
+  // queda; (b) si la subida falla, el dato queda en una cola persistida
+  // por cuenta y se reintenta solo (al volver la conexión y cada 30 s);
+  // (c) una franja en el panel lateral muestra el estado de la sync.
+  const [biblioSync, setBiblioSync] = useState({ estado: 'ok', mensaje: '' });
+  const biblioVersionRef = useRef({});   // tipo -> actualizado_en conocido de la nube
+  const biblioPendientesRef = useRef({}); // tipo -> datos aún no subidos
+  const biblioEditadosRef = useRef({});  // tipo -> true si se editó en esta sesión
+  const biblioDatosRef = useRef({});     // tipo -> últimos datos locales
+  const BIBLIO_SETTERS = { recetas: setGlobalRecipes, plantillas: setSavedTemplates, menus: setMenuLibrary, notas: setNotesLibrary, rutinas: setWorkoutLibrary };
+  const BIBLIO_KEYS = { recetas: 'nutri_recipes', plantillas: 'nutri_templates', menus: 'nutri_menu_library', notas: 'nutri_notes_library', rutinas: 'nutri_workout_library_v4' };
+
+  const persistirBiblioPendientes = () => {
+    try {
+      const clave = `nutri_biblio_pendientes_${userId}`;
+      if (Object.keys(biblioPendientesRef.current).length > 0) localStorage.setItem(clave, JSON.stringify(biblioPendientesRef.current));
+      else localStorage.removeItem(clave);
+    } catch (e) { /* sin almacenamiento */ }
+  };
+
+  const subirBiblioteca = async (tipo, datos, forzar = false) => {
+    if (!userId) return false;
+    try {
+      if (!forzar) {
+        // Control de versión: si la nube cambió desde otra sesión, no se pisa.
+        const { data: fila, error: errSel } = await supabase.from('biblioteca').select('actualizado_en').eq('user_id', userId).eq('tipo', tipo).maybeSingle();
+        if (errSel) throw errSel;
+        const versionNube = fila?.actualizado_en || null;
+        const versionConocida = biblioVersionRef.current[tipo] ?? null;
+        if (versionNube && versionNube !== versionConocida) {
+          biblioPendientesRef.current[tipo] = datos;
+          persistirBiblioPendientes();
+          setBiblioSync({ estado: 'conflicto', mensaje: 'Tu biblioteca cambió en otro dispositivo. Revisa el aviso en el panel de herramientas para decidir qué versión queda.' });
+          return false;
+        }
+      }
+      const ahora = new Date().toISOString();
+      const { error } = await supabase.from('biblioteca').upsert({ user_id: userId, tipo, datos, actualizado_en: ahora }, { onConflict: 'user_id,tipo' });
+      if (error) throw error;
+      biblioVersionRef.current[tipo] = ahora;
+      delete biblioPendientesRef.current[tipo];
+      persistirBiblioPendientes();
+      setBiblioSync(prev => (Object.keys(biblioPendientesRef.current).length === 0 && prev.estado !== 'conflicto') ? { estado: 'ok', mensaje: '' } : prev);
+      return true;
+    } catch (e) {
+      console.error('Error al guardar la biblioteca en la nube:', e);
+      biblioPendientesRef.current[tipo] = datos;
+      persistirBiblioPendientes();
+      setBiblioSync({ estado: 'pendiente', mensaje: 'La biblioteca no se pudo subir (sin conexión o error de la nube). Quedó guardada en este dispositivo y se subirá sola en cuanto se pueda.' });
+      return false;
+    }
+  };
+
   const guardarBiblioteca = (tipo, legacyKey, datos) => {
     try { localStorage.setItem(`${legacyKey}_${userId || 'anon'}`, JSON.stringify(datos)); } catch (e) { /* sin almacenamiento */ }
+    biblioDatosRef.current[tipo] = datos;
     if (!userId) return;
-    supabase.from('biblioteca')
-      .upsert({ user_id: userId, tipo, datos, actualizado_en: new Date().toISOString() }, { onConflict: 'user_id,tipo' })
-      .then(({ error }) => { if (error) console.error('Error al guardar la biblioteca en la nube:', error); });
+    biblioEditadosRef.current[tipo] = true;
+    setBiblioSync(prev => prev.estado === 'conflicto' ? prev : { estado: 'guardando', mensaje: 'Subiendo tu biblioteca a la nube…' });
+    subirBiblioteca(tipo, datos);
   };
+
+  // Reintento de la cola pendiente: al cargar la sesión, al volver la
+  // conexión y cada 30 s mientras haya algo pendiente.
+  useEffect(() => {
+    if (!userId) return;
+    try {
+      const guardados = JSON.parse(localStorage.getItem(`nutri_biblio_pendientes_${userId}`) || '{}');
+      Object.entries(guardados || {}).forEach(([tipo, datos]) => { if (!(tipo in biblioPendientesRef.current)) biblioPendientesRef.current[tipo] = datos; });
+      if (Object.keys(biblioPendientesRef.current).length > 0) setBiblioSync({ estado: 'pendiente', mensaje: 'Hay cambios de tu biblioteca pendientes de subir: se reintentan solos.' });
+    } catch (e) { /* sin pendientes */ }
+    const reintentar = () => { Object.entries(biblioPendientesRef.current).forEach(([tipo, datos]) => subirBiblioteca(tipo, datos)); };
+    const id = setInterval(() => { if (Object.keys(biblioPendientesRef.current).length > 0) reintentar(); }, 30000);
+    window.addEventListener('online', reintentar);
+    return () => { clearInterval(id); window.removeEventListener('online', reintentar); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userId]);
+
+  // Resolución del conflicto entre dispositivos (la decide el nutriólogo).
+  const resolverConflictoBiblioteca = async (usarNube) => {
+    if (!userId) return;
+    if (usarNube) {
+      // Queda lo de la nube: se descarta la cola local y se repinta.
+      biblioPendientesRef.current = {};
+      persistirBiblioPendientes();
+      try {
+        const { data } = await supabase.from('biblioteca').select('tipo, datos, actualizado_en').eq('user_id', userId);
+        (data || []).forEach(r => {
+          biblioVersionRef.current[r.tipo] = r.actualizado_en;
+          BIBLIO_SETTERS[r.tipo]?.(r.datos);
+          try { localStorage.setItem(`${BIBLIO_KEYS[r.tipo]}_${userId}`, JSON.stringify(r.datos)); } catch (e) { /* sin almacenamiento */ }
+        });
+      } catch (e) { console.error('Error al releer la biblioteca:', e); }
+      setBiblioSync({ estado: 'ok', mensaje: '' });
+      setAlertMessage('Se quedó la versión de la nube. Tus cambios locales en conflicto se descartaron.');
+    } else {
+      // Queda lo de ESTE dispositivo: se fuerza la subida de la cola.
+      const pendientes = { ...biblioPendientesRef.current };
+      for (const [tipo, datos] of Object.entries(pendientes)) {
+        await subirBiblioteca(tipo, datos, true);
+      }
+      setBiblioSync({ estado: 'ok', mensaje: '' });
+      setAlertMessage('Se subió la versión de este dispositivo: ahora es la que manda en tu cuenta.');
+    }
+  };
+  // Ronda 2 (N7): datos viejos del navegador (llaves sin cuenta) que
+  // podrían migrarse a ESTA cuenta. Ya NO se migran ni se borran solos:
+  // el nutriólogo confirma que son suyos antes de atribuírselos.
+  const [migracionBiblioteca, setMigracionBiblioteca] = useState(null);
   const bibliotecaCargadaRef = useRef(false);
   useEffect(() => {
     if (!userId || bibliotecaCargadaRef.current) return;
     bibliotecaCargadaRef.current = true;
     (async () => {
       try {
-        const { data, error } = await supabase.from('biblioteca').select('tipo, datos').eq('user_id', userId);
+        const { data, error } = await supabase.from('biblioteca').select('tipo, datos, actualizado_en').eq('user_id', userId);
         if (error) throw error;
         const porTipo = {};
-        (data || []).forEach(r => { porTipo[r.tipo] = r.datos; });
-        const setters = { recetas: setGlobalRecipes, plantillas: setSavedTemplates, menus: setMenuLibrary, notas: setNotesLibrary, rutinas: setWorkoutLibrary };
+        const versiones = {};
+        (data || []).forEach(r => { porTipo[r.tipo] = r.datos; versiones[r.tipo] = r.actualizado_en; });
+        biblioVersionRef.current = { ...biblioVersionRef.current, ...versiones };
+        const candidatosMigracion = [];
         for (const { tipo, key } of BIBLIOTECA_TIPOS) {
           if (porTipo[tipo] !== undefined && porTipo[tipo] !== null) {
-            // La nube manda: se pinta lo de la cuenta y se refresca su caché.
-            setters[tipo](porTipo[tipo]);
-            try { localStorage.setItem(`${key}_${userId}`, JSON.stringify(porTipo[tipo])); } catch (e) { /* sin almacenamiento */ }
+            if (biblioEditadosRef.current[tipo]) {
+              // Ronda 2 (N5): esta sesión ya editó este tipo antes de que
+              // terminara la carga: NO se pisa lo tecleado; se sube.
+              subirBiblioteca(tipo, biblioDatosRef.current[tipo]);
+            } else {
+              // La nube manda: se pinta lo de la cuenta y se refresca su caché.
+              BIBLIO_SETTERS[tipo](porTipo[tipo]);
+              try { localStorage.setItem(`${key}_${userId}`, JSON.stringify(porTipo[tipo])); } catch (e) { /* sin almacenamiento */ }
+            }
           } else {
-            // Migración única al primer ingreso: lo que este navegador guardaba
-            // con las llaves viejas (sin cuenta) sube a ESTA cuenta una sola vez
-            // y la llave vieja se borra para que ninguna otra cuenta lo herede.
+            // Sin fila en la nube: lo viejo del navegador queda como
+            // CANDIDATO a migración, intacto, hasta que el nutriólogo
+            // confirme que es suyo (N7). Nada se borra aquí.
             let local = null;
             try { local = JSON.parse(localStorage.getItem(key)); } catch (e) { /* sin datos */ }
             const tiene = Array.isArray(local) ? local.length > 0 : (local && Object.values(local).some(a => Array.isArray(a) && a.length > 0));
             if (tiene) {
-              setters[tipo](local);
-              try { localStorage.setItem(`${key}_${userId}`, JSON.stringify(local)); } catch (e) { /* sin almacenamiento */ }
-              await supabase.from('biblioteca').upsert({ user_id: userId, tipo, datos: local, actualizado_en: new Date().toISOString() }, { onConflict: 'user_id,tipo' });
+              const cantidad = Array.isArray(local) ? local.length : Object.values(local).reduce((n, a) => n + (Array.isArray(a) ? a.length : 0), 0);
+              candidatosMigracion.push({ tipo, key, datos: local, cantidad });
             }
           }
-          try { localStorage.removeItem(key); } catch (e) { /* sin almacenamiento */ }
+        }
+        if (candidatosMigracion.length > 0) {
+          let yaDescartada = false;
+          try { yaDescartada = !!localStorage.getItem(`nutri_biblio_migracion_no_${userId}`); } catch (e) { /* sin almacenamiento */ }
+          if (!yaDescartada) setMigracionBiblioteca(candidatosMigracion);
         }
       } catch (e) { console.error('Error al cargar la biblioteca en la nube:', e); }
     })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [userId]);
+
+  // Confirmación de la migración (N7): solo con el «sí» del nutriólogo
+  // los datos viejos del navegador se atribuyen a esta cuenta. Antes de
+  // borrar la llave vieja se deja un respaldo local.
+  const confirmarMigracionBiblioteca = async () => {
+    const candidatos = migracionBiblioteca || [];
+    setMigracionBiblioteca(null);
+    for (const { tipo, key, datos } of candidatos) {
+      BIBLIO_SETTERS[tipo]?.(datos);
+      try {
+        localStorage.setItem(`${key}_${userId}`, JSON.stringify(datos));
+        const crudo = localStorage.getItem(key);
+        if (crudo !== null) localStorage.setItem(`nutri_biblio_respaldo_${key}`, crudo);
+        localStorage.removeItem(key);
+      } catch (e) { /* sin almacenamiento */ }
+      await subirBiblioteca(tipo, datos, true);
+    }
+    setAlertMessage('Biblioteca migrada: los datos que tenías en este navegador ya están en tu cuenta y en tu nube.');
+  };
+  const rechazarMigracionBiblioteca = () => {
+    // No son de esta cuenta (o no se quieren): las llaves viejas quedan
+    // INTACTAS y no se vuelve a preguntar para esta cuenta.
+    try { localStorage.setItem(`nutri_biblio_migracion_no_${userId}`, '1'); } catch (e) { /* sin almacenamiento */ }
+    setMigracionBiblioteca(null);
+    setAlertMessage('Entendido: esos datos NO se subieron a tu cuenta. Quedan guardados solo en este navegador, sin tocar.');
+  };
 
   // --- 6. HERRAMIENTAS PLUS (OCR, FINANZAS, AGENDA, MARCAS) ---
   const [extras, setExtras] = useState({
@@ -1156,6 +1325,9 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
   const [showSwitchConfirm, setShowSwitchConfirm] = useState(false);
   const [borradorRecuperable, setBorradorRecuperable] = useState(null);
   const pendienteBaselineRef = useRef(false);
+  // Ronda 2 (N9): último borrador capturado, listo para volcarse a
+  // localStorage también al ocultar o cerrar la pestaña.
+  const borradorPendienteRef = useRef(null);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [showPdfConfirm, setShowPdfConfirm] = useState(false);
   const [showWaConfirm, setShowWaConfirm] = useState(false);
@@ -1171,11 +1343,23 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
   const [distributionError, setDistributionError] = useState(false);
 
   // --- 9. CONFIGURACIÓN DEL SERVIDOR Y MULTIMEDIA ---
-  const [scriptUrl, setScriptUrl] = useState(() => localStorage.getItem('nutri_scriptUrl') || DEFAULT_SCRIPT_URL);
-  const [sheetsUrl, setSheetsUrl] = useState(() => localStorage.getItem('nutri_sheetsUrl') || DEFAULT_SHEETS_URL);
-  const [professionalName, setProfessionalName] = useState(() => localStorage.getItem('nutri_professionalName') || 'EL NUTRIÓLOGO');
-  const [location, setLocation] = useState(() => localStorage.getItem('nutri_location') || 'Jalisco, México');
-  const [onboardingUrl, setOnboardingUrl] = useState(() => localStorage.getItem('nutri_onboardingUrl') || '');
+  // Ronda 2 (N8): los ajustes se guardan POR CUENTA (`<clave>_<userId>`),
+  // igual que el historial y la biblioteca. La llave vieja sin cuenta
+  // solo se lee como respaldo la primera vez: ya no hay llaves
+  // compartidas entre cuentas en el mismo navegador.
+  const leerAjuste = (clave, defecto = '') => {
+    try {
+      const porCuenta = localStorage.getItem(`${clave}_${userId}`);
+      if (porCuenta !== null) return porCuenta;
+      const vieja = localStorage.getItem(clave);
+      return vieja !== null ? vieja : defecto;
+    } catch (e) { return defecto; }
+  };
+  const [scriptUrl, setScriptUrl] = useState(() => leerAjuste('nutri_scriptUrl', DEFAULT_SCRIPT_URL));
+  const [sheetsUrl, setSheetsUrl] = useState(() => leerAjuste('nutri_sheetsUrl', DEFAULT_SHEETS_URL));
+  const [professionalName, setProfessionalName] = useState(() => leerAjuste('nutri_professionalName', 'EL NUTRIÓLOGO'));
+  const [location, setLocation] = useState(() => leerAjuste('nutri_location', 'Jalisco, México'));
+  const [onboardingUrl, setOnboardingUrl] = useState(() => leerAjuste('nutri_onboardingUrl', ''));
 
   // Estados temporales para Settings
   const [tempScriptUrl, setTempScriptUrl] = useState('');
@@ -1260,6 +1444,23 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
         // (arreglo #5: mensaje por caso, no un genérico que asusta).
         const planVencido = !!data && !!data.fecha_vencimiento;
 
+        // Ronda 2 (N10): ¿hay un pago EN PROCESO? La verificación solo
+        // reconocía approved/authorized: un pago que Mercado Pago aún
+        // está confirmando caía al mensaje de prueba terminada. Ahora
+        // se revisa la suscripción más reciente SIN filtro de estado.
+        let pagoEnProceso = false;
+        try {
+          const { data: ultimaSub } = await supabase
+            .from('suscripciones')
+            .select('estado_pago')
+            .eq('correo_nutriologo', correoLimpio)
+            .order('id', { ascending: false })
+            .limit(1)
+            .maybeSingle();
+          const estadoNorm = String(ultimaSub?.estado_pago || '').trim().toLowerCase();
+          pagoEnProceso = ['pending', 'in_process', 'in process', 'pendiente', 'processing', 'en proceso', 'authorized_pending'].includes(estadoNorm);
+        } catch (e) { console.warn('No se pudo revisar si hay un pago en proceso.', e); }
+
         // --- AQUÍ SIGUE TU LÓGICA DE TRIAL (14 DÍAS) ---
 
         // ⏳ 4. LÓGICA DE TRIAL DE 14 DÍAS — ANCLADA A LA CUENTA (arreglo #14)
@@ -1305,9 +1506,11 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
         setInfoAcceso(
           esValidoTrial
             ? { tipo: 'trial', diasRestantes }
-            : planVencido
-              ? { tipo: 'plan_vencido', fechaVencimiento: data.fecha_vencimiento }
-              : { tipo: 'trial_terminado', diasRestantes: 0 }
+            : pagoEnProceso
+              ? { tipo: 'pago_en_proceso' }
+              : planVencido
+                ? { tipo: 'plan_vencido', fechaVencimiento: data.fecha_vencimiento }
+                : { tipo: 'trial_terminado', diasRestantes: 0 }
         );
       }
     } catch (err) {
@@ -1391,19 +1594,46 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
   const [showLibSaveForm, setShowLibSaveForm] = useState(false);
 
   // Guardar configuración y cerrar modal
-  const saveSettings = () => {
-    // Arreglo #13: validación básica de los enlaces técnicos — si un campo
-    // trae texto que no es un enlace web, no se guarda y se explica por qué.
+  const saveSettings = async () => {
+    // Ronda 2 (N14): validación REAL de los enlaces técnicos. Antes
+    // bastaba que el texto empezara con «https://» (pasaba cualquier
+    // cosa, p. ej. «https://cualquier texto»). Ahora cada enlace debe
+    // ser una URL bien formada con un anfitrión plausible; la de Apps
+    // Script además debe ser de script.google.com y se PRUEBA
+    // (getHistory) antes de confirmar: si la prueba falla, se dice en
+    // pantalla y NO se guarda nada.
     const enlaces = [
-      ['URL de Google Apps Script', tempScriptUrl],
-      ['URL de Google Sheets', tempSheetsUrl],
-      ['URL del Formulario Pre-Consulta', tempOnboardingUrl]
+      ['URL de Google Apps Script', tempScriptUrl, 'script'],
+      ['URL de Google Sheets', tempSheetsUrl, 'generico'],
+      ['URL del Formulario Pre-Consulta', tempOnboardingUrl, 'generico']
     ];
-    for (const [nombreCampo, valor] of enlaces) {
+    for (const [nombreCampo, valor, tipo] of enlaces) {
       const limpio = (valor || '').trim();
-      if (limpio && !/^https?:\/\//i.test(limpio)) {
+      if (!limpio) continue;
+      let urlObj = null;
+      try { urlObj = new URL(limpio); } catch (e) { /* no es una URL */ }
+      if (!urlObj || !/^https?:$/.test(urlObj.protocol) || !urlObj.hostname.includes('.')) {
         setShowAjustesAvanzados(true);
-        setAlertMessage(`El campo «${nombreCampo}» no es un enlace válido: debe empezar con https:// (o déjalo vacío). No se guardaron los cambios.`);
+        setAlertMessage(`El campo «${nombreCampo}» no es un enlace válido: debe ser una dirección web completa, por ejemplo https://… (o déjalo vacío). No se guardaron los cambios.`);
+        return;
+      }
+      if (tipo === 'script' && urlObj.hostname !== 'script.google.com') {
+        setShowAjustesAvanzados(true);
+        setAlertMessage('La «URL de Google Apps Script» debe ser un enlace de script.google.com (así empiezan las direcciones de Apps Script). No se guardaron los cambios.');
+        return;
+      }
+    }
+    const scriptLimpio = (tempScriptUrl || '').trim();
+    if (scriptLimpio) {
+      try {
+        const ctrl = new AbortController();
+        const temporizador = setTimeout(() => ctrl.abort(), 6000);
+        const resp = await fetch(`${scriptLimpio}?action=getHistory`, { signal: ctrl.signal });
+        clearTimeout(temporizador);
+        if (!resp.ok) throw new Error('sin respuesta válida');
+      } catch (e) {
+        setShowAjustesAvanzados(true);
+        setAlertMessage('No se pudo comprobar tu enlace de Google Apps Script: no respondió como se esperaba. Revisa que la dirección esté completa y que el script esté publicado; no se guardaron los cambios. Si quieres guardar sin ese enlace, déjalo vacío.');
         return;
       }
     }
@@ -1414,11 +1644,15 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
     setOnboardingUrl(tempOnboardingUrl);
 
     // Persistencia en LocalStorage
-    localStorage.setItem('nutri_scriptUrl', tempScriptUrl);
-    localStorage.setItem('nutri_sheetsUrl', tempSheetsUrl);
-    localStorage.setItem('nutri_professionalName', tempProfessionalName);
-    localStorage.setItem('nutri_location', tempLocation);
-    localStorage.setItem('nutri_onboardingUrl', tempOnboardingUrl);
+    // Ronda 2 (N8): se guarda con la llave de ESTA cuenta y se retiran
+    // las llaves viejas sin cuenta, para que otra cuenta en este mismo
+    // navegador no herede estos ajustes.
+    localStorage.setItem(`nutri_scriptUrl_${userId}`, tempScriptUrl);
+    localStorage.setItem(`nutri_sheetsUrl_${userId}`, tempSheetsUrl);
+    localStorage.setItem(`nutri_professionalName_${userId}`, tempProfessionalName);
+    localStorage.setItem(`nutri_location_${userId}`, tempLocation);
+    localStorage.setItem(`nutri_onboardingUrl_${userId}`, tempOnboardingUrl);
+    ['nutri_scriptUrl', 'nutri_sheetsUrl', 'nutri_professionalName', 'nutri_location', 'nutri_onboardingUrl'].forEach(k => { try { localStorage.removeItem(k); } catch (e) { /* sin almacenamiento */ } });
 
     setShowSettingsModal(false);
     setAlertMessage("Configuración guardada correctamente.");
@@ -1647,7 +1881,19 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
     // registros viejos conservan su uid de nombre normalizado); un paciente
     // realmente nuevo recibe un uid propio, no derivado del nombre.
     const esEdicion = !!currentRecordId;
-    const folio = folioActual || siguienteFolio;
+    // Ronda 2 (N11): el folio de un registro NUEVO lo asigna el SERVIDOR
+    // (función asignar_folio con contador por cuenta en Supabase): dos
+    // sesiones a la vez ya no pueden recibir el mismo folio, y borrar
+    // el registro más alto ya no reusa su número. Si la función no
+    // responde, se usa el cálculo local de siempre (nunca bloquea).
+    let folioServidor = null;
+    if (!esEdicion && !folioActual) {
+      try {
+        const { data: fRpc, error: errFolio } = await supabase.rpc('asignar_folio', { p_minimo: Math.max(0, siguienteFolio - 1) });
+        if (!errFolio && Number.isFinite(Number(fRpc))) folioServidor = Number(fRpc);
+      } catch (e) { /* respaldo local abajo */ }
+    }
+    const folio = folioActual || folioServidor || siguienteFolio;
     const idPaciente = formatExpedienteId(folio);
     const pacienteUID = pacienteUidActual || generarPacienteUid();
     // Fecha ISO inmutable (arreglo #3): al editar se conserva la fecha
@@ -1799,7 +2045,10 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
       })) : [];
 
       // 4. Fusionar (Usando el dbId único para que no se borren citas del mismo día)
-      const combined = [...sbParsed, ...sheetsData];
+      // Ronda 2 (N8): los registros de Sheets quedan etiquetados con su
+      // origen: dato de solo lectura de la cuenta que configuró SU enlace.
+      const sheetsEtiquetados = (sheetsData || []).map(p => ({ ...p, _origenSheets: true }));
+      const combined = [...sbParsed, ...sheetsEtiquetados];
       const uniqueData = Array.from(new Map(combined.map(item => [
         // 👇 CAMBIO CLAVE: Usamos el ID de la fila de la DB como llave
         item.dbId || `${item.ID || item.id}_${item.fecha}_${item.registroId}`,
@@ -1814,6 +2063,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
       });
 
       setHistoryData(sorted);
+      setHistorialListo(true); // ronda 2 (N4): la nube ya respondió completa
       localStorage.setItem(`nutri_history_cache_${userId}`, JSON.stringify(sorted.slice(0, 30)));
     } catch (e) {
       console.error("Error historial:", e);
@@ -1828,6 +2078,13 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
   const handleExportarPacientes = async (formato) => {
     if (!historyData || historyData.length === 0) {
       setAlertMessage("No tienes registros de pacientes para exportar todavía.");
+      return;
+    }
+    // Ronda 2 (N4): nada de archivos parciales en silencio — si la
+    // primera sincronización del historial sigue en curso, se avisa y
+    // no se exporta (lo visible podría ser solo la caché de 30).
+    if (!historialListo) {
+      setAlertMessage("⏳ Tu historial aún se está descargando de la nube: espera unos segundos a que termine la sincronización y vuelve a exportar, para que el archivo salga completo.");
       return;
     }
     setIsExporting(true);
@@ -2026,6 +2283,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
   useEffect(() => {
     if (pendienteBaselineRef.current) {
       pendienteBaselineRef.current = false;
+      borradorPendienteRef.current = null;
       setSnapshotHash(serializarFormulario());
       try { localStorage.removeItem(`nutri_borrador_${userId}`); } catch (e) { /* sin almacenamiento */ }
     }
@@ -2042,18 +2300,34 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
     setFormDirty(snapshotHash !== null && hashFormularioActual !== snapshotHash);
   }, [hashFormularioActual, snapshotHash]);
 
-  // Borrador automático (1 s después del último cambio sin guardar).
+  // Borrador automático (ronda 2, N9): se guarda AL MOMENTO de cada
+  // cambio sin guardar —también si el paciente nuevo aún no tiene
+  // nombre— y se vuelve a volcar al ocultar/cerrar la pestaña. Ya no
+  // hay ventana de 1 segundo ni capturas «sin nombre» sin respaldo: el
+  // banner que promete «tu borrador se guarda solo» ahora es verdad.
   useEffect(() => {
-    if (!userId || !formDirty) return;
-    if (!patient.nombre?.trim() && !currentRecordId) return;
-    const t = setTimeout(() => {
-      try {
-        localStorage.setItem(`nutri_borrador_${userId}`, JSON.stringify({ guardadoEn: new Date().toISOString(), formulario: capturarFormulario() }));
-      } catch (e) { /* sin almacenamiento */ }
-    }, 1000);
-    return () => clearTimeout(t);
+    if (!userId || !formDirty) { borradorPendienteRef.current = null; return; }
+    const borrador = { guardadoEn: new Date().toISOString(), formulario: capturarFormulario() };
+    borradorPendienteRef.current = borrador;
+    try { localStorage.setItem(`nutri_borrador_${userId}`, JSON.stringify(borrador)); } catch (e) { /* sin almacenamiento */ }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [formDirty, hashFormularioActual, userId]);
+
+  // Volcado extra del borrador al ocultar la pestaña o antes de cerrar.
+  useEffect(() => {
+    if (!userId) return;
+    const volcar = () => {
+      if (!borradorPendienteRef.current) return;
+      try { localStorage.setItem(`nutri_borrador_${userId}`, JSON.stringify(borradorPendienteRef.current)); } catch (e) { /* sin almacenamiento */ }
+    };
+    const alOcultar = () => { if (document.visibilityState === 'hidden') volcar(); };
+    document.addEventListener('visibilitychange', alOcultar);
+    window.addEventListener('beforeunload', volcar);
+    return () => {
+      document.removeEventListener('visibilitychange', alOcultar);
+      window.removeEventListener('beforeunload', volcar);
+    };
+  }, [userId]);
 
   // Al entrar, ofrecer recuperar el borrador de una sesión interrumpida.
   useEffect(() => {
@@ -2062,7 +2336,10 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
       const raw = localStorage.getItem(`nutri_borrador_${userId}`);
       if (!raw) return;
       const parsed = JSON.parse(raw);
-      if (parsed?.formulario && (parsed.formulario.patient?.nombre?.trim() || parsed.formulario.currentRecordId)) {
+      // Ronda 2 (N9): el borrador también puede ser de un paciente nuevo
+      // aún sin nombre; se ofrece recuperar igual (la tarjeta lo rotula
+      // «un paciente»).
+      if (parsed?.formulario) {
         setBorradorRecuperable(parsed);
       }
     } catch (e) { /* borrador ilegible: se ignora */ }
@@ -2109,21 +2386,95 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
     ejecutarCargaPaciente(pendiente.p, pendiente.isNew, pendiente.despues);
   };
 
-  // Arreglo #9: reagendar a un toque desde el Historial (abre la Agenda
-  // Rápida del paciente, ya sin candado Plus).
-  const reagendarPaciente = (p) => {
-    solicitarCargaPaciente(p, false, () => {
-      setIsRightDrawerOpen(true);
-      setExpandedTool('agenda');
+  // --- AGENDA POR CITA VIGENTE (ronda 2, N6) ---
+  // La agenda se deriva de la cita VIGENTE de cada paciente: de todos
+  // sus registros se toma el más reciente y SOLO su próxima cita
+  // cuenta. «Citas de hoy» y el Mini Calendario ya no muestran la
+  // misma cita dos veces ni citas viejas de consultas anteriores.
+  const citasVigentes = (() => {
+    const porPaciente = new Map();
+    historyData.forEach((h) => {
+      const clave = h.pacienteUid || h.paciente_uid || uidDesdeNombre(h.Nombre || h.nombre || h.Name || '');
+      if (!clave) return;
+      const actual = porPaciente.get(clave);
+      const idH = Number(h.dbId) || 0;
+      const idA = actual ? (Number(actual.dbId) || 0) : -1;
+      let gana = !actual || idH > idA;
+      if (actual && idH === idA) {
+        const fH = Date.parse(h.fecha || h.Fecha || '') || 0;
+        const fA = Date.parse(actual.fecha || actual.Fecha || '') || 0;
+        gana = fH >= fA;
+      }
+      if (gana) porPaciente.set(clave, h);
     });
-  };
+    return Array.from(porPaciente.values())
+      .map((registro) => ({ registro, extras: getRecordExtras(registro) }))
+      .filter((x) => x.extras && x.extras.agendaDate);
+  })();
 
-  // Citas del día (arreglo #9): visibles para todos los planes.
+  // Citas del día: visibles para todos los planes.
   const hoyISOValor = hoyISO();
-  const citasDeHoy = historyData
-    .map((h) => ({ registro: h, extras: getRecordExtras(h) }))
-    .filter((x) => x.extras && x.extras.agendaDate === hoyISOValor)
+  const citasDeHoy = citasVigentes
+    .filter((x) => x.extras.agendaDate === hoyISOValor)
     .sort((a, b) => String(a.extras.agendaTime || '').localeCompare(String(b.extras.agendaTime || '')));
+
+  // Reagendar DE VERDAD (ronda 2, #9): modal rápido de fecha y hora que
+  // actualiza la cita en la nube sin obligar a abrir todo el expediente
+  // (antes solo cargaba el expediente y aún había que cambiar la fecha
+  // a mano y guardar).
+  const [reagendarTarget, setReagendarTarget] = useState(null);
+  const [reagFecha, setReagFecha] = useState('');
+  const [reagHora, setReagHora] = useState('');
+  const [isReagendando, setIsReagendando] = useState(false);
+  const reagendarPaciente = (p) => {
+    if (!p?.dbId) {
+      // Registro de solo lectura (Sheets): se conserva la ruta anterior.
+      solicitarCargaPaciente(p, false, () => {
+        setIsRightDrawerOpen(true);
+        setExpandedTool('agenda');
+      });
+      return;
+    }
+    const ex = getRecordExtras(p) || {};
+    setReagendarTarget(p);
+    setReagFecha(ex.agendaDate || hoyISO());
+    setReagHora(ex.agendaTime || '');
+  };
+  const confirmarReagendar = async () => {
+    const p = reagendarTarget;
+    if (!p) return;
+    if (!reagFecha) { setAlertMessage('Elige la nueva fecha de la cita.'); return; }
+    // Si el registro abierto en el formulario es este mismo, la cita se
+    // mueve en el formulario y se confirma al guardar el paciente.
+    if (currentRecordId && Number(p.dbId) === Number(currentRecordId)) {
+      handleExtrasChange('agendaDate', reagFecha);
+      handleExtrasChange('agendaTime', reagHora);
+      setReagendarTarget(null);
+      setAlertMessage(`Cita movida al ${reagFecha}${reagHora ? ` a las ${reagHora}` : ''} en el formulario: guarda el paciente para confirmarla.`);
+      return;
+    }
+    setIsReagendando(true);
+    try {
+      // historyData ya trae el `datos` aplanado + dbId: se reconstruye el
+      // registro completo actualizando SOLO la agenda dentro de portionsJSON.
+      const { dbId, ...base } = p;
+      let portions = {};
+      try { portions = base.portionsJSON ? JSON.parse(base.portionsJSON) : {}; } catch (e) { portions = {}; }
+      portions.extras = { ...(portions.extras || {}), agendaDate: reagFecha, agendaTime: reagHora };
+      base.portionsJSON = JSON.stringify(portions);
+      if (base.extras) base.extras = { ...base.extras, agendaDate: reagFecha, agendaTime: reagHora };
+      const { error } = await supabase.from('pacientes').update({ datos: base }).eq('id', p.dbId);
+      if (error) throw error;
+      setReagendarTarget(null);
+      setAlertMessage(`✅ Cita de ${p.Nombre || p.nombre || 'el paciente'} movida al ${reagFecha}${reagHora ? ` a las ${reagHora}` : ''}.`);
+      fetchHistory(true);
+    } catch (e) {
+      console.error('Error al reagendar:', e);
+      setAlertMessage('No se pudo reagendar la cita (revisa tu conexión). El cambio no se guardó.');
+    } finally {
+      setIsReagendando(false);
+    }
+  };
 
   const handleDownloadPDF = () => {
     setShowPdfConfirm(true);
@@ -2342,11 +2693,19 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
 
   const handlePhotoUpload = (e) => {
     const file = e.target.files[0];
+    // Ronda 2 (N13): se limpia el valor del input al momento — si no,
+    // volver a elegir EL MISMO archivo (tras quitar la foto) no dispara
+    // onChange y parece que el botón no responde.
+    e.target.value = '';
     if (!file) return;
 
     const reader = new FileReader();
+    // Ronda 2 (N13): si la imagen no se puede leer, se avisa (antes el
+    // fallo era silencioso).
+    reader.onerror = () => setAlertMessage('No se pudo leer esa imagen. Prueba con otra foto.');
     reader.onload = (event) => {
       const img = new Image();
+      img.onerror = () => setAlertMessage('No se pudo leer esa imagen. Prueba con otra foto.');
       img.onload = () => {
         const canvas = document.createElement('canvas');
         let width = img.width;
@@ -4302,6 +4661,35 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
           </div>
         )}
 
+        {/* MODAL REAGENDAR CITA (ronda 2, #9): cambio rápido de fecha y
+            hora que actualiza la cita en la nube en un solo toque. */}
+        {reagendarTarget && (
+          <div className="fixed inset-0 bg-black/50 z-[75] flex items-center justify-center animate-in fade-in px-4">
+            <div className="bg-white rounded-xl p-5 max-w-sm w-full shadow-xl">
+              <h3 className="text-lg font-bold text-gray-800 mb-1">Reagendar cita</h3>
+              <p className="text-sm text-gray-600 mb-4">
+                Paciente: <strong>{reagendarTarget.Nombre || reagendarTarget.nombre || 'Paciente'}</strong> · {formatExpedienteId(folioDeRegistro(reagendarTarget))}
+              </p>
+              <div className="grid grid-cols-2 gap-3 mb-4">
+                <div>
+                  <label className="block text-xs font-bold text-gray-500 mb-1">Nueva fecha</label>
+                  <input type="date" value={reagFecha} onChange={(e) => setReagFecha(e.target.value)} className="w-full p-2.5 border border-gray-300 rounded-lg text-sm" />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-gray-500 mb-1">Nueva hora</label>
+                  <input type="time" value={reagHora} onChange={(e) => setReagHora(e.target.value)} className="w-full p-2.5 border border-gray-300 rounded-lg text-sm" />
+                </div>
+              </div>
+              <div className="flex flex-col gap-2">
+                <button onClick={confirmarReagendar} disabled={isReagendando} className="w-full px-4 py-2.5 bg-purple-600 text-white rounded-lg text-sm font-bold disabled:opacity-60">
+                  {isReagendando ? 'Guardando…' : 'Guardar nueva cita'}
+                </button>
+                <button onClick={() => setReagendarTarget(null)} className="w-full px-4 py-2.5 bg-white border border-gray-300 text-gray-700 rounded-lg text-sm font-bold">Cancelar</button>
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* MODAL FINANZAS Y COBRANZA */}
         {showFinanceModal && (
           <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center animate-in fade-in px-4 py-4">
@@ -4481,7 +4869,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                 <h3 className="text-lg font-bold text-gray-800 flex items-center"><Settings className="w-5 h-5 mr-2 text-emerald-600" /> Configuración del Sistema</h3>
                 <button onClick={() => setShowSettingsModal(false)} className="text-gray-400 hover:text-gray-600 transition-colors"><X className="w-5 h-5" /></button>
               </div>
-              <p className="text-xs text-gray-600 mb-4">Personaliza tu entorno: tu nombre para los PDF y tu ubicación. Estos datos se guardan en tu dispositivo. Los enlaces técnicos (Apps Script, Sheets, Forms) están en la sección «Avanzado», al final: no necesitas tocarlos para usar la app.</p>
+              <p className="text-xs text-gray-600 mb-4">Personaliza tu entorno: tu nombre para los PDF y tu ubicación. Estos datos se guardan en tu dispositivo, ligados a tu cuenta. Los enlaces técnicos (Apps Script, Sheets, Forms) están en la sección «Avanzado», al final: no necesitas tocarlos para usar la app.</p>
 
               <div className="space-y-4 mb-4 max-h-[60vh] overflow-y-auto pr-2">
 
@@ -4611,28 +4999,34 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
               <h3 className="text-lg font-bold text-gray-800 mb-2 flex items-center">
                 <Database className="w-5 h-5 mr-2 text-teal-600" /> Exportar registros
               </h3>
-              <p className="text-sm text-gray-600 mb-5">
-                Se descargarán <strong>todos los registros de pacientes de tu cuenta</strong> ({historyData.length} {historyData.length === 1 ? 'registro' : 'registros'}).
-                El archivo se genera en tu dispositivo; no se envía a ningún servicio externo. Elige el formato:
-              </p>
+              {historialListo ? (
+                <p className="text-sm text-gray-600 mb-5">
+                  Se descargarán <strong>todos los registros de pacientes de tu cuenta</strong> ({historyData.length} {historyData.length === 1 ? 'registro' : 'registros'}).
+                  El archivo se genera en tu dispositivo; no se envía a ningún servicio externo. Elige el formato:
+                </p>
+              ) : (
+                <p className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-3 mb-5">
+                  ⏳ Tu historial todavía se está descargando de la nube (por ahora se ven {historyData.length} {historyData.length === 1 ? 'registro' : 'registros'} de la caché de este dispositivo). La exportación se habilita cuando la sincronización termine, para que el archivo no salga incompleto.
+                </p>
+              )}
               <div className="flex flex-col space-y-2">
                 <button
                   onClick={() => handleExportarPacientes('xlsx')}
-                  disabled={isExporting || historyData.length === 0}
+                  disabled={isExporting || historyData.length === 0 || !historialListo}
                   className="w-full px-3 py-3 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 disabled:bg-emerald-300 text-sm font-bold flex items-center justify-center shadow-sm transition-colors"
                 >
                   {isExporting ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <FileSpreadsheet className="w-4 h-4 mr-2" />} Hoja de cálculo
                 </button>
                 <button
                   onClick={() => handleExportarPacientes('xml')}
-                  disabled={isExporting || historyData.length === 0}
+                  disabled={isExporting || historyData.length === 0 || !historialListo}
                   className="w-full px-3 py-3 bg-teal-700 text-white rounded-lg hover:bg-teal-800 disabled:bg-teal-300 text-sm font-bold flex items-center justify-center shadow-sm transition-colors"
                 >
                   {isExporting ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <FileCode className="w-4 h-4 mr-2" />} Archivo XML completo (con fotos)
                 </button>
                 <button
                   onClick={() => handleExportarPacientes('xml-ligero')}
-                  disabled={isExporting || historyData.length === 0}
+                  disabled={isExporting || historyData.length === 0 || !historialListo}
                   className="w-full px-3 py-3 bg-teal-100 text-teal-900 rounded-lg hover:bg-teal-200 disabled:bg-teal-50 text-sm font-bold flex items-center justify-center shadow-sm transition-colors border border-teal-300"
                 >
                   {isExporting ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <FileCode className="w-4 h-4 mr-2" />} Archivo XML ligero (sin fotos)
@@ -4886,6 +5280,29 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                 >
                   Sí, Borrar
                 </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* MODAL MIGRACIÓN DE BIBLIOTECA (ronda 2, N7): los datos viejos
+            de este navegador SOLO suben a la cuenta si el nutriólogo
+            confirma que son suyos. */}
+        {migracionBiblioteca && (
+          <div className="fixed inset-0 bg-black/50 z-[70] flex items-center justify-center animate-in fade-in px-4">
+            <div className="bg-white rounded-xl p-5 max-w-sm w-full shadow-xl">
+              <h3 className="text-lg font-bold text-gray-800 mb-2">Datos guardados en este navegador</h3>
+              <p className="text-sm text-gray-600 mb-3">
+                En este navegador hay una biblioteca guardada de antes de que existiera tu cuenta en la nube
+                ({migracionBiblioteca.map(m => `${m.tipo}: ${m.cantidad}`).join(' · ')}).
+              </p>
+              <p className="text-sm text-gray-600 mb-4">
+                ¿Son tuyos? Si lo son, se suben a tu cuenta (<strong>{user?.email}</strong>) y quedan respaldados en tu nube.
+                Si no son tuyos, no se toca nada.
+              </p>
+              <div className="flex flex-col gap-2">
+                <button onClick={confirmarMigracionBiblioteca} className="w-full px-4 py-2.5 bg-emerald-600 text-white rounded-lg text-sm font-bold">Sí, son míos: subir a mi cuenta</button>
+                <button onClick={rechazarMigracionBiblioteca} className="w-full px-4 py-2.5 bg-white border border-gray-300 text-gray-700 rounded-lg text-sm font-bold">No son míos / no subir</button>
               </div>
             </div>
           </div>
@@ -5481,25 +5898,18 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
               {/* LISTA DE CITAS EXTRAÍDA DEL HISTORIAL */}
               <div className="flex-1 overflow-y-auto pr-2 space-y-3 mb-4">
                 {(() => {
-                  const citas = [];
-                  historyData.forEach(p => {
-                    try {
-                      const jsonKey = Object.keys(p).find(k => k.toLowerCase().replace(/[^a-z0-9]/g, '').includes('portionsjson'));
-                      if (jsonKey && p[jsonKey]) {
-                        const parsed = JSON.parse(p[jsonKey]);
-                        if (parsed.extras && parsed.extras.agendaDate) {
-                          citas.push({
-                            nombre: p.Nombre || p.nombre || p.Name || 'Paciente',
-                            fecha: parsed.extras.agendaDate,
-                            hora: parsed.extras.agendaTime || 'Por definir',
-                            id: p.ID || p.id || p.registroId
-                          });
-                        }
-                      }
-                    } catch (e) { }
-                  });
-
-                  citas.sort((a, b) => new Date(a.fecha) - new Date(b.fecha));
+                  // Ronda 2 (N6): solo la cita VIGENTE de cada paciente
+                  // (la de su registro más reciente) y solo de hoy en
+                  // adelante: nada de duplicadas ni citas viejas.
+                  const citas = citasVigentes
+                    .filter(x => x.extras.agendaDate >= hoyISOValor)
+                    .map(x => ({
+                      nombre: x.registro.Nombre || x.registro.nombre || x.registro.Name || 'Paciente',
+                      fecha: x.extras.agendaDate,
+                      hora: x.extras.agendaTime || 'Por definir',
+                      id: folioDeRegistro(x.registro)
+                    }))
+                    .sort((a, b) => (a.fecha === b.fecha ? String(a.hora).localeCompare(String(b.hora)) : (a.fecha < b.fecha ? -1 : 1)));
 
                   if (citas.length === 0) {
                     return (
@@ -5896,6 +6306,11 @@ function doGet(e) {
             <div className="bg-gradient-to-r from-amber-400 to-orange-400 text-amber-950 px-4 py-2 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs font-bold shrink-0 z-20">
               <span>Estás en tu prueba gratuita: te quedan <strong className="font-black">{diasTrialRestantes} {diasTrialRestantes === 1 ? 'día' : 'días'}</strong>.</span>
               <button onClick={() => setShowPlanesModal(true)} className="px-3 py-1 bg-white/90 hover:bg-white text-amber-900 rounded-full text-[11px] font-black shadow-sm transition-colors">Ver planes</button>
+              {/* Ronda 2 (N12): si la prueba está por vencer y hay captura
+                  sin guardar, se avisa AQUÍ, antes del callejón del muro. */}
+              {formDirty && diasTrialRestantes <= 2 && (
+                <span className="w-full text-center font-black text-amber-900">⚠️ Tienes cambios sin guardar en esta consulta: guárdalos antes de que termine tu prueba.</span>
+              )}
             </div>
           )}
 
@@ -6046,18 +6461,18 @@ function doGet(e) {
               <Sparkles className="w-4 h-4 mr-2 text-emerald-600" />
               {/* 👇 BLOQUE DINÁMICO: GESTIÓN DE SUSCRIPCIÓN 👇 */}
               <div className="relative ml-3">
-                {/* Botón redondo "S" (Siempre visible para gestión) */}
+                {/* Botón «Mi plan» (ronda 2, N15: antes un círculo «S» sin explicación) */}
                 <button
                   onClick={() => setMostrarInfoTrial(!mostrarInfoTrial)}
-                  className="w-6 h-6 rounded-full bg-gradient-to-r from-emerald-500 to-teal-600 text-white font-black text-[12px] flex items-center justify-center shadow-md hover:scale-110 transition-transform"
+                  className="px-3 py-1.5 rounded-full bg-gradient-to-r from-emerald-500 to-teal-600 text-white font-black text-xs whitespace-nowrap shadow-md hover:scale-105 transition-transform"
                 >
-                  S
+                  Mi plan
                 </button>
 
                 {/* Ventana de información / selección */}
                 {mostrarInfoTrial && (
-                  <div className="absolute top-8 right-0 w-56 bg-white border border-emerald-200 rounded-2xl shadow-2xl p-5 z-50 animate-in fade-in zoom-in-95">
-                    <p className="text-[10px] font-black text-emerald-900 uppercase tracking-widest mb-2 border-b border-emerald-100 pb-1 text-center">
+                  <div className="absolute top-8 right-0 w-64 bg-white border border-emerald-200 rounded-2xl shadow-2xl p-5 z-50 animate-in fade-in zoom-in-95">
+                    <p className="text-xs font-black text-emerald-900 uppercase tracking-widest mb-2 border-b border-emerald-100 pb-1 text-center">
                       Tu Suscripción
                     </p>
 
@@ -6065,31 +6480,31 @@ function doGet(e) {
                       /* --- VISTA: USUARIO PRO (PAGADO) --- */
                       <div className="flex flex-col animate-in fade-in duration-300">
                         <div className="bg-emerald-50 rounded-xl p-3 text-center mb-3 border border-emerald-100">
-                          <p className="text-[8px] font-black text-emerald-600 uppercase tracking-tighter">Plan Activo</p>
-                          <p className="text-[10px] font-black text-gray-800 uppercase line-clamp-1">{nombrePlanVisible(planActual, infoAcceso)}</p>
+                          <p className="text-xs font-black text-emerald-600 uppercase tracking-tighter">Plan Activo</p>
+                          <p className="text-xs font-black text-gray-800 uppercase line-clamp-1">{nombrePlanVisible(planActual, infoAcceso)}</p>
                         </div>
 
                         {esContextoPlay ? (
-                          <p className="text-[10px] text-gray-600 text-center leading-snug font-medium">{AVISO_CONTEXTO_PLAY}</p>
+                          <p className="text-xs text-gray-600 text-center leading-snug font-medium">{AVISO_CONTEXTO_PLAY}</p>
                         ) : (
                           <>
                         <div className="flex flex-col gap-2">
                           <button
                             onClick={() => window.open('https://www.mercadopago.com.mx/subscriptions', '_blank')}
-                            className="w-full bg-gray-900 text-white py-2.5 rounded-xl text-[9px] font-black hover:bg-gray-800 transition-colors uppercase"
+                            className="w-full bg-gray-900 text-white py-2.5 rounded-xl text-xs font-black hover:bg-gray-800 transition-colors uppercase"
                           >
                             Cambiar Plan
                           </button>
 
                           <button
                             onClick={() => window.open('https://www.mercadopago.com.mx/subscriptions', '_blank')}
-                            className="w-full bg-white text-red-500 border border-red-100 py-2.5 rounded-xl text-[9px] font-black hover:bg-red-50 transition-colors uppercase"
+                            className="w-full bg-white text-red-500 border border-red-100 py-2.5 rounded-xl text-xs font-black hover:bg-red-50 transition-colors uppercase"
                           >
                             Cancelar Suscripción
                           </button>
                         </div>
 
-                        <p className="text-[7px] text-gray-400 mt-3 text-center leading-tight uppercase font-bold">
+                        <p className="text-xs text-gray-400 mt-3 text-center leading-tight uppercase font-bold">
                           Gestiona tus pagos en <br /> el portal de Mercado Pago
                         </p>
                           </>
@@ -6103,7 +6518,7 @@ function doGet(e) {
                         </p>
 
                         {esContextoPlay ? (
-                          <p className="text-[10px] text-gray-600 text-center leading-snug font-medium mt-4">{AVISO_CONTEXTO_PLAY}</p>
+                          <p className="text-xs text-gray-600 text-center leading-snug font-medium mt-4">{AVISO_CONTEXTO_PLAY}</p>
                         ) : (
                           <>
                         <div className="flex flex-col gap-2 mt-4">
@@ -6111,7 +6526,7 @@ function doGet(e) {
                             href={usuarioEmail ? `https://www.mercadopago.com.mx/subscriptions/checkout?preapproval_plan_id=f79c4a0f10094a1599596b6881167b68&payer_email=${encodeURIComponent(usuarioEmail)}` : "https://www.mercadopago.com.mx/subscriptions/checkout?preapproval_plan_id=f79c4a0f10094a1599596b6881167b68"}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="block text-center w-full bg-gray-50 text-gray-700 border border-gray-200 py-2.5 rounded-xl text-[9px] font-black hover:bg-gray-100 transition-colors uppercase"
+                            className="block text-center w-full bg-gray-50 text-gray-700 border border-gray-200 py-2.5 rounded-xl text-xs font-black hover:bg-gray-100 transition-colors uppercase"
                           >
                             Plan Estándar ($399)
                           </a>
@@ -6120,13 +6535,13 @@ function doGet(e) {
                             href={usuarioEmail ? `https://www.mercadopago.com.mx/subscriptions/checkout?preapproval_plan_id=2d6a32fbd9fb4af180556bec8af93e60&payer_email=${encodeURIComponent(usuarioEmail)}` : "https://www.mercadopago.com.mx/subscriptions/checkout?preapproval_plan_id=2d6a32fbd9fb4af180556bec8af93e60"}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="block text-center w-full bg-emerald-600 text-white py-2.5 rounded-xl text-[9px] font-black hover:bg-emerald-700 transition-colors shadow-md border border-emerald-500 uppercase"
+                            className="block text-center w-full bg-emerald-600 text-white py-2.5 rounded-xl text-xs font-black hover:bg-emerald-700 transition-colors shadow-md border border-emerald-500 uppercase"
                           >
                             Adquirir Plan Plus ($799)
                           </a>
                         </div>
 
-                        <p className="text-[8px] text-gray-400 mt-3 text-center leading-tight">
+                        <p className="text-xs text-gray-400 mt-3 text-center leading-tight">
                           El acceso se desbloquea <br /> automáticamente al pagar.
                         </p>
                           </>
@@ -6143,6 +6558,20 @@ function doGet(e) {
               <X className="w-4 h-4" />
             </button>
           </div>
+
+          {/* Estado de sincronización de la biblioteca (ronda 2, N5):
+              visible solo cuando hay algo que saber o decidir. */}
+          {biblioSync.estado !== 'ok' && (
+            <div className={`px-4 py-2.5 text-[11px] font-bold border-b shrink-0 ${biblioSync.estado === 'conflicto' ? 'bg-red-50 text-red-800 border-red-200' : biblioSync.estado === 'pendiente' ? 'bg-amber-50 text-amber-800 border-amber-200' : 'bg-sky-50 text-sky-800 border-sky-200'}`}>
+              <p>{biblioSync.estado === 'guardando' ? '☁️ ' : biblioSync.estado === 'conflicto' ? '⚠️ ' : '⏳ '}{biblioSync.mensaje}</p>
+              {biblioSync.estado === 'conflicto' && (
+                <div className="flex gap-2 mt-2">
+                  <button onClick={() => resolverConflictoBiblioteca(false)} className="flex-1 px-2 py-1.5 bg-red-600 text-white rounded-lg text-[11px] font-black">Queda lo de este dispositivo</button>
+                  <button onClick={() => resolverConflictoBiblioteca(true)} className="flex-1 px-2 py-1.5 bg-white border border-red-300 text-red-700 rounded-lg text-[11px] font-black">Queda lo de la nube</button>
+                </div>
+              )}
+            </div>
+          )}
 
           <div className="flex-1 overflow-y-auto p-3 space-y-2.5 bg-gray-50/50">
 
