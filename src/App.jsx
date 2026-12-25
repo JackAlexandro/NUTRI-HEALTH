@@ -526,6 +526,12 @@ function MuroDePago({ children, accesoReal, correoUsuario, infoAcceso, onReverif
     mensajeMuro = `Tu plan venció el ${infoAcceso?.fechaVencimiento ? new Date(infoAcceso.fechaVencimiento).toLocaleDateString('es-MX', { day: 'numeric', month: 'long', year: 'numeric' }) : '—'}. Renueva para seguir entrando: tus pacientes y tu información siguen guardados.`;
   }
 
+  // Ronda 2 (N12): el muro también dice la verdad sobre el trabajo en
+  // curso: si en ESTE dispositivo quedó un borrador sin guardar, se
+  // conserva y se podrá recuperar al restablecer el acceso.
+  let hayBorradorLocal = false;
+  try { hayBorradorLocal = Object.keys(localStorage).some(k => k.startsWith('nutri_borrador_')); } catch (e) { /* sin almacenamiento */ }
+
   const verificarAhora = async () => {
     if (!onReverificar || verificando) return;
     setVerificando(true);
@@ -540,6 +546,9 @@ function MuroDePago({ children, accesoReal, correoUsuario, infoAcceso, onReverif
         </div>
         <h2 className="text-3xl font-black text-gray-800 mb-4 tracking-tighter">{tituloMuro}</h2>
         <p className="text-gray-600 mb-6 text-base font-medium leading-relaxed max-w-lg mx-auto">{mensajeMuro}</p>
+        {hayBorradorLocal && (
+          <p className="text-xs text-gray-500 font-medium max-w-lg mx-auto -mt-3 mb-6">Nota: en este dispositivo quedó un borrador de una captura sin guardar. Se conserva tal cual y podrás recuperarlo en cuanto restablezcas tu acceso.</p>
+        )}
 
         {esContextoPlay ? (
           <p className="text-gray-600 text-base font-medium leading-relaxed bg-gray-50 border border-gray-200 rounded-2xl p-4">{AVISO_CONTEXTO_PLAY}</p>
@@ -1000,6 +1009,10 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
     try { return JSON.parse(localStorage.getItem(`nutri_history_cache_${userId}`)) || []; } catch (e) { return []; }
   });
   const [isLoadingHistory, setIsLoadingHistory] = useState(false);
+  // Ronda 2 (N4): false hasta que la PRIMERA descarga completa del
+  // historial termina; mientras tanto, lo visible puede ser solo la
+  // caché local (últimos 30) y exportar daría un archivo parcial.
+  const [historialListo, setHistorialListo] = useState(false);
   const [historySearchTerm, setHistorySearchTerm] = useState('');
   const [historyViewMode, setHistoryViewMode] = useState('pacientes');
   const [patientSuggestions, setPatientSuggestions] = useState([]);
@@ -1156,6 +1169,9 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
   const [showSwitchConfirm, setShowSwitchConfirm] = useState(false);
   const [borradorRecuperable, setBorradorRecuperable] = useState(null);
   const pendienteBaselineRef = useRef(false);
+  // Ronda 2 (N9): último borrador capturado, listo para volcarse a
+  // localStorage también al ocultar o cerrar la pestaña.
+  const borradorPendienteRef = useRef(null);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [showPdfConfirm, setShowPdfConfirm] = useState(false);
   const [showWaConfirm, setShowWaConfirm] = useState(false);
@@ -1814,6 +1830,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
       });
 
       setHistoryData(sorted);
+      setHistorialListo(true); // ronda 2 (N4): la nube ya respondió completa
       localStorage.setItem(`nutri_history_cache_${userId}`, JSON.stringify(sorted.slice(0, 30)));
     } catch (e) {
       console.error("Error historial:", e);
@@ -1828,6 +1845,13 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
   const handleExportarPacientes = async (formato) => {
     if (!historyData || historyData.length === 0) {
       setAlertMessage("No tienes registros de pacientes para exportar todavía.");
+      return;
+    }
+    // Ronda 2 (N4): nada de archivos parciales en silencio — si la
+    // primera sincronización del historial sigue en curso, se avisa y
+    // no se exporta (lo visible podría ser solo la caché de 30).
+    if (!historialListo) {
+      setAlertMessage("⏳ Tu historial aún se está descargando de la nube: espera unos segundos a que termine la sincronización y vuelve a exportar, para que el archivo salga completo.");
       return;
     }
     setIsExporting(true);
@@ -2026,6 +2050,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
   useEffect(() => {
     if (pendienteBaselineRef.current) {
       pendienteBaselineRef.current = false;
+      borradorPendienteRef.current = null;
       setSnapshotHash(serializarFormulario());
       try { localStorage.removeItem(`nutri_borrador_${userId}`); } catch (e) { /* sin almacenamiento */ }
     }
@@ -2042,18 +2067,34 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
     setFormDirty(snapshotHash !== null && hashFormularioActual !== snapshotHash);
   }, [hashFormularioActual, snapshotHash]);
 
-  // Borrador automático (1 s después del último cambio sin guardar).
+  // Borrador automático (ronda 2, N9): se guarda AL MOMENTO de cada
+  // cambio sin guardar —también si el paciente nuevo aún no tiene
+  // nombre— y se vuelve a volcar al ocultar/cerrar la pestaña. Ya no
+  // hay ventana de 1 segundo ni capturas «sin nombre» sin respaldo: el
+  // banner que promete «tu borrador se guarda solo» ahora es verdad.
   useEffect(() => {
-    if (!userId || !formDirty) return;
-    if (!patient.nombre?.trim() && !currentRecordId) return;
-    const t = setTimeout(() => {
-      try {
-        localStorage.setItem(`nutri_borrador_${userId}`, JSON.stringify({ guardadoEn: new Date().toISOString(), formulario: capturarFormulario() }));
-      } catch (e) { /* sin almacenamiento */ }
-    }, 1000);
-    return () => clearTimeout(t);
+    if (!userId || !formDirty) { borradorPendienteRef.current = null; return; }
+    const borrador = { guardadoEn: new Date().toISOString(), formulario: capturarFormulario() };
+    borradorPendienteRef.current = borrador;
+    try { localStorage.setItem(`nutri_borrador_${userId}`, JSON.stringify(borrador)); } catch (e) { /* sin almacenamiento */ }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [formDirty, hashFormularioActual, userId]);
+
+  // Volcado extra del borrador al ocultar la pestaña o antes de cerrar.
+  useEffect(() => {
+    if (!userId) return;
+    const volcar = () => {
+      if (!borradorPendienteRef.current) return;
+      try { localStorage.setItem(`nutri_borrador_${userId}`, JSON.stringify(borradorPendienteRef.current)); } catch (e) { /* sin almacenamiento */ }
+    };
+    const alOcultar = () => { if (document.visibilityState === 'hidden') volcar(); };
+    document.addEventListener('visibilitychange', alOcultar);
+    window.addEventListener('beforeunload', volcar);
+    return () => {
+      document.removeEventListener('visibilitychange', alOcultar);
+      window.removeEventListener('beforeunload', volcar);
+    };
+  }, [userId]);
 
   // Al entrar, ofrecer recuperar el borrador de una sesión interrumpida.
   useEffect(() => {
@@ -2062,7 +2103,10 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
       const raw = localStorage.getItem(`nutri_borrador_${userId}`);
       if (!raw) return;
       const parsed = JSON.parse(raw);
-      if (parsed?.formulario && (parsed.formulario.patient?.nombre?.trim() || parsed.formulario.currentRecordId)) {
+      // Ronda 2 (N9): el borrador también puede ser de un paciente nuevo
+      // aún sin nombre; se ofrece recuperar igual (la tarjeta lo rotula
+      // «un paciente»).
+      if (parsed?.formulario) {
         setBorradorRecuperable(parsed);
       }
     } catch (e) { /* borrador ilegible: se ignora */ }
@@ -4611,28 +4655,34 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
               <h3 className="text-lg font-bold text-gray-800 mb-2 flex items-center">
                 <Database className="w-5 h-5 mr-2 text-teal-600" /> Exportar registros
               </h3>
-              <p className="text-sm text-gray-600 mb-5">
-                Se descargarán <strong>todos los registros de pacientes de tu cuenta</strong> ({historyData.length} {historyData.length === 1 ? 'registro' : 'registros'}).
-                El archivo se genera en tu dispositivo; no se envía a ningún servicio externo. Elige el formato:
-              </p>
+              {historialListo ? (
+                <p className="text-sm text-gray-600 mb-5">
+                  Se descargarán <strong>todos los registros de pacientes de tu cuenta</strong> ({historyData.length} {historyData.length === 1 ? 'registro' : 'registros'}).
+                  El archivo se genera en tu dispositivo; no se envía a ningún servicio externo. Elige el formato:
+                </p>
+              ) : (
+                <p className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-3 mb-5">
+                  ⏳ Tu historial todavía se está descargando de la nube (por ahora se ven {historyData.length} {historyData.length === 1 ? 'registro' : 'registros'} de la caché de este dispositivo). La exportación se habilita cuando la sincronización termine, para que el archivo no salga incompleto.
+                </p>
+              )}
               <div className="flex flex-col space-y-2">
                 <button
                   onClick={() => handleExportarPacientes('xlsx')}
-                  disabled={isExporting || historyData.length === 0}
+                  disabled={isExporting || historyData.length === 0 || !historialListo}
                   className="w-full px-3 py-3 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 disabled:bg-emerald-300 text-sm font-bold flex items-center justify-center shadow-sm transition-colors"
                 >
                   {isExporting ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <FileSpreadsheet className="w-4 h-4 mr-2" />} Hoja de cálculo
                 </button>
                 <button
                   onClick={() => handleExportarPacientes('xml')}
-                  disabled={isExporting || historyData.length === 0}
+                  disabled={isExporting || historyData.length === 0 || !historialListo}
                   className="w-full px-3 py-3 bg-teal-700 text-white rounded-lg hover:bg-teal-800 disabled:bg-teal-300 text-sm font-bold flex items-center justify-center shadow-sm transition-colors"
                 >
                   {isExporting ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <FileCode className="w-4 h-4 mr-2" />} Archivo XML completo (con fotos)
                 </button>
                 <button
                   onClick={() => handleExportarPacientes('xml-ligero')}
-                  disabled={isExporting || historyData.length === 0}
+                  disabled={isExporting || historyData.length === 0 || !historialListo}
                   className="w-full px-3 py-3 bg-teal-100 text-teal-900 rounded-lg hover:bg-teal-200 disabled:bg-teal-50 text-sm font-bold flex items-center justify-center shadow-sm transition-colors border border-teal-300"
                 >
                   {isExporting ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <FileCode className="w-4 h-4 mr-2" />} Archivo XML ligero (sin fotos)
@@ -5896,6 +5946,11 @@ function doGet(e) {
             <div className="bg-gradient-to-r from-amber-400 to-orange-400 text-amber-950 px-4 py-2 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs font-bold shrink-0 z-20">
               <span>Estás en tu prueba gratuita: te quedan <strong className="font-black">{diasTrialRestantes} {diasTrialRestantes === 1 ? 'día' : 'días'}</strong>.</span>
               <button onClick={() => setShowPlanesModal(true)} className="px-3 py-1 bg-white/90 hover:bg-white text-amber-900 rounded-full text-[11px] font-black shadow-sm transition-colors">Ver planes</button>
+              {/* Ronda 2 (N12): si la prueba está por vencer y hay captura
+                  sin guardar, se avisa AQUÍ, antes del callejón del muro. */}
+              {formDirty && diasTrialRestantes <= 2 && (
+                <span className="w-full text-center font-black text-amber-900">⚠️ Tienes cambios sin guardar en esta consulta: guárdalos antes de que termine tu prueba.</span>
+              )}
             </div>
           )}
 
