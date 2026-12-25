@@ -354,6 +354,135 @@ const esErrorDeRed = (e) => {
   return m.includes('Failed to fetch') || m.includes('NetworkError') || m.includes('fetch failed') || /network/i.test(m);
 };
 
+// --- 📸 FOTOS DE PACIENTES EN SUPABASE STORAGE (Fase Storage) ---
+// Hasta esta fase la foto de control viajaba como base64 DENTRO de
+// `datos` (cada foto pesaba ~10 KB en cada descarga del historial).
+// Ahora el JPEG ya comprimido por el canvas de siempre (calidad 0.6,
+// máx. 300 px — el flujo de entrada NO cambia: accept="image/*", todos
+// los formatos) se sube como archivo al bucket privado
+// `fotos-pacientes`, en la carpeta de la PROPIA cuenta
+// (`<auth.uid()>/<archivo>.jpg`; las políticas RLS de Storage solo
+// dejan tocar la carpeta propia), y en `datos.foto` queda únicamente
+// la referencia `storage:<uid>/<archivo>.jpg`. La lectura es con URLs
+// firmadas temporales generadas en cliente tras verificar sesión:
+// nunca URLs públicas. Lector dual: un data URI heredado se usa tal
+// cual (y migra a Storage en la primera carga con conexión, ver
+// migrarFotoHeredada); una referencia se resuelve a su URL firmada.
+const BUCKET_FOTOS = 'fotos-pacientes';
+const PREFIJO_FOTO_STORAGE = 'storage:';
+
+const esFotoStorage = (foto) => typeof foto === 'string' && foto.startsWith(PREFIJO_FOTO_STORAGE);
+const esFotoBase64 = (foto) => typeof foto === 'string' && foto.startsWith('data:image');
+const rutaDeFotoStorage = (foto) => (esFotoStorage(foto) ? foto.slice(PREFIJO_FOTO_STORAGE.length) : '');
+
+// Sube el data URI JPEG ya comprimido y devuelve los datos con la
+// referencia en vez del base64. Si la foto ya es referencia o está
+// vacía, devuelve los datos tal cual. La `semilla` (idLocal en altas,
+// dbId en ediciones/migración) hace la ruta estable: con upsert, un
+// reintento sube EL MISMO archivo y jamás duplica objetos.
+const subirFotoSiAplica = async (cliente, datos, userId, semilla) => {
+  const foto = datos?.foto || datos?.Foto || '';
+  if (!esFotoBase64(foto)) return datos;
+  const blob = await (await fetch(foto)).blob();
+  const ruta = `${userId}/${semilla}.jpg`;
+  const { error } = await cliente.storage.from(BUCKET_FOTOS)
+    .upload(ruta, blob, { contentType: 'image/jpeg', upsert: true });
+  if (error) throw error;
+  const { Foto, ...resto } = datos;
+  return { ...resto, foto: `${PREFIJO_FOTO_STORAGE}${ruta}` };
+};
+
+// Resuelve UNA foto a su src mostrable: data URI heredado tal cual;
+// referencia → URL firmada temporal (1 h); sin red → '' (el dato
+// guardado no se toca, solo no se ve la foto en ese momento).
+const resolverFotoSrc = async (cliente, foto) => {
+  if (!foto) return '';
+  if (!esFotoStorage(foto)) return foto;
+  const { data } = await cliente.storage.from(BUCKET_FOTOS).createSignedUrl(rutaDeFotoStorage(foto), 3600);
+  return data?.signedUrl || '';
+};
+
+// Resuelve en LOTE las referencias de una lista del historial: las
+// URLs firmadas van en `_fotoSrc` (campo SOLO de presentación; los
+// `datos` guardados no se tocan jamás aquí).
+const resolverFotosHistorial = async (cliente, items) => {
+  const lista = items || [];
+  const rutas = [...new Set(lista.map((it) => rutaDeFotoStorage(it?.foto || it?.Foto || '')).filter(Boolean))];
+  if (rutas.length === 0) return lista;
+  let firmadas = {};
+  try {
+    const { data } = await cliente.storage.from(BUCKET_FOTOS).createSignedUrls(rutas, 3600);
+    (data || []).forEach((d) => { if (d?.path && d?.signedUrl) firmadas[d.path] = d.signedUrl; });
+  } catch (e) { /* sin red: las fotos referenciadas quedan sin src visible, los datos intactos */ }
+  return lista.map((it) => {
+    const ruta = rutaDeFotoStorage(it?.foto || it?.Foto || '');
+    return ruta ? { ...it, _fotoSrc: firmadas[ruta] || '' } : it;
+  });
+};
+
+// Migración perezosa de UNA foto heredada en base64: la sube a Storage
+// y actualiza la fila con la referencia. Protegida: antes de escribir
+// re lee la fila y SOLO escribe si su foto sigue siendo ese mismo
+// base64 (una edición simultánea jamás se pisa). Devuelve los datos
+// migrados, o null si no había nada que migrar / la fila cambió.
+const migrarFotoHeredada = async (cliente, dbId, datos, userId) => {
+  const fotoOriginal = datos?.foto || datos?.Foto || '';
+  if (!esFotoBase64(fotoOriginal)) return null;
+  const migrados = await subirFotoSiAplica(cliente, datos, userId, datos.idLocal || dbId);
+  if (!esFotoStorage(migrados?.foto || '')) return null;
+  const { data: actual, error: errSel } = await cliente
+    .from('pacientes').select('datos').eq('id', dbId).single();
+  if (errSel || !actual?.datos) return null;
+  if ((actual.datos.foto || actual.datos.Foto || '') !== fotoOriginal) return null;
+  const { error } = await cliente
+    .from('pacientes').update({ datos: migrados }).eq('id', dbId).eq('nutriologo_id', userId);
+  if (error) throw error;
+  return migrados;
+};
+
+// Paso previo de la cola offline (PR #30): si la foto de la entrada
+// viaja como base64 temporal (solo vive en el dispositivo del dueño),
+// primero sube a Storage y la entrada queda con la referencia — en la
+// nube NUNCA queda base64 de fotos nuevas. Si la subida falla, lanza:
+// la entrada permanece en la cola y se reintenta en el siguiente ciclo.
+const prepararEntradaCola = async (cliente, entry, userId) => {
+  if (!esFotoBase64(entry?.datos?.foto || entry?.datos?.Foto || '')) return entry;
+  const datos = await subirFotoSiAplica(cliente, entry.datos, userId, entry.localId || entry.dbId);
+  return { ...entry, datos };
+};
+
+// Exportador XML completo: las fotos referenciadas se descargan y se
+// incrustan como data URI (el XML sigue llevando la imagen, como
+// cuando vivía en base64). Sin conexión o si una descarga falla, esa
+// foto se omite y se CUENTA en `fotosFaltantes` para avisar en
+// pantalla: el exportador nunca truena por una foto.
+const blobADataUri = async (blob) => {
+  const buf = new Uint8Array(await blob.arrayBuffer());
+  let bin = '';
+  const TROZO = 0x8000;
+  for (let i = 0; i < buf.length; i += TROZO) bin += String.fromCharCode.apply(null, buf.subarray(i, i + TROZO));
+  return `data:${blob.type || 'image/jpeg'};base64,${btoa(bin)}`;
+};
+
+const prepararRegistrosParaExportar = async (cliente, registros) => {
+  let fotosFaltantes = 0;
+  const salida = [];
+  for (const r of registros || []) {
+    const foto = r?.foto || r?.Foto || '';
+    if (!esFotoStorage(foto)) { salida.push(r); continue; }
+    const { Foto, _fotoSrc, ...resto } = r;
+    try {
+      const { data, error } = await cliente.storage.from(BUCKET_FOTOS).download(rutaDeFotoStorage(foto));
+      if (error || !data) throw error || new Error('Sin datos de la foto');
+      salida.push({ ...resto, foto: await blobADataUri(data) });
+    } catch (e) {
+      fotosFaltantes += 1;
+      salida.push({ ...resto, foto: '' });
+    }
+  }
+  return { registros: salida, fotosFaltantes };
+};
+
 // Recencia de un registro para elegir la CITA VIGENTE de un paciente:
 // manda la fecha de creación real (creadoEn, que las ediciones no
 // mueven); sin ella, la fecha de la consulta; sin ninguna, el dbId.
@@ -1412,6 +1541,12 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
   const cargandoCompletoRef = useRef(false);  // ¿hay una carga completa en curso?
   const historyDataRef = useRef(historyData);
   const pendienteLocalIdRef = useRef(null);
+  // Fase Storage: foto del registro abierto en el formulario, en dos
+  // versiones — `guardada` (lo que vive en `datos.foto`: referencia o
+  // base64 heredado) y `mostrada` (el src visible: la URL firmada
+  // temporal de esa referencia). Al guardar sin tocar la foto se
+  // restaura `guardada`: la URL temporal NUNCA se persiste.
+  const fotoOrigenRef = useRef(null);
   useEffect(() => { historyDataRef.current = historyData; }, [historyData]);
   useEffect(() => { pendienteLocalIdRef.current = pendienteLocalId; }, [pendienteLocalId]);
 
@@ -1459,8 +1594,20 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
     let huboCambios = false;
     try {
       while (regPendientesRef.current.length > 0) {
-        const entry = regPendientesRef.current[0];
+        let entry = regPendientesRef.current[0];
         try {
+          // Fase Storage — paso previo: si la foto viaja como base64
+          // temporal en la cola, primero sube a Storage y la entrada
+          // queda con la referencia (la versión preparada se persiste
+          // en la cola ANTES de seguir: un corte aquí no la pierde).
+          // Si la subida falla, el catch de abajo conserva la entrada
+          // y se reintenta en el siguiente ciclo, como todo lo demás.
+          const entradaPreparada = await prepararEntradaCola(supabase, entry, userId);
+          if (entradaPreparada !== entry) {
+            entry = entradaPreparada;
+            regPendientesRef.current[0] = entry;
+            persistirRegPendientes();
+          }
           if (entry.op === 'insert') {
             // Reconciliación ANTES de insertar: si un intento anterior
             // sí subió el registro pero la respuesta se perdió, la fila
@@ -2306,7 +2453,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
     const fechaFinal = esEdicion ? (fechaConsultaActual || hoyISO()) : hoyISO();
     const ahoraISO = new Date().toISOString();
 
-    const payload = {
+    let payload = {
       ID: idPaciente,
       id: idPaciente,
       registroId: idPaciente,
@@ -2338,7 +2485,32 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
       groceryListText
     };
 
+    // Fase Storage: si la foto en pantalla es la URL firmada de
+    // presentación de la referencia ya guardada (el nutriólogo no la
+    // tocó), se restaura la referencia: la URL temporal NUNCA se
+    // guarda como si fuera la foto.
+    if (fotoOrigenRef.current && payload.foto && payload.foto === fotoOrigenRef.current.mostrada) {
+      payload.foto = fotoOrigenRef.current.guardada;
+    }
+
     try {
+      // Fase Storage: una foto NUEVA (el data URI recién capturado)
+      // sube a Storage y el payload queda solo con la referencia. Si
+      // la subida falla por RED, el payload conserva el base64 y el
+      // flujo de abajo cae en la cola offline, que la subirá al
+      // sincronizar; si falla por otra causa (permisos/cupo), se
+      // avisa y no se guarda un registro apuntando a una foto que
+      // no existe.
+      if (esFotoBase64(payload.foto)) {
+        try {
+          payload = await subirFotoSiAplica(supabase, payload, userId, esEdicion ? currentRecordId : localId);
+        } catch (eFoto) {
+          if (!esErrorDeRed(eFoto)) {
+            setAlertMessage("❌ La foto no se pudo subir a tu nube privada. Tu captura sigue en pantalla y no se perdió: inténtalo de nuevo en un momento.");
+            return false;
+          }
+        }
+      }
       if (esEdicion) {
         // 📝 EDITAR: Corregir consulta existente (la fecha NO se mueve)
         const { error } = await supabase
@@ -2382,6 +2554,11 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
       }
 
       pendienteBaselineRef.current = true; // lo guardado ya no es «cambio sin guardar» ni borrador
+      // Fase Storage: la foto guardada y la mostrada quedan apareadas
+      // (referencia ↔ lo que se ve en el formulario): un segundo
+      // guardado sin tocar la foto restaura la referencia en vez de
+      // resubir el archivo o de persistir la URL de presentación.
+      fotoOrigenRef.current = { guardada: payload.foto || '', mostrada: patient.foto || '' };
       setShowSaveMessage(true);
       setTimeout(() => setShowSaveMessage(false), 3000);
       fetchHistory(true);
@@ -2506,11 +2683,45 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
       item
     ])).values());
     // Ordenar por fecha o ID de mayor a menor
-    return uniqueData.sort((a, b) => {
+    const ordenados = uniqueData.sort((a, b) => {
       const numA = parseInt(String(a.ID || 0).match(/\d+/)) || 0;
       const numB = parseInt(String(b.ID || 0).match(/\d+/)) || 0;
       return numB - numA;
     });
+    // Fase Storage: las fotos que ya viven como referencia se
+    // resuelven en lote a URLs firmadas en `_fotoSrc` (solo
+    // presentación; los datos guardados no se tocan).
+    return resolverFotosHistorial(supabase, ordenados);
+  };
+
+  // Fase Storage — migración perezosa de fotos heredadas: en la
+  // primera carga con conexión de la sesión, cada registro cuya foto
+  // siga en base64 se sube a Storage y su fila queda con la
+  // referencia (migrarFotoHeredada re lee la fila antes de escribir:
+  // una edición simultánea jamás se pisa). Sin conexión no se intenta
+  // y el lector dual sigue mostrando el base64 tal cual. Una sola
+  // pasada por sesión: si algo falla, se reintenta en la próxima.
+  const migracionFotosRef = useRef(false);
+  const migrarFotosHeredadas = async (items) => {
+    if (!userId || migracionFotosRef.current) return;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+    const heredados = (items || []).filter((it) => it?.dbId && !it._origenSheets && esFotoBase64(it.foto || it.Foto || ''));
+    if (heredados.length === 0) return;
+    migracionFotosRef.current = true;
+    for (const it of heredados) {
+      try {
+        const { dbId, _fotoSrc, _pendienteSubida, _localId, _origenSheets, ...datosItem } = it;
+        const migrados = await migrarFotoHeredada(supabase, dbId, datosItem, userId);
+        if (migrados) {
+          const next = historyDataRef.current.map((x) => (x.dbId === dbId ? { ...migrados, dbId } : x));
+          historyDataRef.current = next;
+          setHistoryData(next);
+          try { localStorage.setItem(`nutri_history_cache_${userId}`, JSON.stringify(next.slice(0, 30))); } catch (e) { /* sin almacenamiento */ }
+        }
+      } catch (e) {
+        console.warn('Migración de foto heredada pendiente para la próxima sesión.', e);
+      }
+    }
   };
 
   // Aplica una lista ya procesada: fusiona los pendientes offline por
@@ -2530,6 +2741,9 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
     // Si la nube respondió, la conexión vive: se aprovecha para
     // subir lo que la cola offline tenga pendiente.
     if (regPendientesRef.current.length > 0) subirRegistrosPendientes();
+    // Fase Storage: con la nube respondiendo, las fotos heredadas en
+    // base64 migran solas a Storage (pasada única por sesión).
+    migrarFotosHeredadas(fusionada);
   };
 
   // Agendas ligeras de TODA la cuenta: una sola consulta que trae por
@@ -2670,9 +2884,18 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
     }
     setIsExporting(true);
     const fecha = new Date().toISOString().slice(0, 10);
+    let avisoFotos = '';
     try {
       if (formato === 'xml') {
-        const xml = construirXmlPacientes(historyData, usuarioEmail);
+        // Fase Storage: el XML completo sigue llevando la imagen
+        // incrustada — las fotos que hoy son referencia se descargan
+        // y se incrustan como data URI; las que no se puedan bajar
+        // (sin conexión) se omiten y se avisa, nunca se truena.
+        const prep = await prepararRegistrosParaExportar(supabase, historyData);
+        if (prep.fotosFaltantes > 0) {
+          avisoFotos = ` ⚠️ ${prep.fotosFaltantes} foto(s) no se pudieron incluir por falta de conexión; el resto del archivo va completo.`;
+        }
+        const xml = construirXmlPacientes(prep.registros, usuarioEmail);
         descargarArchivo(xml, `pacientes-nutri-health-${fecha}.xml`, 'application/xml;charset=utf-8');
       } else if (formato === 'xml-ligero') {
         const xml = construirXmlPacientes(historyData, usuarioEmail, { incluirFoto: false });
@@ -2692,7 +2915,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
         XLSX.writeFile(libro, `pacientes-nutri-health-${fecha}.xlsx`);
       }
       setShowExportModal(false);
-      setAlertMessage(`✅ Se exportaron ${historyData.length} registros de pacientes.`);
+      setAlertMessage(`✅ Se exportaron ${historyData.length} registros de pacientes.${avisoFotos}`);
     } catch (e) {
       console.error("Error al exportar pacientes:", e);
       setAlertMessage("❌ No se pudo generar el archivo de exportación. Inténtalo de nuevo.");
@@ -2725,6 +2948,16 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
     setFolioActual(isNewConsultation ? null : (folioDeRegistro({ ...d, dbId: p.dbId }) || null));
     setCreadoEnActual(d.creadoEn || null);
 
+    // Fase Storage: la foto guardada puede ser una referencia de
+    // Storage; el formulario muestra su URL firmada temporal y la
+    // referencia original queda en fotoOrigenRef, para que al guardar
+    // sin tocar la foto se restaure la referencia (nunca la URL).
+    // Si el registro ya trae su `_fotoSrc` resuelto (viene del
+    // historial), se aprovecha sin pedir otra firma.
+    const fotoCruda = d.foto || d.Foto || '';
+    const fotoYaResuelta = esFotoStorage(fotoCruda) ? (p._fotoSrc || '') : fotoCruda;
+    fotoOrigenRef.current = { guardada: fotoCruda, mostrada: fotoYaResuelta };
+
     // Datos Generales (arreglo #1: sin valores inventados al cargar; lo que
     // el registro no traiga queda vacío, «sin capturar»)
     setPatient({
@@ -2735,8 +2968,21 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
       talla: d.talla ?? d.Talla ?? '',
       motivoConsulta: d.motivoConsulta || d.Motivo || d['Motivo de Consulta'] || '',
       suplementos: d.suplementos || d.Suplementos || '',
-      foto: d.foto || d.Foto || ''
+      foto: fotoYaResuelta
     });
+
+    // Referencia sin URL a la mano (p. ej. el registro abierto no vino
+    // del historial): se firma ahora y se muestra al llegar, sin pisar
+    // una foto que el nutriólogo ya haya cambiado mientras tanto.
+    if (esFotoStorage(fotoCruda) && !fotoYaResuelta) {
+      resolverFotoSrc(supabase, fotoCruda).then((url) => {
+        if (!url) return;
+        if (fotoOrigenRef.current?.guardada === fotoCruda) {
+          fotoOrigenRef.current = { guardada: fotoCruda, mostrada: url };
+        }
+        setPatient((prev) => (prev.foto === '' ? { ...prev, foto: url } : prev));
+      }).catch(() => { /* sin red: el formulario queda sin la foto visible; el dato guardado no se toca */ });
+    }
 
     // Antropometría
     setAntropo({
@@ -3060,8 +3306,10 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
     // registro completo actualizando SOLO la agenda dentro de portionsJSON.
     // (`base` se construye ANTES del try: la ruta offline del catch lo usa.)
     // Las marcas de vista (_pendienteSubida/_localId) NO viajan en los
-    // datos que se guardan: son solo de esta pantalla.
-    const { dbId, _pendienteSubida, _localId, ...base } = p;
+    // datos que se guardan: son solo de esta pantalla. Tampoco
+    // `_fotoSrc` (Fase Storage): es la URL firmada de presentación de
+    // la foto; la referencia guardada viaja en `base.foto`, intacta.
+    const { dbId, _pendienteSubida, _localId, _fotoSrc, ...base } = p;
     let portions = {};
     try { portions = base.portionsJSON ? JSON.parse(base.portionsJSON) : {}; } catch (e) { portions = {}; }
     try {
@@ -3212,6 +3460,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
 
     // Arreglo #1: paciente nuevo SIN valores inventados (antes nacía con
     // 25 años / 65 kg / 160 cm y pliegues precargados).
+    fotoOrigenRef.current = null; // Fase Storage: sin registro abierto no hay foto guardada que restaurar
     setPatient({ nombre: '', edad: '', genero: '', peso: '', talla: '', motivoConsulta: '', suplementos: '', foto: '' });
     setAntropo({
       pliegueTri: '', pliegueSub: '', pliegueSupra: '', pliegueBici: '',
@@ -3384,6 +3633,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
   };
 
   const handleRemovePhoto = () => {
+    fotoOrigenRef.current = null; // Fase Storage: foto quitada a propósito; nada que restaurar al guardar
     setPatient(prev => ({ ...prev, foto: '' }));
   };
 
