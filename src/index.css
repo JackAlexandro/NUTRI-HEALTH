@@ -32,3 +32,98 @@ body {
 .nh-py {
   padding-block: clamp(12px, 2.5vw, 24px);
 }
+
+/* ==========================================================================
+   MODO OSCURO (ronda 4, punto 9)
+   La app está construida con utilidades de color fijas de Tailwind
+   (bg-white, text-gray-800, bg-emerald-50…). El tema oscuro se aplica
+   como una capa de tema: cuando <html> lleva la clase `dark` (la pone
+   el interruptor de Ajustes, guardado por cuenta), estas reglas —de
+   mayor especificidad que la utilidad suelta— repintan las superficies,
+   los textos y los bordes a su equivalente oscuro. Las tarjetas de color
+   con degradado (tablero, somatotipo, portada) conservan su color: son
+   acentos, no superficies.
+   ========================================================================== */
+.dark {
+  color-scheme: dark;
+}
+.dark body {
+  background-color: #0b1220;
+  color: #e2e8f0;
+}
+
+/* Superficies neutras */
+.dark .bg-white { background-color: #1c2536; }
+.dark .bg-gray-50 { background-color: #151d2e; }
+.dark .bg-gray-50\/50 { background-color: rgba(21, 29, 46, 0.6); }
+.dark .bg-gray-100 { background-color: #232f47; }
+.dark .bg-gray-200 { background-color: #2e3c59; }
+.dark .bg-slate-50 { background-color: #151d2e; }
+.dark .bg-slate-100 { background-color: #232f47; }
+.dark .bg-white\/10 { background-color: rgba(255, 255, 255, 0.08); }
+
+/* Paneles pastel → tinte oscuro del mismo color */
+.dark .bg-emerald-50 { background-color: rgba(6, 78, 59, 0.35); }
+.dark .bg-emerald-50\/50 { background-color: rgba(6, 78, 59, 0.22); }
+.dark .bg-emerald-50\/30 { background-color: rgba(6, 78, 59, 0.18); }
+.dark .bg-emerald-100 { background-color: rgba(6, 95, 70, 0.45); }
+.dark .bg-teal-50 { background-color: rgba(4, 47, 46, 0.4); }
+.dark .bg-teal-100 { background-color: rgba(19, 78, 74, 0.45); }
+.dark .bg-amber-50 { background-color: rgba(120, 53, 15, 0.32); }
+.dark .bg-amber-100 { background-color: rgba(146, 64, 14, 0.4); }
+.dark .bg-purple-50 { background-color: rgba(88, 28, 135, 0.3); }
+.dark .bg-purple-100 { background-color: rgba(107, 33, 168, 0.35); }
+.dark .bg-sky-50 { background-color: rgba(12, 74, 110, 0.35); }
+.dark .bg-blue-50 { background-color: rgba(30, 58, 138, 0.32); }
+.dark .bg-blue-50\/30 { background-color: rgba(30, 58, 138, 0.2); }
+.dark .bg-blue-100 { background-color: rgba(30, 64, 175, 0.4); }
+.dark .bg-red-50 { background-color: rgba(127, 29, 29, 0.3); }
+.dark .bg-red-100 { background-color: rgba(153, 27, 27, 0.38); }
+.dark .bg-rose-50 { background-color: rgba(136, 19, 55, 0.3); }
+.dark .bg-green-50 { background-color: rgba(20, 83, 45, 0.32); }
+.dark .bg-orange-50 { background-color: rgba(124, 45, 18, 0.32); }
+.dark .bg-indigo-50 { background-color: rgba(49, 46, 129, 0.35); }
+.dark .bg-yellow-50 { background-color: rgba(113, 63, 18, 0.32); }
+
+/* Textos neutros */
+.dark .text-gray-900 { color: #f1f5f9; }
+.dark .text-gray-800 { color: #e8edf5; }
+.dark .text-gray-700 { color: #cbd5e1; }
+.dark .text-gray-600 { color: #a9b7c9; }
+.dark .text-gray-500 { color: #93a3ba; }
+.dark .text-gray-400 { color: #7e90a9; }
+.dark .text-slate-900 { color: #f1f5f9; }
+.dark .text-slate-800 { color: #e8edf5; }
+.dark .text-slate-700 { color: #cbd5e1; }
+.dark .text-slate-600 { color: #a9b7c9; }
+.dark .text-slate-500 { color: #93a3ba; }
+.dark .text-slate-400 { color: #7e90a9; }
+.dark .text-black { color: #f1f5f9; }
+
+/* Bordes neutros */
+.dark .border-gray-50 { border-color: #232f47; }
+.dark .border-gray-100 { border-color: #2a3752; }
+.dark .border-gray-200 { border-color: #334155; }
+.dark .border-gray-300 { border-color: #3d4f6e; }
+.dark .border-slate-100 { border-color: #2a3752; }
+.dark .border-slate-200 { border-color: #334155; }
+.dark .border-emerald-100 { border-color: rgba(6, 95, 70, 0.55); }
+.dark .border-emerald-200 { border-color: rgba(4, 120, 87, 0.6); }
+
+/* Campos de captura: fondo oscuro y texto claro (los de color con clase
+   propia de fondo pastel quedan cubiertos por las reglas de arriba). */
+.dark input:not([type='checkbox']):not([type='radio']):not([type='file']),
+.dark select,
+.dark textarea {
+  background-color: #141c2e;
+  color: #e8edf5;
+  border-color: #334155;
+}
+.dark input::placeholder,
+.dark textarea::placeholder {
+  color: #64748b;
+}
+.dark option {
+  background-color: #1c2536;
+  color: #e8edf5;
+}
