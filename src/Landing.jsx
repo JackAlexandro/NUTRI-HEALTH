@@ -40,25 +40,31 @@ const HERRAMIENTAS = [
   {
     icon: Sparkles,
     titulo: 'Herramientas Plus',
-    texto: 'Agenda y calendario, cobranza y finanzas, rutinas de entrenamiento, lectura de laboratorios con IA, WhatsApp integrado y más.'
+    texto: 'Rutinas de entrenamiento con IA, lectura de laboratorios con IA, recetario privado en la nube, WhatsApp integrado, gráficas de progreso y más.'
   }
 ];
 
+// Ronda 3 (#5): misma corrección que en App.jsx — la agenda y la cobranza
+// son de todos los planes y van en el Estándar; el Plus solo anuncia las
+// herramientas que sí están tras su candado en el código.
 const INCLUYE_ESTANDAR = [
   'Historia clínica completa',
   'Antropometría y composición corporal',
   'Cálculo de energía y requerimientos',
   'Planes de alimentación y menús',
-  'Seguimiento de pacientes'
+  'Seguimiento de pacientes',
+  'Agenda y calendario de citas',
+  'Cobranza y finanzas de tu consulta'
 ];
 
 const INCLUYE_PLUS = [
   'Todo lo del plan Estándar',
-  'Agenda y calendario de citas',
-  'Cobranza y finanzas de tu consulta',
-  'Rutinas de entrenamiento en la nube',
+  'Recetario privado en la nube',
+  'Rutinas de entrenamiento con IA',
   'Lectura de laboratorios con IA (OCR)',
-  'WhatsApp integrado, recetario privado y recall 24 h'
+  'Gráficas de progreso del paciente',
+  'WhatsApp integrado y recall 24 h',
+  'Pre-consulta, marcas comerciales y lista de compras con IA'
 ];
 
 export default function Landing({ onLogin, onRegister }) {

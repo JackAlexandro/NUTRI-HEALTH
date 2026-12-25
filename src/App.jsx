@@ -252,22 +252,60 @@ const getRecordExtras = (record) => {
 // Llega como texto localizado (p. ej. "12/24/2026" en-US o "24/12/2026"
 // es-MX); se interpreta detectando qué parte no puede ser mes y, si ambas
 // pueden, se asume día/mes (es-MX). Respaldo: created_at de la fila.
-const parseRecordDate = (value) => {
+//
+// Ronda 3 (#10) — parseo heredado endurecido, de forma conservadora:
+//  · La fecha ISO (fechaISO) NO pasa por aquí como texto ambiguo: se
+//    detecta primero y se lee tal cual, sin cambios de comportamiento.
+//  · En fechas con barras (o guiones) se validan los componentes: mes
+//    1-12, día 1-31 y que la fecha construida no «ruede» a otro día
+//    (31/02 ya no se convierte en 3 de marzo en silencio). Si la lectura
+//    elegida es inválida se intenta la lectura cruzada; si ninguna es
+//    válida, se devuelve null (el llamador cae a su respaldo) en vez de
+//    dejar que el navegador la reinterprete a su manera.
+//  · Si AMBAS partes pueden ser mes (ambiguo), la app opera en es-MX y
+//    se interpreta día/mes, SALVO evidencia contraria en el propio
+//    registro: si el llamador pasa `referencia` (la fecha de creación
+//    del registro: creadoEn / created_at) y SOLO la lectura mes/día
+//    coincide con ese día calendario, esa lectura es la correcta (la
+//    fecha en texto se escribía al crear el registro). La evidencia
+//    manda únicamente cuando desempata sin contradecir la otra lectura.
+const parseRecordDate = (value, referencia) => {
   if (!value) return null;
   if (value instanceof Date) return isNaN(value) ? null : value;
   const text = String(value).trim();
   const iso = text.match(/^(\d{4})-(\d{2})-(\d{2})/);
   if (iso) return new Date(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3]));
-  const slash = text.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+  const slash = text.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})/);
   if (slash) {
     const a = Number(slash[1]);
     const b = Number(slash[2]);
     const year = Number(slash[3]);
-    let day;
-    let month;
-    if (a > 12 && b <= 12) { day = a; month = b; } else if (b > 12 && a <= 12) { month = a; day = b; } else { day = a; month = b; }
-    const parsed = new Date(year, month - 1, day);
-    return isNaN(parsed) ? null : parsed;
+    // construir(día, mes): null si los componentes no forman una fecha
+    // real (sin rodadas de calendario).
+    const construir = (day, month) => {
+      if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+      const d = new Date(year, month - 1, day);
+      return (d.getFullYear() === year && d.getMonth() === month - 1 && d.getDate() === day) ? d : null;
+    };
+    let parsed = null;
+    if (a > 12 && b <= 12) {
+      parsed = construir(a, b); // a no puede ser mes: es el día
+    } else if (b > 12 && a <= 12) {
+      parsed = construir(b, a); // b no puede ser mes: es el día
+    } else if (a <= 12 && b <= 12) {
+      const diaMes = construir(a, b); // lectura es-MX (día/mes)
+      const mesDia = construir(b, a); // lectura en-US (mes/día)
+      parsed = diaMes;
+      const ref = referencia ? parseRecordDate(referencia) : null;
+      if (ref && diaMes && mesDia && diaMes.getTime() !== mesDia.getTime()) {
+        const mismoDia = (x) => x.getFullYear() === ref.getFullYear() && x.getMonth() === ref.getMonth() && x.getDate() === ref.getDate();
+        if (!mismoDia(diaMes) && mismoDia(mesDia)) parsed = mesDia;
+      }
+      if (!parsed) parsed = mesDia;
+    }
+    // Si la lectura numérica no produjo fecha válida, NO se cae al
+    // parseo libre del navegador (que asumiría mes/día en silencio).
+    return parsed;
   }
   const parsed = new Date(text);
   return isNaN(parsed) ? null : parsed;
@@ -283,14 +321,14 @@ const hoyISO = () => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 
-const fechaAISO = (value) => {
-  const d = parseRecordDate(value);
+const fechaAISO = (value, referencia) => {
+  const d = parseRecordDate(value, referencia);
   if (!d) return hoyISO();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 
-const formatoFechaLegible = (value) => {
-  const d = parseRecordDate(value);
+const formatoFechaLegible = (value, referencia) => {
+  const d = parseRecordDate(value, referencia);
   if (!d) return value || '-';
   return d.toLocaleDateString('es-MX', { day: '2-digit', month: '2-digit', year: 'numeric' });
 };
@@ -317,7 +355,7 @@ const BusinessDashboard = ({ historyData }) => {
     const finance = getRecordFinance(current);
     if (!finance) return acc;
     if (String(finance.estado || '').trim().toLowerCase() !== 'pagado') return acc;
-    const recordDate = parseRecordDate(current.fechaISO || current.fecha || current.Fecha) || parseRecordDate(current.dbCreatedAt || current.created_at);
+    const recordDate = parseRecordDate(current.fechaISO || current.fecha || current.Fecha, current.creadoEn || current.dbCreatedAt || current.created_at) || parseRecordDate(current.dbCreatedAt || current.created_at);
     if (!recordDate || recordDate.getFullYear() !== now.getFullYear() || recordDate.getMonth() !== now.getMonth()) return acc;
     return acc + (parseFloat(finance.monto) || 0);
   }, 0);
@@ -329,7 +367,7 @@ const BusinessDashboard = ({ historyData }) => {
   const pacientesActivosSet = new Set();
   let consultasDelMes = 0;
   historyData.forEach((p) => {
-    const d = parseRecordDate(p.fechaISO || p.fecha || p.Fecha) || parseRecordDate(p.dbCreatedAt || p.created_at);
+    const d = parseRecordDate(p.fechaISO || p.fecha || p.Fecha, p.creadoEn || p.dbCreatedAt || p.created_at) || parseRecordDate(p.dbCreatedAt || p.created_at);
     if (!d) return;
     if (d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth()) consultasDelMes += 1;
     if (d.getTime() >= hace90Dias) {
@@ -416,23 +454,51 @@ const nombrePlanVisible = (planActual, infoAcceso) => {
   return planActual || 'Nutri Health';
 };
 
+// 🎚️ GUÍA DE ACTIVIDAD Y ETA (ronda 3, #8): valores sugeridos estándar
+// para que el profesional elija el AF % / ETA % por el nivel de actividad
+// de su paciente en vez de adivinar un número. Son SOLO una guía de
+// captura: la fórmula del GET no cambia (GEB + AF% + ETA% con los valores
+// que el profesional deje elegidos).
+const GUIA_NIVEL_AF = [
+  { nivel: 'Sedentario', valor: 10, desc: 'oficina y poco movimiento' },
+  { nivel: 'Ligero', valor: 25, desc: 'camina a diario, ejercicio 1-2 días/semana' },
+  { nivel: 'Moderado', valor: 40, desc: 'ejercicio 3-5 días/semana' },
+  { nivel: 'Activo', valor: 60, desc: 'ejercicio diario o trabajo físico' },
+  { nivel: 'Deportista', valor: 80, desc: 'entrenamiento intenso o doble sesión' }
+];
+const GUIA_NIVEL_ETA = [
+  { nivel: 'Bajo', valor: 5 },
+  { nivel: 'Habitual', valor: 10 },
+  { nivel: 'Alta en proteína', valor: 15 }
+];
+
 // 🧾 COMPARATIVA DE PLANES (arreglo #5): la misma explicación clara de la
 // portada pública, reutilizada en el muro de pago y en el modal de planes.
 // En contexto Play NO muestra botones de pago (regla del PR #12).
+// Ronda 3 (#5): cada renglón se verificó contra los candados REALES del
+// código. La agenda/calendario y la cobranza/finanzas están abiertas para
+// TODOS los planes (la Agenda Rápida dejó de ser Plus en la ronda 2 y el
+// flujo de Cobrar/Finanzas nunca se cerró), así que van en la lista del
+// Estándar, NO en la del Plus. La lista Plus solo nombra herramientas que
+// sí responden al candado `hasPlusPlan` (panel lateral, Entrenamiento con
+// IA y la extracción de la lista de compras con IA).
 const INCLUYE_ESTANDAR_MURO = [
   'Historia clínica completa',
   'Antropometría y composición corporal',
   'Cálculo de energía y requerimientos',
   'Planes de alimentación y menús',
-  'Seguimiento de pacientes'
+  'Seguimiento de pacientes',
+  'Agenda y calendario de citas',
+  'Cobranza y finanzas de tu consulta'
 ];
 const INCLUYE_PLUS_MURO = [
   'Todo lo del plan Estándar',
-  'Agenda y calendario de citas',
-  'Cobranza y finanzas de tu consulta',
-  'Rutinas de entrenamiento en la nube',
+  'Recetario privado en la nube',
+  'Rutinas de entrenamiento con IA',
   'Lectura de laboratorios con IA (OCR)',
-  'WhatsApp integrado, recetario privado y recall 24 h'
+  'Gráficas de progreso del paciente',
+  'WhatsApp integrado y recall 24 h',
+  'Pre-consulta, marcas comerciales y lista de compras con IA'
 ];
 
 function ComparativaPlanes({ correoUsuario, esContextoPlay }) {
@@ -614,6 +680,41 @@ const LoginNutriHealth = ({ onComplete, isDarkMode, initialUser, initialMode, on
   // Arreglo #10: ojito para ver la contraseña mientras se escribe.
   const [verPassword, setVerPassword] = useState(false);
   const [verConfirmacion, setVerConfirmacion] = useState(false);
+  // Ronda 3 (#7): si el error al entrar es «correo no confirmado», junto
+  // al error aparece el botón para reenviar el correo de confirmación
+  // (antes el usuario quedaba atorado si el primer correo se perdía).
+  const [correoSinConfirmar, setCorreoSinConfirmar] = useState(false);
+  const [reenviandoCorreo, setReenviandoCorreo] = useState(false);
+
+  const reenviarConfirmacion = async () => {
+    if (!userData.email) {
+      setError('Escribe tu correo en el campo de arriba para poder reenviarte el enlace de confirmación.');
+      return;
+    }
+    setReenviandoCorreo(true);
+    try {
+      const { error: resendError } = await supabase.auth.resend({
+        type: 'signup',
+        email: userData.email,
+        options: { emailRedirectTo: window.location.origin }
+      });
+      if (resendError) throw resendError;
+      setError('');
+      setCorreoSinConfirmar(false);
+      setSuccessMsg('Correo de confirmación reenviado. Revisa tu bandeja de entrada (y el spam) y toca el enlace para confirmar tu cuenta; después inicia sesión aquí.');
+    } catch (err) {
+      const crudo = err.message || '';
+      if (crudo.includes('rate limit') || crudo.includes('Rate limit') || crudo.includes('over_email_send_rate_limit') || crudo.includes('email rate limit')) {
+        setError('Pediste demasiados correos seguidos. Espera unos minutos y vuelve a tocar «Reenviar correo de confirmación».');
+      } else if (crudo.includes('Failed to fetch') || crudo.includes('NetworkError') || crudo.includes('fetch failed')) {
+        setError('Sin conexión: revisa tu internet e inténtalo de nuevo. No se perdió nada.');
+      } else {
+        setError('No pudimos reenviar el correo de confirmación. Revisa que el correo esté bien escrito e inténtalo de nuevo en unos minutos.');
+      }
+    } finally {
+      setReenviandoCorreo(false);
+    }
+  };
 
   // ESCUCHADOR MÁGICO: Detecta si el usuario viene de un correo de recuperación
   useEffect(() => {
@@ -629,6 +730,7 @@ const LoginNutriHealth = ({ onComplete, isDarkMode, initialUser, initialMode, on
     e.preventDefault();
     setError('');
     setSuccessMsg('');
+    setCorreoSinConfirmar(false);
     setIsLoading(true);
 
     try {
@@ -690,7 +792,7 @@ const LoginNutriHealth = ({ onComplete, isDarkMode, initialUser, initialMode, on
       const crudo = err.message || '';
       let msg = null;
       if (crudo.includes("Invalid login")) msg = "Correo o contraseña incorrectos. Revisa que estén bien escritos e inténtalo de nuevo.";
-      else if (crudo.includes("Email not confirmed")) msg = "Tu correo aún no está confirmado. Revisa tu bandeja de entrada (y el spam) y toca el enlace de confirmación que te enviamos al registrarte.";
+      else if (crudo.includes("Email not confirmed")) { msg = "Tu correo aún no está confirmado. Revisa tu bandeja de entrada (y el spam) y toca el enlace de confirmación que te enviamos al registrarte."; setCorreoSinConfirmar(true); }
       else if (crudo.includes("User already registered")) msg = "Este correo ya tiene una cuenta. Inicia sesión o usa «¿Olvidaste tu contraseña?» si no la recuerdas.";
       else if (crudo.includes("Password should be")) msg = "La contraseña debe tener al menos 6 caracteres.";
       else if (crudo.includes("Unable to validate email") || crudo.includes("invalid format")) msg = "Ese correo no se ve válido. Revisa que tenga la forma nombre@correo.com.";
@@ -791,6 +893,19 @@ const LoginNutriHealth = ({ onComplete, isDarkMode, initialUser, initialMode, on
           {error && <p className="text-red-600 text-xs font-bold text-center leading-relaxed bg-red-50 p-3 rounded-lg">{error}</p>}
           {successMsg && <p className="text-emerald-700 text-xs font-bold text-center leading-relaxed bg-emerald-50 p-3 rounded-lg">{successMsg}</p>}
 
+          {/* Ronda 3 (#7): con el error de correo no confirmado, el botón
+              para reenviar el correo va JUNTO al error, no escondido. */}
+          {correoSinConfirmar && authMode === 'login' && (
+            <button
+              type="button"
+              onClick={reenviarConfirmacion}
+              disabled={reenviandoCorreo}
+              className="w-full py-3 bg-white text-emerald-700 font-black rounded-xl border-2 border-emerald-600 hover:bg-emerald-50 transition-all disabled:opacity-60"
+            >
+              {reenviandoCorreo ? 'Reenviando…' : 'Reenviar correo de confirmación'}
+            </button>
+          )}
+
           <button type="submit" disabled={isLoading} className="w-full py-4 bg-emerald-600 text-white font-black rounded-xl shadow-lg hover:bg-emerald-700 transition-all">
             {isLoading ? '...' : authMode === 'reset' ? 'GUARDAR CAMBIOS' : authMode === 'forgot' ? 'ENVIAR ENLACE' : authMode === 'register' ? 'REGISTRARME' : 'CONTINUAR'}
           </button>
@@ -800,11 +915,11 @@ const LoginNutriHealth = ({ onComplete, isDarkMode, initialUser, initialMode, on
         <div className="mt-6 text-center border-t border-gray-100 pt-4 flex flex-col gap-3">
           {authMode === 'login' ? (
             <>
-              <button type="button" onClick={() => { setAuthMode('forgot'); setError(''); setSuccessMsg(''); }} className="text-xs font-bold text-gray-400 hover:text-emerald-600 transition-colors">
+              <button type="button" onClick={() => { setAuthMode('forgot'); setError(''); setSuccessMsg(''); setCorreoSinConfirmar(false); }} className="text-xs font-bold text-gray-400 hover:text-emerald-600 transition-colors">
                 ¿Olvidaste tu contraseña?
               </button>
               <div className="text-xs font-medium text-gray-400">
-                ¿No tienes cuenta? <button type="button" onClick={() => { setAuthMode('register'); setError(''); setSuccessMsg(''); }} className="font-bold text-emerald-500 uppercase tracking-wide">Regístrate</button>
+                ¿No tienes cuenta? <button type="button" onClick={() => { setAuthMode('register'); setError(''); setSuccessMsg(''); setCorreoSinConfirmar(false); }} className="font-bold text-emerald-500 uppercase tracking-wide">Regístrate</button>
               </div>
               {onBack && (
                 <button type="button" onClick={onBack} className="text-[10px] font-black text-gray-400 hover:text-emerald-600 transition-colors uppercase tracking-widest">
@@ -813,7 +928,7 @@ const LoginNutriHealth = ({ onComplete, isDarkMode, initialUser, initialMode, on
               )}
             </>
           ) : (
-            <button type="button" onClick={() => { setAuthMode('login'); setError(''); setSuccessMsg(''); }} className="text-[10px] font-black text-gray-400 hover:text-emerald-600 transition-colors uppercase tracking-widest">
+            <button type="button" onClick={() => { setAuthMode('login'); setError(''); setSuccessMsg(''); setCorreoSinConfirmar(false); }} className="text-[10px] font-black text-gray-400 hover:text-emerald-600 transition-colors uppercase tracking-widest">
               ← Volver al inicio
             </button>
           )}
@@ -975,6 +1090,10 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
   // prueba terminada) para que el muro de pago explique el caso real.
   const [infoAcceso, setInfoAcceso] = useState(null);
   const [showPlanesModal, setShowPlanesModal] = useState(false);
+  // Ronda 3 (#4): aviso de herramienta bloqueada por el Plus — ya no es un
+  // «Requiere Plan Plus.» seco: explica qué incluye el Plus y abre la
+  // comparativa de planes desde ahí mismo.
+  const [showPlusInfo, setShowPlusInfo] = useState(false);
   const [showAjustesAvanzados, setShowAjustesAvanzados] = useState(false);
   const [usuarioEmail, setUsuarioEmail] = useState(externoEmail || "");
   const [hasPlusPlan, setHasPlusPlan] = useState(false);
@@ -2186,7 +2305,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
     // para no partir el expediente. Al editar, la fecha original queda fija.
     const nombreCargado = d.nombre || d.Nombre || d.Name || '';
     setPacienteUidActual(d.pacienteUid || d.paciente_uid || uidDesdeNombre(nombreCargado) || null);
-    setFechaConsultaActual(isNewConsultation ? hoyISO() : fechaAISO(d.fechaISO || d.fecha || d.Fecha));
+    setFechaConsultaActual(isNewConsultation ? hoyISO() : fechaAISO(d.fechaISO || d.fecha || d.Fecha, d.creadoEn || d.dbCreatedAt || d.created_at));
     setFolioActual(isNewConsultation ? null : (folioDeRegistro({ ...d, dbId: p.dbId }) || null));
     setCreadoEnActual(d.creadoEn || null);
 
@@ -2452,8 +2571,12 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
       const idA = actual ? (Number(actual.dbId) || 0) : -1;
       let gana = !actual || idH > idA;
       if (actual && idH === idA) {
-        const fH = Date.parse(h.fecha || h.Fecha || '') || 0;
-        const fA = Date.parse(actual.fecha || actual.Fecha || '') || 0;
+        // Ronda 3 (#10): el desempate usa parseRecordDate (con la fecha
+        // de creación como evidencia), no Date.parse — que leía el texto
+        // heredado como mes/día en silencio y podía elegir el registro
+        // equivocado. Se prefiere fechaISO, que es exacta.
+        const fH = parseRecordDate(h.fechaISO || h.fecha || h.Fecha, h.creadoEn || h.dbCreatedAt || h.created_at)?.getTime() || 0;
+        const fA = parseRecordDate(actual.fechaISO || actual.fecha || actual.Fecha, actual.creadoEn || actual.dbCreatedAt || actual.created_at)?.getTime() || 0;
         gana = fH >= fA;
       }
       if (gana) porPaciente.set(clave, h);
@@ -2495,15 +2618,6 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
     const p = reagendarTarget;
     if (!p) return;
     if (!reagFecha) { setAlertMessage('Elige la nueva fecha de la cita.'); return; }
-    // Si el registro abierto en el formulario es este mismo, la cita se
-    // mueve en el formulario y se confirma al guardar el paciente.
-    if (currentRecordId && Number(p.dbId) === Number(currentRecordId)) {
-      handleExtrasChange('agendaDate', reagFecha);
-      handleExtrasChange('agendaTime', reagHora);
-      setReagendarTarget(null);
-      setAlertMessage(`Cita movida al ${reagFecha}${reagHora ? ` a las ${reagHora}` : ''} en el formulario: guarda el paciente para confirmarla.`);
-      return;
-    }
     setIsReagendando(true);
     try {
       // historyData ya trae el `datos` aplanado + dbId: se reconstruye el
@@ -2516,8 +2630,19 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
       if (base.extras) base.extras = { ...base.extras, agendaDate: reagFecha, agendaTime: reagHora };
       const { error } = await supabase.from('pacientes').update({ datos: base }).eq('id', p.dbId);
       if (error) throw error;
+      // Ronda 3 (#6): si el registro reagendado es el que está ABIERTO en
+      // el formulario, la cita TAMBIÉN se guarda directo en la nube (la
+      // ruta de arriba, igual que con cualquier otro paciente) y el
+      // formulario se sincroniza con la nueva fecha/hora para que
+      // pantalla y nube coincidan. Antes este caso solo movía la fecha
+      // en el formulario y había que guardar el expediente a mano (dos
+      // pasos disfrazados de uno). El resto de la captura no se toca.
+      if (currentRecordId && Number(p.dbId) === Number(currentRecordId)) {
+        handleExtrasChange('agendaDate', reagFecha);
+        handleExtrasChange('agendaTime', reagHora);
+      }
       setReagendarTarget(null);
-      setAlertMessage(`✅ Cita de ${p.Nombre || p.nombre || 'el paciente'} movida al ${reagFecha}${reagHora ? ` a las ${reagHora}` : ''}.`);
+      setAlertMessage(`✅ Cita de ${p.Nombre || p.nombre || 'el paciente'} movida al ${reagFecha}${reagHora ? ` a las ${reagHora}` : ''}. Ya quedó guardada.`);
       fetchHistory(true);
     } catch (e) {
       console.error('Error al reagendar:', e);
@@ -3088,7 +3213,9 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
     // Arreglo #9: la Agenda Rápida (reagendar la próxima cita) ya NO es Plus:
     // es una tarea diaria básica y queda abierta para todos los planes.
     if (!hasPlusPlan && tool !== 'agenda') {
-      setAlertMessage("Esta herramienta es exclusiva del Plan Plus. ¡Actualiza tu cuenta para desbloquear todo el panel de herramientas avanzadas!");
+      // Ronda 3 (#4): el candado abre el aviso del Plus (qué incluye +
+      // botón a la comparativa), no un mensaje seco.
+      setShowPlusInfo(true);
       return;
     }
     setExpandedTool(prev => prev === tool ? null : tool);
@@ -3701,6 +3828,13 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                 {(!bodyComp.valida || faltanDatosBase) && (
                   <p className="text-[10px] font-bold text-emerald-50/90 text-center leading-snug">Captura peso y los 4 pliegues de Siri en esta pestaña (y edad, talla y género en Historia Clínica) para ver los resultados. Sin género no se calcula: no se asume ninguno.</p>
                 )}
+                {/* Ronda 3 (#9): la simplificación de Durnin-Womersley se
+                    avisa EN PANTALLA, no solo en el código: la densidad se
+                    estima con los coeficientes de adulto joven para todas
+                    las edades. */}
+                <p className="text-[10px] text-emerald-50/80 text-center leading-snug border-t border-white/15 pt-2">
+                  Nota: la densidad corporal se calcula con los coeficientes de Durnin-Womersley de adulto joven para todas las edades; en pacientes mayores, el % de grasa puede diferir del cálculo ajustado por edad.
+                </p>
               </div>
             </div>
 
@@ -3789,6 +3923,29 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                 onChange={handleEnergyChange}
                 className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-emerald-500"
               />
+              {/* Ronda 3 (#8): guía en lenguaje de consulta — el % no se
+                  adivina: cada nivel de actividad trae su valor sugerido
+                  y un toque lo aplica. La fórmula NO cambia (GET = GEB +
+                  AF% + ETA% con los valores que el profesional elija). */}
+              <p className="text-[11px] text-gray-500 font-medium leading-snug mt-1.5">
+                ¿Cómo es la vida de tu paciente? Toca su nivel y se aplica el % sugerido (es el extra sobre el metabolismo basal):
+              </p>
+              <div className="flex flex-wrap gap-1.5 mt-1.5">
+                {GUIA_NIVEL_AF.map(nivel => (
+                  <button
+                    key={nivel.nivel}
+                    type="button"
+                    title={nivel.desc}
+                    onClick={() => handleEnergyChange({ target: { name: 'af', value: String(nivel.valor) } })}
+                    className={`px-2.5 py-1.5 rounded-full text-[11px] font-bold border transition-all ${Number(energySettings.af) === nivel.valor ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm' : 'bg-gray-50 text-gray-600 border-gray-200 hover:bg-emerald-50 hover:border-emerald-300'}`}
+                  >
+                    {nivel.nivel} · {nivel.valor}%
+                  </button>
+                ))}
+              </div>
+              <p className="text-[11px] text-gray-400 font-medium leading-snug mt-1">
+                {GUIA_NIVEL_AF.map(n => `${n.nivel}: ${n.desc}`).join(' · ')}
+              </p>
             </div>
 
             {/* ETA */}
@@ -3806,6 +3963,21 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                 onChange={handleEnergyChange}
                 className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-emerald-500"
               />
+              <p className="text-[11px] text-gray-500 font-medium leading-snug mt-1.5">
+                Es la energía que se gasta al digerir los alimentos. El valor habitual es 10%; sube cuando la dieta es alta en proteína:
+              </p>
+              <div className="flex flex-wrap gap-1.5 mt-1.5">
+                {GUIA_NIVEL_ETA.map(nivel => (
+                  <button
+                    key={nivel.nivel}
+                    type="button"
+                    onClick={() => handleEnergyChange({ target: { name: 'eta', value: String(nivel.valor) } })}
+                    className={`px-2.5 py-1.5 rounded-full text-[11px] font-bold border transition-all ${Number(energySettings.eta) === nivel.valor ? 'bg-orange-500 text-white border-orange-500 shadow-sm' : 'bg-gray-50 text-gray-600 border-gray-200 hover:bg-orange-50 hover:border-orange-300'}`}
+                  >
+                    {nivel.nivel} · {nivel.valor}%
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
         </div>
@@ -4252,7 +4424,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
             {showGuides && (
               <button
                 onClick={() => {
-                  if (!hasPlusPlan) { setAlertMessage("Requiere Plan Plus."); return; }
+                  if (!hasPlusPlan) { setShowPlusInfo(true); return; }
                   handleGenerateGroceryListAI();
                 }}
                 disabled={isGeneratingGroceryList || (!menuText && !menuText2)}
@@ -5035,6 +5207,46 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
           </div>
         )}
 
+        {/* MODAL: HERRAMIENTA DEL PLAN PLUS (ronda 3, #4) — el candado ya
+            no responde un «Requiere Plan Plus.» seco: dice qué desbloquea
+            el Plus y lleva directo a la comparativa de planes. */}
+        {showPlusInfo && (
+          <div className="fixed inset-0 bg-black/50 z-[90] flex items-center justify-center p-4 animate-in fade-in">
+            <div className="bg-white rounded-3xl w-full max-w-md shadow-2xl overflow-hidden max-h-[92dvh] flex flex-col">
+              <div className="p-5 border-b border-gray-100 flex justify-between items-start shrink-0">
+                <div>
+                  <h3 className="font-black text-lg text-gray-800 flex items-center gap-2">
+                    <Lock className="w-5 h-5 text-amber-500" /> Herramienta del Plan Plus
+                  </h3>
+                  <p className="text-xs text-gray-500 font-medium mt-1">
+                    Esta herramienta es exclusiva del Plan Plus. Esto es lo que desbloqueas con el Plus:
+                  </p>
+                </div>
+                <button onClick={() => setShowPlusInfo(false)} className="p-2 hover:bg-gray-100 rounded-full shrink-0"><X className="w-5 h-5 text-gray-400" /></button>
+              </div>
+              <div className="p-5 overflow-y-auto">
+                <ul className="space-y-1.5 mb-5">
+                  {INCLUYE_PLUS_MURO.filter(item => item !== 'Todo lo del plan Estándar').map(item => (
+                    <li key={item} className="flex items-start gap-1.5 text-xs font-medium text-gray-600"><Check className="w-3.5 h-3.5 text-emerald-500 shrink-0 mt-0.5" /> {item}</li>
+                  ))}
+                </ul>
+                <button
+                  onClick={() => { setShowPlusInfo(false); setShowPlanesModal(true); }}
+                  className="w-full text-center bg-emerald-600 text-white py-2.5 rounded-xl font-black text-sm hover:bg-emerald-700 transition shadow"
+                >
+                  Ver comparativa de planes
+                </button>
+                <button
+                  onClick={() => setShowPlusInfo(false)}
+                  className="w-full text-center py-2.5 mt-1 text-xs font-bold text-gray-400 hover:text-gray-600 transition-colors"
+                >
+                  Ahora no
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* MODAL: PLANES (arreglo #5) — comparativa clara sin salir de la app */}
         {showPlanesModal && (
           <div className="fixed inset-0 bg-black/50 z-[85] flex items-center justify-center p-4 animate-in fade-in">
@@ -5257,7 +5469,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                         })
                         .map((paciente, idx) => {
                           const nombreP = paciente.nombre || paciente.Nombre || "Sin Nombre";
-                          const fechaP = formatoFechaLegible(paciente.fechaISO || paciente.fecha || paciente.Fecha);
+                          const fechaP = formatoFechaLegible(paciente.fechaISO || paciente.fecha || paciente.Fecha, paciente.creadoEn || paciente.dbCreatedAt || paciente.created_at);
 
                           return (
                             <div key={idx} className="bg-white p-4 rounded-3xl shadow-sm border border-gray-100 hover:border-emerald-400 transition-all group flex flex-col">
@@ -6878,7 +7090,7 @@ function doGet(e) {
               <button
                 onClick={() => {
                   if (!hasPlusPlan) {
-                    setAlertMessage("El módulo de Entrenamiento con IA es exclusivo del Plan Plus.");
+                    setShowPlusInfo(true);
                     return;
                   }
                   setIsRightDrawerOpen(false);

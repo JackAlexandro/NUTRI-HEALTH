@@ -60,13 +60,41 @@ const folioDe = (record) => {
 
 // Mes de la consulta en formato aaaa-mm: primero la fecha ISO inmutable
 // (arreglo #3) y, en registros viejos, la fecha en texto (dd/mm/aaaa o ISO).
+// Ronda 3 (#10): el texto heredado se desambigua con la MISMA regla
+// conservadora que parseRecordDate en App.jsx — antes este código tomaba
+// SIEMPRE la segunda parte como mes, así que un texto en-US como
+// «12/24/2026» producía el mes imposible «2026-24» en el Resumen. Ahora:
+// si una parte no puede ser mes, esa es el día; si ambas pueden, se
+// asume día/mes (es-MX) salvo evidencia contraria en el propio registro
+// (su fecha de creación, creadoEn/created_at, coincide solo con la
+// lectura mes/día); y si el mes resultante no es 1-12, es «Sin fecha».
 const mesDe = (record) => {
   const iso = campo(record, 'fechaISO', 'FechaISO');
   const mIso = String(iso || '').match(/^(\d{4})-(\d{2})/);
   if (mIso) return `${mIso[1]}-${mIso[2]}`;
   const texto = String(campo(record, 'fecha', 'Fecha') || '');
   const mLat = texto.match(/(\d{1,2})[/-](\d{1,2})[/-](\d{4})/);
-  if (mLat) return `${mLat[3]}-${mLat[2].padStart(2, '0')}`;
+  if (mLat) {
+    const a = Number(mLat[1]);
+    const b = Number(mLat[2]);
+    const anio = mLat[3];
+    let mes = null;
+    if (a > 12 && b >= 1 && b <= 12) mes = b; // a es el día
+    else if (b > 12 && a >= 1 && a <= 12) mes = a; // b es el día
+    else if (a >= 1 && a <= 12 && b >= 1 && b <= 12) {
+      mes = b; // ambiguo: día/mes (es-MX)…
+      const ref = String(campo(record, 'creadoEn', 'dbCreatedAt', 'created_at') || '');
+      const mRef = ref.match(/^(\d{4})-(\d{2})-(\d{2})/);
+      if (mRef && mRef[1] === anio) {
+        const mesRef = Number(mRef[2]);
+        const diaRef = Number(mRef[3]);
+        // …salvo que la fecha de creación coincida SOLO con mes/día.
+        if (mesRef === a && diaRef === b && !(mesRef === b && diaRef === a)) mes = a;
+      }
+    }
+    if (mes !== null && mes >= 1 && mes <= 12) return `${anio}-${String(mes).padStart(2, '0')}`;
+    return 'Sin fecha';
+  }
   const mIso2 = texto.match(/(\d{4})-(\d{2})/);
   if (mIso2) return `${mIso2[1]}-${mIso2[2]}`;
   return 'Sin fecha';
