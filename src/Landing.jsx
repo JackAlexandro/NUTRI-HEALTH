@@ -1,4 +1,5 @@
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   ClipboardList, Ruler, Calculator, Utensils, TrendingUp, Sparkles,
   Check, MonitorSmartphone, ShieldCheck, Zap, ArrowRight, HeartPulse
@@ -14,33 +15,33 @@ import {
 const HERRAMIENTAS = [
   {
     icon: ClipboardList,
-    titulo: 'Historia clínica',
-    texto: 'El expediente completo de cada paciente: antecedentes, hábitos, laboratorios y evolución, organizado y siempre a la mano.'
+    titulo: 'land_h_hist_t',
+    texto: 'land_h_hist_x'
   },
   {
     icon: Ruler,
-    titulo: 'Antropometría y composición corporal',
-    texto: 'Pliegues, perímetros y diámetros con cálculo de porcentaje de grasa, masa muscular y somatotipo.'
+    titulo: 'land_h_antro_t',
+    texto: 'land_h_antro_x'
   },
   {
     icon: Calculator,
-    titulo: 'Cálculo de energía y requerimientos',
-    texto: 'Harris-Benedict y Mifflin-St Jeor: gasto energético, macros y requerimientos en segundos, con fórmulas validadas.'
+    titulo: 'land_h_energia_t',
+    texto: 'land_h_energia_x'
   },
   {
     icon: Utensils,
-    titulo: 'Planes de alimentación',
-    texto: 'Cuadro dietosintético, distribución por tiempos de comida y menús listos para entregar a tu paciente.'
+    titulo: 'land_h_planes_t',
+    texto: 'land_h_planes_x'
   },
   {
     icon: TrendingUp,
-    titulo: 'Seguimiento de pacientes',
-    texto: 'Tu cartera de pacientes con su historial y progreso en un solo lugar, sin hojas sueltas ni archivos perdidos.'
+    titulo: 'land_h_seguimiento_t',
+    texto: 'land_h_seguimiento_x'
   },
   {
     icon: Sparkles,
-    titulo: 'Herramientas Plus',
-    texto: 'Rutinas de entrenamiento con IA, lectura de laboratorios con IA, recetario privado en la nube, WhatsApp integrado, gráficas de progreso y más.'
+    titulo: 'land_h_plus_t',
+    texto: 'land_h_plus_x'
   }
 ];
 
@@ -48,26 +49,27 @@ const HERRAMIENTAS = [
 // son de todos los planes y van en el Estándar; el Plus solo anuncia las
 // herramientas que sí están tras su candado en el código.
 const INCLUYE_ESTANDAR = [
-  'Historia clínica completa',
-  'Antropometría y composición corporal',
-  'Cálculo de energía y requerimientos',
-  'Planes de alimentación y menús',
-  'Seguimiento de pacientes',
-  'Agenda y calendario de citas',
-  'Cobranza y finanzas de tu consulta'
+  'inc_historia',
+  'inc_antro',
+  'inc_energia',
+  'inc_planes',
+  'inc_seguimiento',
+  'inc_agenda',
+  'inc_cobranza'
 ];
 
 const INCLUYE_PLUS = [
-  'Todo lo del plan Estándar',
-  'Recetario privado en la nube',
-  'Rutinas de entrenamiento con IA',
-  'Lectura de laboratorios con IA (OCR)',
-  'Gráficas de progreso del paciente',
-  'WhatsApp integrado y recall 24 h',
-  'Pre-consulta, marcas comerciales y lista de compras con IA'
+  'incp_todo',
+  'incp_recetario',
+  'incp_rutinas',
+  'incp_ocr',
+  'incp_graficas',
+  'incp_whatsapp',
+  'incp_preconsulta'
 ];
 
 export default function Landing({ onLogin, onRegister }) {
+  const { t } = useTranslation();
   return (
     <div className="min-h-screen bg-white text-slate-800 font-sans antialiased">
 
@@ -85,13 +87,13 @@ export default function Landing({ onLogin, onRegister }) {
               onClick={onLogin}
               className="whitespace-nowrap px-2.5 py-2 text-xs min-[480px]:px-3.5 min-[480px]:text-sm sm:px-5 sm:py-2.5 rounded-full font-bold text-[#006045] border-2 border-emerald-600/30 hover:border-emerald-600 hover:bg-emerald-50 transition-all"
             >
-              Iniciar sesión
+              {t('land_iniciar_sesion', 'Iniciar sesión')}
             </button>
             <button
               onClick={onRegister}
               className="whitespace-nowrap px-2.5 py-2 text-xs min-[480px]:px-3.5 min-[480px]:text-sm sm:px-5 sm:py-2.5 rounded-full font-bold text-white bg-emerald-600 hover:bg-emerald-700 shadow-md shadow-emerald-600/25 transition-all"
             >
-              Empezar ahora
+              {t('land_empezar_ahora', 'Empezar ahora')}
             </button>
           </nav>
         </div>
@@ -102,42 +104,40 @@ export default function Landing({ onLogin, onRegister }) {
         <div className="max-w-3xl mx-auto text-center nh-px">
           <img
             src="/icon-512.png"
-            alt="Logo de Nutri Health"
+            alt={t('land_logo_alt', 'Logo de Nutri Health')}
             className="w-24 h-24 sm:w-28 sm:h-28 rounded-[1.8rem] shadow-xl shadow-emerald-600/20 mx-auto mb-7"
           />
           <p className="text-[11px] sm:text-xs font-black uppercase tracking-[0.25em] text-emerald-600 mb-4">
-            Plataforma clínica para nutriólogos
+            {t('land_hero_kicker', 'Plataforma clínica para nutriólogos')}
           </p>
           <h1 className="text-4xl sm:text-5xl font-black tracking-tight text-slate-900 leading-[1.08] mb-5">
-            Atiende pacientes, calcula y haz crecer tu consulta.{' '}
-            <span className="text-emerald-600">Todo en un solo lugar.</span>
+            {t('land_hero_titulo_a', 'Atiende pacientes, calcula y haz crecer tu consulta.')}{' '}
+            <span className="text-emerald-600">{t('land_hero_titulo_b', 'Todo en un solo lugar.')}</span>
           </h1>
           <p className="text-base sm:text-lg text-slate-500 font-medium leading-relaxed max-w-2xl mx-auto mb-9">
-            Nutri Health es la plataforma profesional que reúne tu historia clínica, la antropometría,
-            el cálculo de requerimientos y los planes de alimentación de tus pacientes, sin hojas de
-            cálculo sueltas ni papeles.
+            {t('land_hero_texto', 'Nutri Health es la plataforma profesional que reúne tu historia clínica, la antropometría, el cálculo de requerimientos y los planes de alimentación de tus pacientes, sin hojas de cálculo sueltas ni papeles.')}
           </p>
           <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
             <button
               onClick={onRegister}
               className="w-full sm:w-auto px-8 py-4 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white font-black text-base shadow-lg shadow-emerald-600/30 transition-all flex items-center justify-center gap-2"
             >
-              Empezar mi prueba gratuita <ArrowRight size={19} />
+              {t('land_hero_cta_registro', 'Empezar mi prueba gratuita')} <ArrowRight size={19} />
             </button>
             <button
               onClick={onLogin}
               className="w-full sm:w-auto px-8 py-4 rounded-full bg-white border-2 border-slate-200 hover:border-emerald-600 hover:text-[#006045] text-slate-600 font-bold text-base transition-all"
             >
-              Ya tengo cuenta
+              {t('land_hero_cta_login', 'Ya tengo cuenta')}
             </button>
           </div>
           <p className="mt-5 text-xs sm:text-sm font-bold text-slate-400 uppercase tracking-widest">
-            14 días de prueba gratis · Sin tarjeta · Cancela cuando quieras
+            {t('land_hero_nota', '14 días de prueba gratis · Sin tarjeta · Cancela cuando quieras')}
           </p>
           {/* Ronda 4 (punto 1): la prueba es del plan Estándar y se dice
               desde la portada, sin sorpresas al entrar. */}
           <p className="mt-3 text-xs sm:text-sm font-semibold text-slate-500 max-w-xl mx-auto">
-            Tu prueba incluye el plan Estándar; las herramientas Plus se activan al contratar el plan Plus.
+            {t('prueba_solo_estandar', 'Tu prueba incluye el plan Estándar; las herramientas Plus se activan al contratar el plan Plus.')}
           </p>
         </div>
       </section>
@@ -147,10 +147,10 @@ export default function Landing({ onLogin, onRegister }) {
         <div className="max-w-[1200px] mx-auto nh-px">
           <div className="text-center max-w-2xl mx-auto mb-12">
             <h2 className="text-3xl sm:text-4xl font-black tracking-tight text-slate-900 mb-3">
-              Todo lo que recibes
+              {t('land_recibes_titulo', 'Todo lo que recibes')}
             </h2>
             <p className="text-slate-500 font-medium text-base sm:text-lg">
-              Las herramientas reales de tu consulta diaria, integradas en una sola plataforma.
+              {t('land_recibes_sub', 'Las herramientas reales de tu consulta diaria, integradas en una sola plataforma.')}
             </p>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
@@ -162,8 +162,8 @@ export default function Landing({ onLogin, onRegister }) {
                 <div className="w-12 h-12 rounded-2xl bg-emerald-100 text-[#006045] flex items-center justify-center mb-4">
                   <Icon size={24} />
                 </div>
-                <h3 className="font-black text-lg text-slate-800 mb-1.5">{titulo}</h3>
-                <p className="text-sm text-slate-500 font-medium leading-relaxed">{texto}</p>
+                <h3 className="font-black text-lg text-slate-800 mb-1.5">{t(titulo)}</h3>
+                <p className="text-sm text-slate-500 font-medium leading-relaxed">{t(texto)}</p>
               </article>
             ))}
           </div>
@@ -175,28 +175,26 @@ export default function Landing({ onLogin, onRegister }) {
         <div className="max-w-5xl mx-auto nh-px">
           <div className="text-center max-w-2xl mx-auto mb-12">
             <h2 className="text-3xl sm:text-4xl font-black tracking-tight text-slate-900 mb-3">
-              Planes claros, sin sorpresas
+              {t('land_planes_titulo', 'Planes claros, sin sorpresas')}
             </h2>
             <p className="text-slate-500 font-medium text-base sm:text-lg">
-              Empieza con <strong className="text-[#006045]">14 días de prueba gratuita</strong> y
-              elige tu plan cuando estés listo. La prueba incluye el plan Estándar; las herramientas Plus
-              se activan al contratar el plan Plus. El pago se realiza dentro de la app, de forma segura con Mercado Pago.
+              {t('land_planes_empieza', 'Empieza con')} <strong className="text-[#006045]">{t('land_planes_prueba', '14 días de prueba gratuita')}</strong> {t('land_planes_resto', 'y elige tu plan cuando estés listo. La prueba incluye el plan Estándar; las herramientas Plus se activan al contratar el plan Plus. El pago se realiza dentro de la app, de forma segura con Mercado Pago.')}
             </p>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-stretch max-w-4xl mx-auto">
             {/* Estándar */}
             <article className="bg-white rounded-[2rem] border-2 border-slate-100 p-8 flex flex-col shadow-[0_4px_24px_rgba(0,96,69,0.05)]">
-              <h3 className="font-black text-xl text-slate-800">Estándar</h3>
-              <p className="text-sm font-medium text-slate-400 mt-1 mb-6">Lo esencial para tu consulta diaria</p>
+              <h3 className="font-black text-xl text-slate-800">{t('plan_estandar', 'Estándar')}</h3>
+              <p className="text-sm font-medium text-slate-400 mt-1 mb-6">{t('plan_estandar_desc', 'Lo esencial para tu consulta diaria')}</p>
               <p className="mb-7">
                 <span className="text-5xl font-black text-slate-900">$399</span>
-                <span className="font-bold text-slate-400"> MXN / mes</span>
+                <span className="font-bold text-slate-400"> {t('mxn_mes', 'MXN / mes')}</span>
               </p>
               <ul className="space-y-3 mb-8">
                 {INCLUYE_ESTANDAR.map(item => (
                   <li key={item} className="flex items-start gap-2.5 text-sm font-medium text-slate-600">
-                    <Check size={18} className="text-emerald-500 shrink-0 mt-0.5" /> {item}
+                    <Check size={18} className="text-emerald-500 shrink-0 mt-0.5" /> {t(item)}
                   </li>
                 ))}
               </ul>
@@ -204,25 +202,25 @@ export default function Landing({ onLogin, onRegister }) {
                 onClick={onRegister}
                 className="mt-auto w-full py-3.5 rounded-full border-2 border-emerald-600 text-[#006045] font-black hover:bg-emerald-50 transition-all"
               >
-                Empezar prueba gratuita
+                {t('land_empezar_prueba', 'Empezar prueba gratuita')}
               </button>
             </article>
 
             {/* Plus */}
             <article className="relative bg-[#006045] rounded-[2rem] p-8 flex flex-col shadow-xl shadow-emerald-900/25 text-white">
               <span className="absolute -top-3.5 right-8 bg-amber-400 text-emerald-950 text-[11px] font-black uppercase tracking-widest px-3.5 py-1.5 rounded-full flex items-center gap-1 shadow">
-                <Zap size={12} className="fill-current" /> Más completo
+                <Zap size={12} className="fill-current" /> {t('plan_mas_completo', 'Más completo')}
               </span>
               <h3 className="font-black text-xl">Plus</h3>
-              <p className="text-sm font-medium text-emerald-200 mt-1 mb-6">Toda la plataforma, sin límites</p>
+              <p className="text-sm font-medium text-emerald-200 mt-1 mb-6">{t('plan_plus_desc', 'Toda la plataforma, sin límites')}</p>
               <p className="mb-7">
                 <span className="text-5xl font-black">$799</span>
-                <span className="font-bold text-emerald-200"> MXN / mes</span>
+                <span className="font-bold text-emerald-200"> {t('mxn_mes', 'MXN / mes')}</span>
               </p>
               <ul className="space-y-3 mb-8">
                 {INCLUYE_PLUS.map(item => (
                   <li key={item} className="flex items-start gap-2.5 text-sm font-medium text-emerald-50">
-                    <Check size={18} className="text-emerald-300 shrink-0 mt-0.5" /> {item}
+                    <Check size={18} className="text-emerald-300 shrink-0 mt-0.5" /> {t(item)}
                   </li>
                 ))}
               </ul>
@@ -230,7 +228,7 @@ export default function Landing({ onLogin, onRegister }) {
                 onClick={onRegister}
                 className="mt-auto w-full py-3.5 rounded-full bg-white text-[#006045] font-black hover:bg-emerald-50 transition-all shadow-lg"
               >
-                Empezar prueba gratuita
+                {t('land_empezar_prueba', 'Empezar prueba gratuita')}
               </button>
             </article>
           </div>
@@ -244,19 +242,17 @@ export default function Landing({ onLogin, onRegister }) {
             <MonitorSmartphone size={28} />
           </div>
           <h2 className="text-3xl sm:text-4xl font-black tracking-tight text-slate-900 mb-4">
-            En la web y en tu celular
+            {t('land_web_titulo', 'En la web y en tu celular')}
           </h2>
           <p className="text-slate-500 font-medium text-base sm:text-lg leading-relaxed max-w-2xl mx-auto mb-4">
-            Nutri Health funciona en cualquier navegador y también puedes{' '}
-            <strong className="text-[#006045]">instalarla como app en tu celular</strong> (Android o iPhone)
-            directamente desde este mismo sitio, sin tiendas ni descargas complicadas: entra desde tu
-            navegador y elige <em>«Instalar app»</em> o <em>«Agregar a pantalla de inicio»</em>.
+            {t('land_web_p1a', 'Nutri Health funciona en cualquier navegador y también puedes')}{' '}
+            <strong className="text-[#006045]">{t('land_web_p1b', 'instalarla como app en tu celular')}</strong> {t('land_web_p1c', '(Android o iPhone) directamente desde este mismo sitio, sin tiendas ni descargas complicadas: entra desde tu navegador y elige')} <em>{t('land_web_p1e', '«Instalar app»')}</em> {t('land_or', 'o')} <em>{t('land_web_p1f', '«Agregar a pantalla de inicio»')}</em>.
           </p>
           <p className="text-slate-500 font-medium text-base sm:text-lg">
-            La misma cuenta y la misma plataforma, estés donde estés.
+            {t('land_web_p2', 'La misma cuenta y la misma plataforma, estés donde estés.')}
           </p>
           <div className="mt-8 flex items-center justify-center gap-2 text-sm font-bold text-[#006045]">
-            <ShieldCheck size={18} /> Tus datos y los de tus pacientes, protegidos con tu cuenta personal.
+            <ShieldCheck size={18} /> {t('land_web_protegidos', 'Tus datos y los de tus pacientes, protegidos con tu cuenta personal.')}
           </div>
         </div>
       </section>
@@ -266,16 +262,16 @@ export default function Landing({ onLogin, onRegister }) {
         <div className="max-w-5xl mx-auto bg-emerald-900 rounded-[2.5rem] px-6 py-14 sm:p-16 text-center text-white relative overflow-hidden">
           <HeartPulse className="absolute -right-8 -bottom-8 w-48 h-48 text-emerald-800/60" />
           <h2 className="relative text-3xl sm:text-4xl font-black tracking-tight mb-4">
-            ¿Listo para modernizar tu consulta?
+            {t('land_cta_titulo', '¿Listo para modernizar tu consulta?')}
           </h2>
           <p className="relative text-emerald-100 font-medium text-base sm:text-lg max-w-xl mx-auto mb-8">
-            Crea tu cuenta en minutos y prueba Nutri Health gratis durante 14 días.
+            {t('land_cta_texto', 'Crea tu cuenta en minutos y prueba Nutri Health gratis durante 14 días.')}
           </p>
           <button
             onClick={onRegister}
             className="relative px-9 py-4 rounded-full bg-white text-[#006045] font-black text-base shadow-xl hover:bg-emerald-50 transition-all inline-flex items-center gap-2"
           >
-            Crear mi cuenta <ArrowRight size={19} />
+            {t('land_cta_boton', 'Crear mi cuenta')} <ArrowRight size={19} />
           </button>
         </div>
       </section>
@@ -287,16 +283,16 @@ export default function Landing({ onLogin, onRegister }) {
             <img src="/icon-512.png" alt="Nutri Health" className="w-8 h-8 rounded-lg" />
             <div className="leading-tight">
               <p className="font-black text-white text-sm">NUTRI <span className="text-emerald-400">HEALTH</span></p>
-              <p className="text-[11px] font-medium">Plataforma profesional para nutriólogos</p>
+              <p className="text-[11px] font-medium">{t('land_pie_tagline', 'Plataforma profesional para nutriólogos')}</p>
             </div>
           </div>
           <nav className="flex items-center gap-6 text-sm font-bold">
-            <a href="/privacidad.html" className="hover:text-white transition-colors">Aviso de privacidad</a>
-            <a href="/eliminar-cuenta.html" className="hover:text-white transition-colors">Eliminar mi cuenta</a>
+            <a href="/privacidad.html" className="hover:text-white transition-colors">{t('land_privacidad', 'Aviso de privacidad')}</a>
+            <a href="/eliminar-cuenta.html" className="hover:text-white transition-colors">{t('land_eliminar', 'Eliminar mi cuenta')}</a>
           </nav>
         </div>
         <p className="text-center text-[11px] font-medium text-emerald-200/50 mt-7 nh-px">
-          © {new Date().getFullYear()} Nutri Health. Todos los derechos reservados.
+          © {new Date().getFullYear()} {t('land_derechos', 'Nutri Health. Todos los derechos reservados.')}
         </p>
       </footer>
     </div>

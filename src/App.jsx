@@ -13,6 +13,7 @@ import {
 import { GoogleGenerativeAI } from "@google/generative-ai";
 
 import { useTranslation } from 'react-i18next';
+import i18n from './i18n';
 
 // 1. Asegúrate de que esta línea esté completa y escrita así:
 import { createClient } from '@supabase/supabase-js';
@@ -164,11 +165,11 @@ const COMMON_BRANDS = [
 
 // --- ETIQUETAS RÁPIDAS PARA LA IA ---
 const QUICK_PROMPTS = [
-  { icon: '🚫', label: 'Sin Lácteos', text: 'Dieta libre de lácteos y derivados.' },
-  { icon: '🌱', label: 'Vegano', text: 'Dieta estrictamente vegana, sin productos de origen animal.' },
-  { icon: '💰', label: 'Económico', text: 'Priorizar ingredientes económicos y fáciles de conseguir.' },
-  { icon: '⏱️', label: 'Rápido', text: 'Comidas rápidas de preparar (menos de 15 minutos).' },
-  { icon: '🌾', label: 'Sin Gluten', text: 'Dieta libre de gluten, apta para celíacos.' }
+  { icon: '🚫', label: 'Sin Lácteos', claveL: 'qp_sin_lacteos', text: 'Dieta libre de lácteos y derivados.' },
+  { icon: '🌱', label: 'Vegano', claveL: 'qp_vegano', text: 'Dieta estrictamente vegana, sin productos de origen animal.' },
+  { icon: '💰', label: 'Económico', claveL: 'qp_economico', text: 'Priorizar ingredientes económicos y fáciles de conseguir.' },
+  { icon: '⏱️', label: 'Rápido', claveL: 'qp_rapido', text: 'Comidas rápidas de preparar (menos de 15 minutos).' },
+  { icon: '🌾', label: 'Sin Gluten', claveL: 'qp_sin_gluten', text: 'Dieta libre de gluten, apta para celíacos.' }
 ];
 
 // --- OPCIONES DEL MENÚ LATERAL ---
@@ -616,7 +617,7 @@ const BusinessDashboard = ({ historyData, historialParcial = false }) => {
           silencio. */}
       {historialParcial && (
         <p className="mt-2 text-[11px] font-bold text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
-          ⏳ Calculando con tu historial parcial: estas cifras pueden crecer cuando termine de descargarse todo tu historial.
+          {t('dash_parcial', '⏳ Calculando con tu historial parcial: estas cifras pueden crecer cuando termine de descargarse todo tu historial.')}
         </p>
       )}
     </div>
@@ -674,10 +675,10 @@ function useContextoPlay() {
 // aunque el valor guardado en la base traiga el nombre comercial completo.
 const nombrePlanVisible = (planActual, infoAcceso) => {
   if (infoAcceso?.tipo === 'admin') return 'ADMIN NUTRI HEALTH';
-  if (infoAcceso?.tipo === 'trial') return 'Prueba gratuita';
+  if (infoAcceso?.tipo === 'trial') return i18n.t('plan_prueba', 'Prueba gratuita');
   const texto = String(planActual || '').toLowerCase();
-  if (texto.includes('plus')) return 'Plan Plus';
-  if (texto.includes('estándar') || texto.includes('estandar')) return 'Plan Estándar';
+  if (texto.includes('plus')) return i18n.t('plan_plus_visible', 'Plan Plus');
+  if (texto.includes('estándar') || texto.includes('estandar')) return i18n.t('plan_estandar_visible', 'Plan Estándar');
   return planActual || 'Nutri Health';
 };
 
@@ -687,16 +688,16 @@ const nombrePlanVisible = (planActual, infoAcceso) => {
 // captura: la fórmula del GET no cambia (GEB + AF% + ETA% con los valores
 // que el profesional deje elegidos).
 const GUIA_NIVEL_AF = [
-  { nivel: 'Sedentario', valor: 10, desc: 'oficina y poco movimiento' },
-  { nivel: 'Ligero', valor: 25, desc: 'camina a diario, ejercicio 1-2 días/semana' },
-  { nivel: 'Moderado', valor: 40, desc: 'ejercicio 3-5 días/semana' },
-  { nivel: 'Activo', valor: 60, desc: 'ejercicio diario o trabajo físico' },
-  { nivel: 'Deportista', valor: 80, desc: 'entrenamiento intenso o doble sesión' }
+  { nivel: 'Sedentario', valor: 10, desc: 'oficina y poco movimiento', claveN: 'af_n_sedentario', claveD: 'af_d_sedentario' },
+  { nivel: 'Ligero', valor: 25, desc: 'camina a diario, ejercicio 1-2 días/semana', claveN: 'af_n_ligero', claveD: 'af_d_ligero' },
+  { nivel: 'Moderado', valor: 40, desc: 'ejercicio 3-5 días/semana', claveN: 'af_n_moderado', claveD: 'af_d_moderado' },
+  { nivel: 'Activo', valor: 60, desc: 'ejercicio diario o trabajo físico', claveN: 'af_n_activo', claveD: 'af_d_activo' },
+  { nivel: 'Deportista', valor: 80, desc: 'entrenamiento intenso o doble sesión', claveN: 'af_n_deportista', claveD: 'af_d_deportista' }
 ];
 const GUIA_NIVEL_ETA = [
-  { nivel: 'Bajo', valor: 5 },
-  { nivel: 'Habitual', valor: 10 },
-  { nivel: 'Alta en proteína', valor: 15 }
+  { nivel: 'Bajo', valor: 5, claveN: 'eta_n_bajo' },
+  { nivel: 'Habitual', valor: 10, claveN: 'eta_n_habitual' },
+  { nivel: 'Alta en proteína', valor: 15, claveN: 'eta_n_alta' }
 ];
 
 // 🧾 COMPARATIVA DE PLANES (arreglo #5): la misma explicación clara de la
@@ -710,58 +711,59 @@ const GUIA_NIVEL_ETA = [
 // sí responden al candado `hasPlusPlan` (panel lateral, Entrenamiento con
 // IA y la extracción de la lista de compras con IA).
 const INCLUYE_ESTANDAR_MURO = [
-  'Historia clínica completa',
-  'Antropometría y composición corporal',
-  'Cálculo de energía y requerimientos',
-  'Planes de alimentación y menús',
-  'Seguimiento de pacientes',
-  'Agenda y calendario de citas',
-  'Cobranza y finanzas de tu consulta'
+  'inc_historia',
+  'inc_antro',
+  'inc_energia',
+  'inc_planes',
+  'inc_seguimiento',
+  'inc_agenda',
+  'inc_cobranza'
 ];
 const INCLUYE_PLUS_MURO = [
-  'Todo lo del plan Estándar',
-  'Recetario privado en la nube',
-  'Rutinas de entrenamiento con IA',
-  'Lectura de laboratorios con IA (OCR)',
-  'Gráficas de progreso del paciente',
-  'WhatsApp integrado y recall 24 h',
-  'Pre-consulta, marcas comerciales y lista de compras con IA'
+  'incp_todo',
+  'incp_recetario',
+  'incp_rutinas',
+  'incp_ocr',
+  'incp_graficas',
+  'incp_whatsapp',
+  'incp_preconsulta'
 ];
 
 function ComparativaPlanes({ correoUsuario, esContextoPlay }) {
+  const { t } = useTranslation();
   const enlaceCheckout = (planId) => correoUsuario
     ? `https://www.mercadopago.com.mx/subscriptions/checkout?preapproval_plan_id=${planId}&payer_email=${encodeURIComponent(correoUsuario)}`
     : `https://www.mercadopago.com.mx/subscriptions/checkout?preapproval_plan_id=${planId}`;
   return (
     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-left">
       <div className="border-2 border-gray-200 rounded-2xl p-4 flex flex-col">
-        <h3 className="font-black text-gray-800">Estándar</h3>
-        <p className="text-xs font-bold text-gray-400 mb-2">Lo esencial para tu consulta diaria</p>
-        <p className="mb-3"><span className="text-2xl font-black text-gray-900">$399</span> <span className="text-xs font-bold text-gray-400">MXN / mes</span></p>
+        <h3 className="font-black text-gray-800">{t('plan_estandar', 'Estándar')}</h3>
+        <p className="text-xs font-bold text-gray-400 mb-2">{t('plan_estandar_desc', 'Lo esencial para tu consulta diaria')}</p>
+        <p className="mb-3"><span className="text-2xl font-black text-gray-900">$399</span> <span className="text-xs font-bold text-gray-400">{t('mxn_mes', 'MXN / mes')}</span></p>
         <ul className="space-y-1.5 mb-4">
           {INCLUYE_ESTANDAR_MURO.map(item => (
-            <li key={item} className="flex items-start gap-1.5 text-xs font-medium text-gray-600"><Check className="w-3.5 h-3.5 text-emerald-500 shrink-0 mt-0.5" /> {item}</li>
+            <li key={item} className="flex items-start gap-1.5 text-xs font-medium text-gray-600"><Check className="w-3.5 h-3.5 text-emerald-500 shrink-0 mt-0.5" /> {t(item)}</li>
           ))}
         </ul>
         {!esContextoPlay && (
           <a href={enlaceCheckout('f79c4a0f10094a1599596b6881167b68')} target="_blank" rel="noreferrer" className="mt-auto w-full text-center bg-gray-50 text-gray-800 border-2 border-gray-200 py-2.5 rounded-xl font-bold text-sm hover:bg-gray-100 transition">
-            Elegir Estándar
+            {t('elegir_estandar', 'Elegir Estándar')}
           </a>
         )}
       </div>
       <div className="border-2 border-emerald-600 bg-emerald-50/60 rounded-2xl p-4 flex flex-col relative">
-        <span className="absolute -top-2.5 right-4 bg-amber-400 text-emerald-950 text-[9px] font-black uppercase tracking-widest px-2 py-0.5 rounded-full">Más completo</span>
+        <span className="absolute -top-2.5 right-4 bg-amber-400 text-emerald-950 text-[9px] font-black uppercase tracking-widest px-2 py-0.5 rounded-full">{t('plan_mas_completo', 'Más completo')}</span>
         <h3 className="font-black text-emerald-900">Plus</h3>
-        <p className="text-xs font-bold text-emerald-600/70 mb-2">Toda la plataforma, sin límites</p>
-        <p className="mb-3"><span className="text-2xl font-black text-emerald-900">$799</span> <span className="text-xs font-bold text-emerald-600/70">MXN / mes</span></p>
+        <p className="text-xs font-bold text-emerald-600/70 mb-2">{t('plan_plus_desc', 'Toda la plataforma, sin límites')}</p>
+        <p className="mb-3"><span className="text-2xl font-black text-emerald-900">$799</span> <span className="text-xs font-bold text-emerald-600/70">{t('mxn_mes', 'MXN / mes')}</span></p>
         <ul className="space-y-1.5 mb-4">
           {INCLUYE_PLUS_MURO.map(item => (
-            <li key={item} className="flex items-start gap-1.5 text-xs font-medium text-emerald-900/80"><Check className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" /> {item}</li>
+            <li key={item} className="flex items-start gap-1.5 text-xs font-medium text-emerald-900/80"><Check className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" /> {t(item)}</li>
           ))}
         </ul>
         {!esContextoPlay && (
           <a href={enlaceCheckout('2d6a32fbd9fb4af180556bec8af93e60')} target="_blank" rel="noreferrer" className="mt-auto w-full text-center bg-emerald-600 text-white py-2.5 rounded-xl font-black text-sm hover:bg-emerald-700 transition shadow flex items-center justify-center gap-2">
-            <Zap className="w-4 h-4 fill-current" /> Elegir Plus
+            <Zap className="w-4 h-4 fill-current" /> {t('elegir_plus', 'Elegir Plus')}
           </a>
         )}
       </div>
@@ -770,6 +772,7 @@ function ComparativaPlanes({ correoUsuario, esContextoPlay }) {
 }
 
 function MuroDePago({ children, accesoReal, correoUsuario, infoAcceso, onReverificar }) {
+  const { t } = useTranslation();
   const esContextoPlay = useContextoPlay();
   const [verificando, setVerificando] = useState(false);
   const reverificarRef = useRef(onReverificar);
@@ -796,7 +799,7 @@ function MuroDePago({ children, accesoReal, correoUsuario, infoAcceso, onReverif
     return (
       <div className="flex flex-col items-center justify-center min-h-screen bg-white">
         <Loader2 className="w-10 h-10 animate-spin text-emerald-600 mb-4" />
-        <p className="font-black text-emerald-900 animate-pulse uppercase tracking-widest">Verificando tu acceso...</p>
+        <p className="font-black text-emerald-900 animate-pulse uppercase tracking-widest">{t('muro_verificando', 'Verificando tu acceso...')}</p>
       </div>
     );
   }
@@ -809,24 +812,24 @@ function MuroDePago({ children, accesoReal, correoUsuario, infoAcceso, onReverif
   // 3. Muro con mensaje POR CASO (arreglo #5): no es lo mismo «tu prueba
   // terminó» que «tu plan venció» que «tu pago se está procesando».
   const caso = infoAcceso?.tipo;
-  let tituloMuro = 'Elige tu plan para continuar';
-  let mensajeMuro = 'Tu cuenta no tiene un plan activo en este momento. Elige uno para seguir usando Nutri Health.';
+  let tituloMuro = t('muro_titulo_default', 'Elige tu plan para continuar');
+  let mensajeMuro = t('muro_msg_default', 'Tu cuenta no tiene un plan activo en este momento. Elige uno para seguir usando Nutri Health.');
   if (caso === 'trial_terminado') {
-    tituloMuro = 'Tu prueba gratuita terminó';
-    mensajeMuro = 'Terminaron tus 14 días de prueba gratuita (tu prueba incluía el plan Estándar; las herramientas Plus se activan al contratar el plan Plus). Elige un plan para seguir entrando: tus pacientes y toda tu información siguen guardados, no pierdes nada.';
+    tituloMuro = t('muro_titulo_trial', 'Tu prueba gratuita terminó');
+    mensajeMuro = t('muro_msg_trial', 'Terminaron tus 14 días de prueba gratuita (tu prueba incluía el plan Estándar; las herramientas Plus se activan al contratar el plan Plus). Elige un plan para seguir entrando: tus pacientes y toda tu información siguen guardados, no pierdes nada.');
   } else if (caso === 'plan_vencido') {
-    tituloMuro = 'Tu plan venció';
-    mensajeMuro = `Tu plan venció el ${infoAcceso?.fechaVencimiento ? new Date(infoAcceso.fechaVencimiento).toLocaleDateString('es-MX', { day: 'numeric', month: 'long', year: 'numeric' }) : '—'}. Renueva para seguir entrando: tus pacientes y tu información siguen guardados.`;
+    tituloMuro = t('muro_titulo_vencido', 'Tu plan venció');
+    mensajeMuro = t('muro_msg_vencido', 'Tu plan venció el {{fecha}}. Renueva para seguir entrando: tus pacientes y tu información siguen guardados.', { fecha: infoAcceso?.fechaVencimiento ? new Date(infoAcceso.fechaVencimiento).toLocaleDateString('es-MX', { day: 'numeric', month: 'long', year: 'numeric' }) : '—' });
   } else if (caso === 'pago_en_proceso') {
     // Ronda 2 (N10): estado propio para pagos pendientes de confirmación.
-    tituloMuro = 'Tu pago se está procesando';
-    mensajeMuro = 'Mercado Pago todavía está confirmando tu pago. En cuanto lo apruebe, esta pantalla se desbloquea sola (se revisa automáticamente cada 20 segundos y al volver a esta pestaña): no tienes que hacer nada más, y tus pacientes y tu información siguen guardados.';
+    tituloMuro = t('muro_titulo_proceso', 'Tu pago se está procesando');
+    mensajeMuro = t('muro_msg_proceso', 'Mercado Pago todavía está confirmando tu pago. En cuanto lo apruebe, esta pantalla se desbloquea sola (se revisa automáticamente cada 20 segundos y al volver a esta pestaña): no tienes que hacer nada más, y tus pacientes y tu información siguen guardados.');
   } else if (caso === 'sin_conexion') {
     // Ronda 3 (hallazgo 3): la verificación NO se pudo hacer por red.
     // No se afirma que no haya plan ni se ofrecen planes a la venta:
     // solo el aviso de conexión y el Reintentar (abajo).
-    tituloMuro = 'Sin conexión';
-    mensajeMuro = 'Sin conexión: no pudimos verificar tu plan. Revisa tu internet y toca Reintentar. Si tu cuenta tiene prueba o plan vigente, en cuanto vuelva la conexión esta pantalla se desbloquea sola.';
+    tituloMuro = t('muro_titulo_sinconexion', 'Sin conexión');
+    mensajeMuro = t('muro_msg_sinconexion', 'Sin conexión: no pudimos verificar tu plan. Revisa tu internet y toca Reintentar. Si tu cuenta tiene prueba o plan vigente, en cuanto vuelva la conexión esta pantalla se desbloquea sola.');
   }
 
   // Ronda 2 (N12): el muro también dice la verdad sobre el trabajo en
@@ -850,20 +853,20 @@ function MuroDePago({ children, accesoReal, correoUsuario, infoAcceso, onReverif
         <h2 className="text-3xl font-black text-gray-800 mb-4 tracking-tighter">{tituloMuro}</h2>
         <p className="text-gray-600 mb-6 text-base font-medium leading-relaxed max-w-lg mx-auto">{mensajeMuro}</p>
         {hayBorradorLocal && (
-          <p className="text-xs text-gray-500 font-medium max-w-lg mx-auto -mt-3 mb-6">Nota: en este dispositivo quedó un borrador de una captura sin guardar. Se conserva tal cual y podrás recuperarlo en cuanto restablezcas tu acceso.</p>
+          <p className="text-xs text-gray-500 font-medium max-w-lg mx-auto -mt-3 mb-6">{t('muro_nota_borrador', 'Nota: en este dispositivo quedó un borrador de una captura sin guardar. Se conserva tal cual y podrás recuperarlo en cuanto restablezcas tu acceso.')}</p>
         )}
 
         {esContextoPlay ? (
-          <p className="text-gray-600 text-base font-medium leading-relaxed bg-gray-50 border border-gray-200 rounded-2xl p-4">{AVISO_CONTEXTO_PLAY}</p>
+          <p className="text-gray-600 text-base font-medium leading-relaxed bg-gray-50 border border-gray-200 rounded-2xl p-4">{t('aviso_play', 'En la aplicación las suscripciones estarán disponibles muy pronto. Gracias por tu paciencia.')}</p>
         ) : caso === 'sin_conexion' ? (
           // Ronda 3 (hallazgo 3): sin conexión NO se vende ningún plan
           // (la cuenta puede tener uno vigente): solo Reintentar.
           <div className="flex flex-col items-center gap-2">
             <button onClick={verificarAhora} disabled={verificando} className="px-6 py-3 bg-emerald-600 text-white rounded-xl font-black text-sm hover:bg-emerald-700 transition flex items-center gap-2 disabled:opacity-60">
-              {verificando ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />} Reintentar
+              {verificando ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />} {t('ui_reintentar', 'Reintentar')}
             </button>
             <p className="text-xs text-gray-400 font-medium max-w-md">
-              También se reintenta solo cada 20 segundos y al volver a esta pestaña.
+              {t('muro_reintento_auto', 'También se reintenta solo cada 20 segundos y al volver a esta pestaña.')}
             </p>
           </div>
         ) : (
@@ -873,10 +876,10 @@ function MuroDePago({ children, accesoReal, correoUsuario, infoAcceso, onReverif
         {!esContextoPlay && caso !== 'sin_conexion' && (
           <div className="mt-6 flex flex-col items-center gap-2">
             <button onClick={verificarAhora} disabled={verificando} className="px-5 py-2.5 bg-white border-2 border-emerald-600 text-emerald-700 rounded-xl font-black text-sm hover:bg-emerald-50 transition flex items-center gap-2 disabled:opacity-60">
-              {verificando ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />} Ya pagué — verificar ahora
+              {verificando ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />} {t('muro_ya_pague', 'Ya pagué — verificar ahora')}
             </button>
             <p className="text-xs text-gray-400 font-medium max-w-md">
-              Si ya pagaste, no necesitas refrescar: en cuanto Mercado Pago confirme tu pago, esta pantalla se desbloquea sola (se revisa automáticamente cada 20 segundos y al volver a esta pestaña).
+              {t('muro_ya_pague_nota', 'Si ya pagaste, no necesitas refrescar: en cuanto Mercado Pago confirme tu pago, esta pantalla se desbloquea sola (se revisa automáticamente cada 20 segundos y al volver a esta pestaña).')}
             </p>
           </div>
         )}
@@ -915,7 +918,7 @@ const LoginNutriHealth = ({ onComplete, isDarkMode, initialUser, initialMode, on
 
   const reenviarConfirmacion = async () => {
     if (!userData.email) {
-      setError('Escribe tu correo en el campo de arriba para poder reenviarte el enlace de confirmación.');
+      setError(t('auth_correo_reenvio_vacio', 'Escribe tu correo en el campo de arriba para poder reenviarte el enlace de confirmación.'));
       return;
     }
     setReenviandoCorreo(true);
@@ -928,15 +931,15 @@ const LoginNutriHealth = ({ onComplete, isDarkMode, initialUser, initialMode, on
       if (resendError) throw resendError;
       setError('');
       setCorreoSinConfirmar(false);
-      setSuccessMsg('Correo de confirmación reenviado. Revisa tu bandeja de entrada (y el spam) y toca el enlace para confirmar tu cuenta; después inicia sesión aquí.');
+      setSuccessMsg(t('auth_correo_reenviado', 'Correo de confirmación reenviado. Revisa tu bandeja de entrada (y el spam) y toca el enlace para confirmar tu cuenta; después inicia sesión aquí.'));
     } catch (err) {
       const crudo = err.message || '';
       if (crudo.includes('rate limit') || crudo.includes('Rate limit') || crudo.includes('over_email_send_rate_limit') || crudo.includes('email rate limit')) {
-        setError('Pediste demasiados correos seguidos. Espera unos minutos y vuelve a tocar «Reenviar correo de confirmación».');
+        setError(t('auth_demasiados_correos', 'Pediste demasiados correos seguidos. Espera unos minutos y vuelve a tocar «Reenviar correo de confirmación».'));
       } else if (crudo.includes('Failed to fetch') || crudo.includes('NetworkError') || crudo.includes('fetch failed')) {
-        setError('Sin conexión: revisa tu internet e inténtalo de nuevo. No se perdió nada.');
+        setError(t('auth_sin_conexion', 'Sin conexión: revisa tu internet e inténtalo de nuevo. No se perdió nada.'));
       } else {
-        setError('No pudimos reenviar el correo de confirmación. Revisa que el correo esté bien escrito e inténtalo de nuevo en unos minutos.');
+        setError(t('auth_reenvio_fallo', 'No pudimos reenviar el correo de confirmación. Revisa que el correo esté bien escrito e inténtalo de nuevo en unos minutos.'));
       }
     } finally {
       setReenviandoCorreo(false);
@@ -973,10 +976,10 @@ const LoginNutriHealth = ({ onComplete, isDarkMode, initialUser, initialMode, on
         // Arreglo #10: confirmar la contraseña ANTES de crear la cuenta
         // (un error de dedo ya no deja al usuario fuera de su propia cuenta).
         if (!userData.password || userData.password.length < 6) {
-          throw new Error("La contraseña debe tener al menos 6 caracteres");
+          throw new Error(t('auth_pass_corta', 'La contraseña debe tener al menos 6 caracteres'));
         }
         if (userData.password !== userData.confirmPassword) {
-          throw new Error("Las contraseñas no coinciden. Escríbelas iguales en los dos campos.");
+          throw new Error(t('auth_pass_no_coinciden_largo', 'Las contraseñas no coinciden. Escríbelas iguales en los dos campos.'));
         }
         const { data, error: signUpError } = await supabase.auth.signUp({
           email: userData.email,
@@ -991,7 +994,7 @@ const LoginNutriHealth = ({ onComplete, isDarkMode, initialUser, initialMode, on
           setAuthMode('login');
           // Ronda 4 (punto 15): se anticipa la salida si el correo no
           // llega — el reenvío vive en el intento de inicio de sesión.
-          setSuccessMsg("Cuenta creada. Te enviamos un correo: toca el enlace de confirmación y luego inicia sesión aquí con tu correo y contraseña. Si el correo no llega, no te preocupes: al intentar iniciar sesión aquí mismo podrás reenviarlo con un botón.");
+          setSuccessMsg(t('auth_cuenta_creada', 'Cuenta creada. Te enviamos un correo: toca el enlace de confirmación y luego inicia sesión aquí con tu correo y contraseña. Si el correo no llega, no te preocupes: al intentar iniciar sesión aquí mismo podrás reenviarlo con un botón.'));
         }
 
       } else if (authMode === 'forgot') {
@@ -999,18 +1002,18 @@ const LoginNutriHealth = ({ onComplete, isDarkMode, initialUser, initialMode, on
           redirectTo: window.location.origin, // Esto es vital para que regrese aquí
         });
         if (resetError) throw resetError;
-        setSuccessMsg("¡Enlace enviado! Revisa tu bandeja de entrada.");
+        setSuccessMsg(t('auth_enlace_enviado', '¡Enlace enviado! Revisa tu bandeja de entrada.'));
 
       } else if (authMode === 'reset') {
         // --- 🔐 AQUÍ ES DONDE SE CAMBIA LA CONTRASEÑA REALMENTE ---
         if (userData.password !== userData.confirmPassword) {
-          throw new Error("Las contraseñas no coinciden");
+          throw new Error(t('auth_pass_no_coinciden', 'Las contraseñas no coinciden'));
         }
         const { error: updateError } = await supabase.auth.updateUser({
           password: userData.password
         });
         if (updateError) throw updateError;
-        setSuccessMsg("¡Contraseña actualizada! Ya puedes iniciar sesión.");
+        setSuccessMsg(t('auth_pass_actualizada', '¡Contraseña actualizada! Ya puedes iniciar sesión.'));
         setAuthMode('login');
       }
     } catch (err) {
@@ -1020,17 +1023,18 @@ const LoginNutriHealth = ({ onComplete, isDarkMode, initialUser, initialMode, on
       // ningún patrón coincide, jamás se muestra el texto crudo.
       const crudo = err.message || '';
       let msg = null;
-      if (crudo.includes("Invalid login")) msg = "Correo o contraseña incorrectos. Revisa que estén bien escritos e inténtalo de nuevo.";
-      else if (crudo.includes("Email not confirmed")) { msg = "Tu correo aún no está confirmado. Revisa tu bandeja de entrada (y el spam) y toca el enlace de confirmación que te enviamos al registrarte."; setCorreoSinConfirmar(true); }
-      else if (crudo.includes("User already registered")) msg = "Este correo ya tiene una cuenta. Inicia sesión o usa «¿Olvidaste tu contraseña?» si no la recuerdas.";
-      else if (crudo.includes("Password should be")) msg = "La contraseña debe tener al menos 6 caracteres.";
-      else if (crudo.includes("Unable to validate email") || crudo.includes("invalid format")) msg = "Ese correo no se ve válido. Revisa que tenga la forma nombre@correo.com.";
-      else if (crudo.includes("rate limit") || crudo.includes("Rate limit") || crudo.includes("over_email_send_rate_limit") || crudo.includes("email rate limit")) msg = "Hiciste demasiados intentos seguidos o pediste demasiados correos. Espera unos minutos e inténtalo de nuevo.";
-      else if (crudo.includes("Failed to fetch") || crudo.includes("NetworkError") || crudo.includes("fetch failed")) msg = "Sin conexión: revisa tu internet e inténtalo de nuevo. No se perdió nada.";
-      else if (crudo.includes("JWT expired") || crudo.includes("Token has expired") || crudo.includes("token is expired")) msg = "Tu sesión venció. Vuelve a iniciar sesión para continuar.";
-      else if (crudo.includes("User not found")) msg = "No existe una cuenta con ese correo. Revisa que esté bien escrito o regístrate primero.";
+      if (crudo.includes("Invalid login")) msg = t('auth_login_invalido', 'Correo o contraseña incorrectos. Revisa que estén bien escritos e inténtalo de nuevo.');
+      else if (crudo.includes("Email not confirmed")) { msg = t('auth_correo_sin_confirmar', 'Tu correo aún no está confirmado. Revisa tu bandeja de entrada (y el spam) y toca el enlace de confirmación que te enviamos al registrarte.'); setCorreoSinConfirmar(true); }
+      else if (crudo.includes("User already registered")) msg = t('auth_correo_ya_registrado', 'Este correo ya tiene una cuenta. Inicia sesión o usa «¿Olvidaste tu contraseña?» si no la recuerdas.');
+      else if (crudo.includes("Password should be")) msg = t('auth_pass_corta_p', 'La contraseña debe tener al menos 6 caracteres.');
+      else if (crudo.includes("Unable to validate email") || crudo.includes("invalid format")) msg = t('auth_correo_invalido', 'Ese correo no se ve válido. Revisa que tenga la forma nombre@correo.com.');
+      else if (crudo.includes("rate limit") || crudo.includes("Rate limit") || crudo.includes("over_email_send_rate_limit") || crudo.includes("email rate limit")) msg = t('auth_demasiados_intentos', 'Hiciste demasiados intentos seguidos o pediste demasiados correos. Espera unos minutos e inténtalo de nuevo.');
+      else if (crudo.includes("Failed to fetch") || crudo.includes("NetworkError") || crudo.includes("fetch failed")) msg = t('auth_sin_conexion', 'Sin conexión: revisa tu internet e inténtalo de nuevo. No se perdió nada.');
+      else if (crudo.includes("JWT expired") || crudo.includes("Token has expired") || crudo.includes("token is expired")) msg = t('auth_sesion_vencida', 'Tu sesión venció. Vuelve a iniciar sesión para continuar.');
+      else if (crudo.includes("User not found")) msg = t('auth_cuenta_no_existe', 'No existe una cuenta con ese correo. Revisa que esté bien escrito o regístrate primero.');
+      else if (crudo && (crudo === t('auth_pass_corta', 'La contraseña debe tener al menos 6 caracteres') || crudo === t('auth_pass_no_coinciden_largo', 'Las contraseñas no coinciden. Escríbelas iguales en los dos campos.') || crudo === t('auth_pass_no_coinciden', 'Las contraseñas no coinciden'))) msg = crudo; // errores propios de la app, ya traducidos al lanzarse
       else if (crudo && /[áéíóúñ¿¡]/i.test(crudo)) msg = crudo; // ya viene en español (errores propios de la app, p. ej. «Las contraseñas no coinciden»)
-      if (!msg) msg = "Algo salió mal y no pudimos completar la acción. Revisa tu conexión e inténtalo de nuevo; si sigue pasando, cierra sesión y vuelve a entrar.";
+      if (!msg) msg = t('auth_error_generico', 'Algo salió mal y no pudimos completar la acción. Revisa tu conexión e inténtalo de nuevo; si sigue pasando, cierra sesión y vuelve a entrar.');
       setError(msg);
     } finally {
       setIsLoading(false);
@@ -1049,7 +1053,7 @@ const LoginNutriHealth = ({ onComplete, isDarkMode, initialUser, initialMode, on
             NUTRI <span className="text-emerald-500">HEALTH</span>
           </h2>
           <p className="text-xs font-bold text-gray-400 mt-1 uppercase tracking-widest">
-            {authMode === 'reset' ? 'Nueva Contraseña' : authMode === 'forgot' ? 'Recuperar' : authMode === 'register' ? 'Crear Cuenta' : 'Acceso Clínico'}
+            {authMode === 'reset' ? t('reset_title', 'Nueva Contraseña') : authMode === 'forgot' ? t('auth_sub_recuperar', 'Recuperar') : authMode === 'register' ? t('auth_sub_registro', 'Crear Cuenta') : t('auth_sub_acceso', 'Acceso Clínico')}
           </p>
         </div>
 
@@ -1059,7 +1063,7 @@ const LoginNutriHealth = ({ onComplete, isDarkMode, initialUser, initialMode, on
           {authMode === 'register' && (
             <input
               type="text"
-              placeholder="Tu Nombre Profesional"
+              placeholder={t('auth_ph_nombre', 'Tu Nombre Profesional')}
               className="w-full p-4 rounded-xl border-2 border-gray-50 bg-gray-50 text-center"
               value={userData.name}
               onChange={e => setUserData({ ...userData, name: e.target.value })}
@@ -1069,7 +1073,7 @@ const LoginNutriHealth = ({ onComplete, isDarkMode, initialUser, initialMode, on
           {authMode !== 'reset' && (
             <input
               type="email"
-              placeholder={authMode === 'forgot' ? "Escribe tu correo..." : "Tu correo registrado"}
+              placeholder={authMode === 'forgot' ? t('auth_ph_correo_escribe', 'Escribe tu correo...') : t('auth_ph_correo', 'Tu correo registrado')}
               className="w-full p-4 rounded-xl border-2 border-gray-50 bg-gray-50 text-center"
               value={userData.email}
               onChange={e => setUserData({ ...userData, email: e.target.value })}
@@ -1080,7 +1084,7 @@ const LoginNutriHealth = ({ onComplete, isDarkMode, initialUser, initialMode, on
             <div className="relative">
               <input
                 type={verPassword ? "text" : "password"}
-                placeholder={authMode === 'reset' ? "Nueva Contraseña" : "Contraseña"}
+                placeholder={authMode === 'reset' ? t('reset_title', 'Nueva Contraseña') : t('contrasena', 'Contraseña')}
                 className="w-full p-4 rounded-xl border-2 border-gray-50 bg-gray-50 text-center pr-12"
                 value={userData.password}
                 onChange={e => setUserData({ ...userData, password: e.target.value })}
@@ -1089,8 +1093,8 @@ const LoginNutriHealth = ({ onComplete, isDarkMode, initialUser, initialMode, on
                 type="button"
                 onClick={() => setVerPassword(v => !v)}
                 className="absolute right-3 top-1/2 -translate-y-1/2 p-1.5 text-gray-400 hover:text-emerald-600"
-                title={verPassword ? "Ocultar contraseña" : "Ver contraseña"}
-                aria-label={verPassword ? "Ocultar contraseña" : "Ver contraseña"}
+                title={verPassword ? t('auth_ocultar_pass', 'Ocultar contraseña') : t('auth_ver_pass', 'Ver contraseña')}
+                aria-label={verPassword ? t('auth_ocultar_pass', 'Ocultar contraseña') : t('auth_ver_pass', 'Ver contraseña')}
               >
                 {verPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
               </button>
@@ -1101,7 +1105,7 @@ const LoginNutriHealth = ({ onComplete, isDarkMode, initialUser, initialMode, on
             <div className="relative">
               <input
                 type={verConfirmacion ? "text" : "password"}
-                placeholder={authMode === 'reset' ? "Confirmar Nueva Contraseña" : "Confirma tu contraseña"}
+                placeholder={authMode === 'reset' ? t('auth_ph_confirmar_nueva', 'Confirmar Nueva Contraseña') : t('auth_ph_confirmar', 'Confirma tu contraseña')}
                 className="w-full p-4 rounded-xl border-2 border-gray-50 bg-gray-50 text-center pr-12"
                 value={userData.confirmPassword}
                 onChange={e => setUserData({ ...userData, confirmPassword: e.target.value })}
@@ -1110,8 +1114,8 @@ const LoginNutriHealth = ({ onComplete, isDarkMode, initialUser, initialMode, on
                 type="button"
                 onClick={() => setVerConfirmacion(v => !v)}
                 className="absolute right-3 top-1/2 -translate-y-1/2 p-1.5 text-gray-400 hover:text-emerald-600"
-                title={verConfirmacion ? "Ocultar contraseña" : "Ver contraseña"}
-                aria-label={verConfirmacion ? "Ocultar contraseña" : "Ver contraseña"}
+                title={verConfirmacion ? t('auth_ocultar_pass', 'Ocultar contraseña') : t('auth_ver_pass', 'Ver contraseña')}
+                aria-label={verConfirmacion ? t('auth_ocultar_pass', 'Ocultar contraseña') : t('auth_ver_pass', 'Ver contraseña')}
               >
                 {verConfirmacion ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
               </button>
@@ -1131,12 +1135,12 @@ const LoginNutriHealth = ({ onComplete, isDarkMode, initialUser, initialMode, on
               disabled={reenviandoCorreo}
               className="w-full py-3 bg-white text-emerald-700 font-black rounded-xl border-2 border-emerald-600 hover:bg-emerald-50 transition-all disabled:opacity-60"
             >
-              {reenviandoCorreo ? 'Reenviando…' : 'Reenviar correo de confirmación'}
+              {reenviandoCorreo ? t('auth_reenviando', 'Reenviando…') : t('auth_reenviar_correo', 'Reenviar correo de confirmación')}
             </button>
           )}
 
           <button type="submit" disabled={isLoading} className="w-full py-4 bg-emerald-600 text-white font-black rounded-xl shadow-lg hover:bg-emerald-700 transition-all">
-            {isLoading ? '...' : authMode === 'reset' ? 'GUARDAR CAMBIOS' : authMode === 'forgot' ? 'ENVIAR ENLACE' : authMode === 'register' ? 'REGISTRARME' : 'CONTINUAR'}
+            {isLoading ? '...' : authMode === 'reset' ? t('auth_guardar_cambios', 'GUARDAR CAMBIOS') : authMode === 'forgot' ? t('auth_enviar_enlace', 'ENVIAR ENLACE') : authMode === 'register' ? t('auth_registrarme', 'REGISTRARME') : t('auth_continuar', 'CONTINUAR')}
           </button>
         </form>
 
@@ -1145,20 +1149,20 @@ const LoginNutriHealth = ({ onComplete, isDarkMode, initialUser, initialMode, on
           {authMode === 'login' ? (
             <>
               <button type="button" onClick={() => { setAuthMode('forgot'); setError(''); setSuccessMsg(''); setCorreoSinConfirmar(false); }} className="text-xs font-bold text-gray-400 hover:text-emerald-600 transition-colors">
-                ¿Olvidaste tu contraseña?
+                {t('olvidaste_pass', '¿Olvidaste tu contraseña?')}
               </button>
               <div className="text-xs font-medium text-gray-400">
-                ¿No tienes cuenta? <button type="button" onClick={() => { setAuthMode('register'); setError(''); setSuccessMsg(''); setCorreoSinConfirmar(false); }} className="font-bold text-emerald-500 uppercase tracking-wide">Regístrate</button>
+                {t('no_tienes_cuenta', '¿No tienes cuenta?')} <button type="button" onClick={() => { setAuthMode('register'); setError(''); setSuccessMsg(''); setCorreoSinConfirmar(false); }} className="font-bold text-emerald-500 uppercase tracking-wide">{t('registrate', 'Regístrate')}</button>
               </div>
               {onBack && (
                 <button type="button" onClick={onBack} className="text-[10px] font-black text-gray-400 hover:text-emerald-600 transition-colors uppercase tracking-widest">
-                  ← Volver a la portada
+                  {t('auth_volver_portada', '← Volver a la portada')}
                 </button>
               )}
             </>
           ) : (
             <button type="button" onClick={() => { setAuthMode('login'); setError(''); setSuccessMsg(''); setCorreoSinConfirmar(false); }} className="text-[10px] font-black text-gray-400 hover:text-emerald-600 transition-colors uppercase tracking-widest">
-              ← Volver al inicio
+              {t('auth_volver_inicio', '← Volver al inicio')}
             </button>
           )}
         </div>
@@ -1214,6 +1218,7 @@ const verificarNip = async (userId, nip) => {
 // Pantalla de bloqueo: pide el NIP del usuario actual. Tras 5 intentos
 // fallidos sale del bloqueo y exige el ingreso completo (correo + contraseña).
 const PantallaBloqueo = ({ email, userId, onUnlock, onUsePassword, onSignOut }) => {
+  const { t } = useTranslation();
   const [nip, setNip] = useState('');
   const [intentos, setIntentos] = useState(0);
   const [error, setError] = useState('');
@@ -1235,7 +1240,7 @@ const PantallaBloqueo = ({ email, userId, onUnlock, onUsePassword, onSignOut }) 
       onUsePassword();
       return;
     }
-    setError(`NIP incorrecto. Te quedan ${5 - nuevosIntentos} intento(s).`);
+    setError(t('nip_incorrecto', 'NIP incorrecto. Te quedan {{restantes}} intento(s).', { restantes: 5 - nuevosIntentos }));
   };
 
   return (
@@ -1248,9 +1253,9 @@ const PantallaBloqueo = ({ email, userId, onUnlock, onUsePassword, onSignOut }) 
           <h2 className="text-2xl font-black text-gray-800">
             NUTRI <span className="text-emerald-500">HEALTH</span>
           </h2>
-          <p className="text-xs font-bold text-gray-400 mt-1 uppercase tracking-widest">Pantalla bloqueada</p>
+          <p className="text-xs font-bold text-gray-400 mt-1 uppercase tracking-widest">{t('nip_pantalla_bloqueada', 'Pantalla bloqueada')}</p>
           {email && <p className="text-xs font-medium text-gray-500 mt-3">{email}</p>}
-          <p className="text-xs text-gray-400 mt-1">Escribe tu NIP de 4 dígitos para desbloquear.</p>
+          <p className="text-xs text-gray-400 mt-1">{t('nip_escribe', 'Escribe tu NIP de 4 dígitos para desbloquear.')}</p>
         </div>
 
         <form onSubmit={intentarDesbloqueo} className="space-y-4">
@@ -1267,16 +1272,16 @@ const PantallaBloqueo = ({ email, userId, onUnlock, onUsePassword, onSignOut }) 
           />
           {error && <p className="text-red-500 text-xs font-bold text-center">{error}</p>}
           <button type="submit" disabled={verificando || nip.length !== 4} className="w-full py-4 bg-emerald-600 text-white font-black rounded-xl shadow-lg hover:bg-emerald-700 transition-all disabled:opacity-50">
-            {verificando ? '...' : 'DESBLOQUEAR'}
+            {verificando ? '...' : t('nip_desbloquear', 'DESBLOQUEAR')}
           </button>
         </form>
 
         <div className="mt-6 text-center border-t border-gray-100 pt-4 flex flex-col gap-3">
           <button type="button" onClick={onUsePassword} className="text-xs font-bold text-gray-400 hover:text-emerald-600 transition-colors">
-            ¿No recuerdas tu NIP? Usa tu contraseña
+            {t('nip_olvide', '¿No recuerdas tu NIP? Usa tu contraseña')}
           </button>
           <button type="button" onClick={onSignOut} className="text-[10px] font-black text-gray-400 hover:text-red-500 transition-colors uppercase tracking-widest">
-            Cerrar sesión
+            {t('ui_cerrar_sesion', 'Cerrar sesión')}
           </button>
         </div>
       </div>
@@ -1364,8 +1369,8 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
 
   const handleCrearNipYBloquear = async (e) => {
     e.preventDefault();
-    if (!/^\d{4}$/.test(nipNuevo)) { setNipSetupError('El NIP debe tener exactamente 4 dígitos.'); return; }
-    if (nipNuevo !== nipConfirmacion) { setNipSetupError('Los NIP no coinciden. Escríbelo dos veces igual.'); return; }
+    if (!/^\d{4}$/.test(nipNuevo)) { setNipSetupError(t('nip_err_4', 'El NIP debe tener exactamente 4 dígitos.')); return; }
+    if (nipNuevo !== nipConfirmacion) { setNipSetupError(t('nip_err_coinciden', 'Los NIP no coinciden. Escríbelo dos veces igual.')); return; }
     await guardarNip(userId, nipNuevo);
     setShowNipSetup(false);
     setIsLocked(true);
@@ -1522,7 +1527,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
         if (versionNube && versionNube !== versionConocida) {
           biblioPendientesRef.current[tipo] = datos;
           persistirBiblioPendientes();
-          setBiblioSync({ estado: 'conflicto', mensaje: 'Tu biblioteca cambió en otro dispositivo. Revisa el aviso en el panel de herramientas para decidir qué versión queda.' });
+          setBiblioSync({ estado: 'conflicto', mensaje: t('biblio_conflicto', 'Tu biblioteca cambió en otro dispositivo. Revisa el aviso en el panel de herramientas para decidir qué versión queda.') });
           return false;
         }
       }
@@ -1538,7 +1543,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
       console.error('Error al guardar la biblioteca en la nube:', e);
       biblioPendientesRef.current[tipo] = datos;
       persistirBiblioPendientes();
-      setBiblioSync({ estado: 'pendiente', mensaje: 'La biblioteca no se pudo subir (sin conexión o error de la nube). Quedó guardada en este dispositivo y se subirá sola en cuanto se pueda.' });
+      setBiblioSync({ estado: 'pendiente', mensaje: t('biblio_no_subio', 'La biblioteca no se pudo subir (sin conexión o error de la nube). Quedó guardada en este dispositivo y se subirá sola en cuanto se pueda.') });
       return false;
     }
   };
@@ -1548,7 +1553,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
     biblioDatosRef.current[tipo] = datos;
     if (!userId) return;
     biblioEditadosRef.current[tipo] = true;
-    setBiblioSync(prev => prev.estado === 'conflicto' ? prev : { estado: 'guardando', mensaje: 'Subiendo tu biblioteca a la nube…' });
+    setBiblioSync(prev => prev.estado === 'conflicto' ? prev : { estado: 'guardando', mensaje: t('biblio_subiendo', 'Subiendo tu biblioteca a la nube…') });
     subirBiblioteca(tipo, datos);
   };
 
@@ -1559,7 +1564,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
     try {
       const guardados = JSON.parse(localStorage.getItem(`nutri_biblio_pendientes_${userId}`) || '{}');
       Object.entries(guardados || {}).forEach(([tipo, datos]) => { if (!(tipo in biblioPendientesRef.current)) biblioPendientesRef.current[tipo] = datos; });
-      if (Object.keys(biblioPendientesRef.current).length > 0) setBiblioSync({ estado: 'pendiente', mensaje: 'Hay cambios de tu biblioteca pendientes de subir: se reintentan solos.' });
+      if (Object.keys(biblioPendientesRef.current).length > 0) setBiblioSync({ estado: 'pendiente', mensaje: t('biblio_pendientes', 'Hay cambios de tu biblioteca pendientes de subir: se reintentan solos.') });
     } catch (e) { /* sin pendientes */ }
     const reintentar = () => { Object.entries(biblioPendientesRef.current).forEach(([tipo, datos]) => subirBiblioteca(tipo, datos)); };
     const id = setInterval(() => { if (Object.keys(biblioPendientesRef.current).length > 0) reintentar(); }, 30000);
@@ -1768,7 +1773,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
         });
       } catch (e) { console.error('Error al releer la biblioteca:', e); }
       setBiblioSync({ estado: 'ok', mensaje: '' });
-      setAlertMessage('Se quedó la versión de la nube. Tus cambios locales en conflicto se descartaron.');
+      setAlertMessage(t('biblio_nube_queda', 'Se quedó la versión de la nube. Tus cambios locales en conflicto se descartaron.'));
     } else {
       // Queda lo de ESTE dispositivo: se fuerza la subida de la cola.
       const pendientes = { ...biblioPendientesRef.current };
@@ -1776,7 +1781,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
         await subirBiblioteca(tipo, datos, true);
       }
       setBiblioSync({ estado: 'ok', mensaje: '' });
-      setAlertMessage('Se subió la versión de este dispositivo: ahora es la que manda en tu cuenta.');
+      setAlertMessage(t('biblio_dispositivo_queda', 'Se subió la versión de este dispositivo: ahora es la que manda en tu cuenta.'));
     }
   };
   // Ronda 2 (N7): datos viejos del navegador (llaves sin cuenta) que
@@ -1846,14 +1851,14 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
       } catch (e) { /* sin almacenamiento */ }
       await subirBiblioteca(tipo, datos, true);
     }
-    setAlertMessage('Biblioteca migrada: los datos que tenías en este navegador ya están en tu cuenta y en tu nube.');
+    setAlertMessage(t('biblio_migrada', 'Biblioteca migrada: los datos que tenías en este navegador ya están en tu cuenta y en tu nube.'));
   };
   const rechazarMigracionBiblioteca = () => {
     // No son de esta cuenta (o no se quieren): las llaves viejas quedan
     // INTACTAS y no se vuelve a preguntar para esta cuenta.
     try { localStorage.setItem(`nutri_biblio_migracion_no_${userId}`, '1'); } catch (e) { /* sin almacenamiento */ }
     setMigracionBiblioteca(null);
-    setAlertMessage('Entendido: esos datos NO se subieron a tu cuenta. Quedan guardados solo en este navegador, sin tocar.');
+    setAlertMessage(t('biblio_no_subida', 'Entendido: esos datos NO se subieron a tu cuenta. Quedan guardados solo en este navegador, sin tocar.'));
   };
 
   // --- 6. HERRAMIENTAS PLUS (OCR, FINANZAS, AGENDA, MARCAS) ---
@@ -2270,7 +2275,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
       let urlObj = null;
       try { urlObj = new URL(guiaLimpia); } catch (e) { /* no es una URL */ }
       if (!urlObj || !/^https?:$/.test(urlObj.protocol) || !urlObj.hostname.includes('.')) {
-        setAlertMessage('El campo «URL del Formulario Pre-Consulta» no es un enlace válido: debe ser una dirección web completa, por ejemplo https://… (o déjalo vacío). No se guardaron los cambios.');
+        setAlertMessage(t('aj_url_invalida', 'El campo «URL del Formulario Pre-Consulta» no es un enlace válido: debe ser una dirección web completa, por ejemplo https://… (o déjalo vacío). No se guardaron los cambios.'));
         return;
       }
     }
@@ -2294,7 +2299,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
     subirAjustesNube({ professionalName: tempProfessionalName, location: tempLocation, onboardingUrl: tempOnboardingUrl, showGuides, temaOscuro, idioma });
 
     setShowSettingsModal(false);
-    setAlertMessage("Configuración guardada correctamente.");
+    setAlertMessage(t('aj_guardada', 'Configuración guardada correctamente.'));
   };
 
   // Función para pantalla completa
@@ -2313,7 +2318,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
   // --- 13. LÓGICA DE CÁMARA ---
   const startCamera = async (mode = 'environment') => {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      setAlertMessage("Cámara no soportada o sin HTTPS.");
+      setAlertMessage(t('cam_no_soportada', 'Cámara no soportada o sin HTTPS.'));
       return;
     }
     setIsCameraOpen(true);
@@ -2329,7 +2334,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
       };
       attach();
     } catch (err) {
-      setAlertMessage("Error al acceder a la cámara.");
+      setAlertMessage(t('cam_error_acceso', 'Error al acceder a la cámara.'));
       setIsCameraOpen(false);
     }
   };
@@ -2349,7 +2354,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
       const video = videoRef.current;
       const canvas = canvasRef.current;
       if (!video || !canvas || !video.videoWidth || !video.videoHeight) {
-        setCameraError("La cámara aún no está lista. Espera un momento e inténtalo de nuevo.");
+        setCameraError(t('cam_no_lista', 'La cámara aún no está lista. Espera un momento e inténtalo de nuevo.'));
         return;
       }
       let width = video.videoWidth;
@@ -2376,7 +2381,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
       stopCamera();
     } catch (err) {
       console.error('Error al capturar la foto:', err);
-      setCameraError("No se pudo capturar la foto. Inténtalo de nuevo o cierra la cámara con la X.");
+      setCameraError(t('cam_no_capturada', 'No se pudo capturar la foto. Inténtalo de nuevo o cierra la cámara con la X.'));
     }
   };
 
@@ -2389,7 +2394,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
       await startCamera(nextMode);
     } catch (err) {
       console.error('Error al cambiar de cámara:', err);
-      setCameraError("No se pudo cambiar de cámara.");
+      setCameraError(t('cam_no_cambio', 'No se pudo cambiar de cámara.'));
     }
   };
 
@@ -2507,7 +2512,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
     // confirmación explícita y la composición corporal se guarda como
     // «sin capturar» (null), jamás como un 0.0 % fabricado.
     if (!patient.nombre?.trim()) {
-      setAlertMessage("Falta el nombre del paciente: escríbelo en Historia Clínica para poder guardar el expediente.");
+      setAlertMessage(t('guardar_falta_nombre', 'Falta el nombre del paciente: escríbelo en Historia Clínica para poder guardar el expediente.'));
       setActiveTab('historia');
       return false;
     }
@@ -2603,7 +2608,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
           payload = await subirFotoSiAplica(supabase, payload, userId, esEdicion ? currentRecordId : localId);
         } catch (eFoto) {
           if (!esErrorDeRed(eFoto)) {
-            setAlertMessage("❌ La foto no se pudo subir a tu nube privada. Tu captura sigue en pantalla y no se perdió: inténtalo de nuevo en un momento.");
+            setAlertMessage(t('foto_no_subida', '❌ La foto no se pudo subir a tu nube privada. Tu captura sigue en pantalla y no se perdió: inténtalo de nuevo en un momento.'));
             return false;
           }
         }
@@ -2685,11 +2690,11 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
           setCreadoEnActual(payload.creadoEn);
         }
         pendienteBaselineRef.current = true; // quedó guardado (en el dispositivo): ya no es «cambio sin guardar»
-        setAlertMessage("📴 Sin conexión: el registro quedó guardado en este dispositivo y se subirá solo a tu nube cuando vuelva tu conexión. Puedes seguir trabajando.");
+        setAlertMessage(t('guardado_offline', '📴 Sin conexión: el registro quedó guardado en este dispositivo y se subirá solo a tu nube cuando vuelva tu conexión. Puedes seguir trabajando.'));
         return true;
       }
       // Arreglo #10: mensajes accionables, no «Error de privacidad».
-      setAlertMessage("❌ No se pudo guardar en tu nube privada. Tu captura sigue en pantalla y quedó un borrador en este dispositivo: no se perdió. Inténtalo de nuevo en un momento.");
+      setAlertMessage(t('guardado_fallo', '❌ No se pudo guardar en tu nube privada. Tu captura sigue en pantalla y quedó un borrador en este dispositivo: no se perdió. Inténtalo de nuevo en un momento.'));
       return false;
     } finally {
       setIsSaving(false);
@@ -2707,7 +2712,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
       persistirRegPendientes();
       setHistoryData(prev => prev.filter(p => p._localId !== patientToDelete._localId));
       if (pendienteLocalIdRef.current === patientToDelete._localId) setPendienteLocalId(null);
-      setAlertMessage("✅ Registro eliminado de este dispositivo (todavía no se había subido a tu nube).");
+      setAlertMessage(t('eliminado_dispositivo', '✅ Registro eliminado de este dispositivo (todavía no se había subido a tu nube).'));
       setShowDeleteConfirm(false);
       setPatientToDelete(null);
       return;
@@ -2733,12 +2738,12 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
       // Actualizamos la lista local para que desaparezca de la pantalla de inmediato
       setHistoryData(prev => prev.filter(p => (p.dbId || p.id) !== (patientToDelete.dbId || patientToDelete.id)));
 
-      setAlertMessage("✅ Registro eliminado de tu nube privada.");
+      setAlertMessage(t('eliminado_nube', '✅ Registro eliminado de tu nube privada.'));
       setShowDeleteConfirm(false);
       setPatientToDelete(null);
     } catch (error) {
       console.error("Error al borrar:", error);
-      setAlertMessage("❌ Error: No se pudo eliminar el registro.");
+      setAlertMessage(t('eliminado_error', '❌ Error: No se pudo eliminar el registro.'));
     }
   };
 
@@ -2983,14 +2988,14 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
   // trajo fetchHistory, aislados por nutriologo_id). No envía datos a terceros.
   const handleExportarPacientes = async (formato) => {
     if (!historyData || historyData.length === 0) {
-      setAlertMessage("No tienes registros de pacientes para exportar todavía.");
+      setAlertMessage(t('exportar_sin_registros', 'No tienes registros de pacientes para exportar todavía.'));
       return;
     }
     // Ronda 2 (N4): nada de archivos parciales en silencio — si la
     // primera sincronización del historial sigue en curso, se avisa y
     // no se exporta (lo visible podría ser solo la caché de 30).
     if (!historialListo) {
-      setAlertMessage("⏳ Tu historial aún se está descargando de la nube: espera unos segundos a que termine la sincronización y vuelve a exportar, para que el archivo salga completo.");
+      setAlertMessage(t('exportar_descargando', '⏳ Tu historial aún se está descargando de la nube: espera unos segundos a que termine la sincronización y vuelve a exportar, para que el archivo salga completo.'));
       return;
     }
     setIsExporting(true);
@@ -3004,7 +3009,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
         // (sin conexión) se omiten y se avisa, nunca se truena.
         const prep = await prepararRegistrosParaExportar(supabase, historyData);
         if (prep.fotosFaltantes > 0) {
-          avisoFotos = ` ⚠️ ${prep.fotosFaltantes} foto(s) no se pudieron incluir por falta de conexión; el resto del archivo va completo.`;
+          avisoFotos = t('exportar_aviso_fotos', { defaultValue: ' ⚠️ {{n}} foto(s) no se pudieron incluir por falta de conexión; el resto del archivo va completo.', n: prep.fotosFaltantes });
         }
         const xml = construirXmlPacientes(prep.registros, usuarioEmail);
         descargarArchivo(xml, `pacientes-nutri-health-${fecha}.xml`, 'application/xml;charset=utf-8');
@@ -3026,10 +3031,10 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
         XLSX.writeFile(libro, `pacientes-nutri-health-${fecha}.xlsx`);
       }
       setShowExportModal(false);
-      setAlertMessage(`✅ Se exportaron ${historyData.length} registros de pacientes.${avisoFotos}`);
+      setAlertMessage(t('exportar_ok', { defaultValue: '✅ Se exportaron {{n}} registros de pacientes.{{aviso}}', n: historyData.length, aviso: avisoFotos }));
     } catch (e) {
       console.error("Error al exportar pacientes:", e);
-      setAlertMessage("❌ No se pudo generar el archivo de exportación. Inténtalo de nuevo.");
+      setAlertMessage(t('exportar_error', '❌ No se pudo generar el archivo de exportación. Inténtalo de nuevo.'));
     } finally {
       setIsExporting(false);
     }
@@ -3183,7 +3188,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
     setShowHistoryModal(false);
     setActiveTab('historia');
     pendienteBaselineRef.current = true; // el formulario cargado es la nueva base «sin cambios»
-    setAlertMessage(isNewConsultation ? "Iniciando nueva consulta: se copiaron los datos del paciente; el cobro y la próxima cita empiezan en blanco." : `Expediente cargado para editar.`);
+    setAlertMessage(isNewConsultation ? t('consulta_nueva_msg', 'Iniciando nueva consulta: se copiaron los datos del paciente; el cobro y la próxima cita empiezan en blanco.') : t('expediente_cargado', 'Expediente cargado para editar.'));
   };
 
   // --- 🛡️ ARREGLO #2: QUE NINGUNA CAPTURA SE PIERDA EN SILENCIO ---
@@ -3294,7 +3299,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
     setSnapshotHash(serializarFormulario()); // la base pasa a ser lo que había en pantalla
     aplicarFormulario(borradorRecuperable.formulario);
     setBorradorRecuperable(null);
-    setAlertMessage('Borrador recuperado. Revísalo y toca Guardar para enviarlo a tu nube privada.');
+    setAlertMessage(t('borrador_recuperado', 'Borrador recuperado. Revísalo y toca Guardar para enviarlo a tu nube privada.'));
   };
 
   const descartarBorrador = () => {
@@ -3389,7 +3394,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
         setReagHora(ex.agendaTime || '');
       } catch (e) {
         console.error('Error al cargar el expediente para reagendar:', e);
-        setAlertMessage('No se pudo cargar el expediente completo para reagendar (revisa tu conexión).');
+        setAlertMessage(t('reag_cargar_error', 'No se pudo cargar el expediente completo para reagendar (revisa tu conexión).'));
       }
       return;
     }
@@ -3411,7 +3416,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
   const confirmarReagendar = async () => {
     const p = reagendarTarget;
     if (!p) return;
-    if (!reagFecha) { setAlertMessage('Elige la nueva fecha de la cita.'); return; }
+    if (!reagFecha) { setAlertMessage(t('reag_elige_fecha', 'Elige la nueva fecha de la cita.')); return; }
     setIsReagendando(true);
     // historyData ya trae el `datos` aplanado + dbId: se reconstruye el
     // registro completo actualizando SOLO la agenda dentro de portionsJSON.
@@ -3438,7 +3443,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
           reflejarPendienteEnLista(actualizada);
         }
         setReagendarTarget(null);
-        setAlertMessage(`📴 Sin conexión: la cita de ${p.Nombre || p.nombre || 'el paciente'} quedó reagendada al ${reagFecha}${reagHora ? ` a las ${reagHora}` : ''} en este dispositivo; se subirá con el registro cuando vuelva tu conexión.`);
+        setAlertMessage(t('msg_reag_offline', { defaultValue: '📴 Sin conexión: la cita de {{nombre}} quedó reagendada al {{fecha}}{{horaTxt}} en este dispositivo; se subirá con el registro cuando vuelva tu conexión.', nombre: p.Nombre || p.nombre || t('el_paciente', 'el paciente'), fecha: reagFecha, horaTxt: reagHora ? ` ${t('hora_a_las', 'a las')} ${reagHora}` : '' }));
         return;
       }
       const { error } = await supabase.from('pacientes').update({ datos: base }).eq('id', p.dbId);
@@ -3455,7 +3460,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
         handleExtrasChange('agendaTime', reagHora);
       }
       setReagendarTarget(null);
-      setAlertMessage(`✅ Cita de ${p.Nombre || p.nombre || 'el paciente'} movida al ${reagFecha}${reagHora ? ` a las ${reagHora}` : ''}. Ya quedó guardada.`);
+      setAlertMessage(t('msg_reag_ok', { defaultValue: '✅ Cita de {{nombre}} movida al {{fecha}}{{horaTxt}}. Ya quedó guardada.', nombre: p.Nombre || p.nombre || t('el_paciente', 'el paciente'), fecha: reagFecha, horaTxt: reagHora ? ` ${t('hora_a_las', 'a las')} ${reagHora}` : '' }));
       fetchHistory(true);
     } catch (e) {
       console.error('Error al reagendar:', e);
@@ -3471,10 +3476,10 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
           handleExtrasChange('agendaTime', reagHora);
         }
         setReagendarTarget(null);
-        setAlertMessage(`📴 Sin conexión: la cita de ${p.Nombre || p.nombre || 'el paciente'} quedó reagendada al ${reagFecha}${reagHora ? ` a las ${reagHora}` : ''} en este dispositivo y se subirá sola cuando vuelva tu conexión.`);
+        setAlertMessage(t('msg_reag_offline2', { defaultValue: '📴 Sin conexión: la cita de {{nombre}} quedó reagendada al {{fecha}}{{horaTxt}} en este dispositivo y se subirá sola cuando vuelva tu conexión.', nombre: p.Nombre || p.nombre || t('el_paciente', 'el paciente'), fecha: reagFecha, horaTxt: reagHora ? ` ${t('hora_a_las', 'a las')} ${reagHora}` : '' }));
         return;
       }
-      setAlertMessage('No se pudo reagendar la cita (revisa tu conexión). El cambio no se guardó.');
+      setAlertMessage(t('reag_error', 'No se pudo reagendar la cita (revisa tu conexión). El cambio no se guardó.'));
     } finally {
       setIsReagendando(false);
     }
@@ -3605,7 +3610,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
 
   const handleSaveTemplate = () => {
     if (!newTemplateName.trim()) {
-      setAlertMessage("Por favor escribe un nombre para la plantilla.");
+      setAlertMessage(t('plantilla_falta_nombre', 'Por favor escribe un nombre para la plantilla.'));
       return;
     }
     const newTpl = {
@@ -3620,7 +3625,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
     setSavedTemplates(updated);
     guardarBiblioteca('plantillas', 'nutri_templates', updated);
     setNewTemplateName('');
-    setAlertMessage(`Plantilla "${newTemplateName}" guardada en tu Base de Datos local.`);
+    setAlertMessage(t('plantilla_guardada_bd', { defaultValue: 'Plantilla "{{nombre}}" guardada en tu Base de Datos local.', nombre: newTemplateName }));
   };
 
   const handleLoadTemplate = (tpl) => {
@@ -3629,7 +3634,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
     setMacros(tpl.macros);
     setEnergySettings(tpl.energySettings);
     setShowTemplatesModal(false);
-    setAlertMessage(`Se ha cargado la plantilla "${tpl.name}" con éxito.`);
+    setAlertMessage(t('plantilla_cargada', { defaultValue: 'Se ha cargado la plantilla "{{nombre}}" con éxito.', nombre: tpl.name }));
   };
 
   const handleDeleteTemplate = (id) => {
@@ -3646,7 +3651,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
     guardarBiblioteca('recetas', 'nutri_recipes', updated);
     setNewRecipeTitle('');
     setNewRecipeContent('');
-    setAlertMessage(`Receta "${newRecipe.title}" añadida a tu catálogo visual.`);
+    setAlertMessage(t('receta_agregada', { defaultValue: 'Receta "{{nombre}}" añadida a tu catálogo visual.', nombre: newRecipe.title }));
   };
 
   const deleteRecipe = (id) => {
@@ -3665,7 +3670,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
     if (name === 'nombre') {
       if (value.trim().length > 0) {
         const uniquePatientsMap = historyData.reduce((map, p) => {
-          const pName = (p.Nombre || p.nombre || p.Name || "Sin Nombre").trim();
+          const pName = (p.Nombre || p.nombre || p.Name || t('sin_nombre', 'Sin Nombre')).trim();
           if (pName.toLowerCase().includes(value.toLowerCase())) {
             const clave = p.pacienteUid || p.paciente_uid || pName.toLowerCase();
             if (!map.has(clave)) {
@@ -3708,10 +3713,10 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
     const reader = new FileReader();
     // Ronda 2 (N13): si la imagen no se puede leer, se avisa (antes el
     // fallo era silencioso).
-    reader.onerror = () => setAlertMessage('No se pudo leer esa imagen. Prueba con otra foto.');
+    reader.onerror = () => setAlertMessage(t('imagen_no_leida', 'No se pudo leer esa imagen. Prueba con otra foto.'));
     reader.onload = (event) => {
       const img = new Image();
-      img.onerror = () => setAlertMessage('No se pudo leer esa imagen. Prueba con otra foto.');
+      img.onerror = () => setAlertMessage(t('imagen_no_leida', 'No se pudo leer esa imagen. Prueba con otra foto.'));
       img.onload = () => {
         const canvas = document.createElement('canvas');
         let width = img.width;
@@ -3827,10 +3832,10 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
         if (extracted.trigliceridos) handleExtrasChange('trigliceridos', extracted.trigliceridos, true);
         if (extracted.peso) setPatient(prev => ({ ...prev, peso: extracted.peso }));
 
-        setAlertMessage("¡Análisis completado con éxito!");
+        setAlertMessage(t('analisis_ok', '¡Análisis completado con éxito!'));
       } catch (err) {
         console.error("Error OCR IA:", err);
-        setAlertMessage("Error al procesar la imagen. Revisa tu conexión o API Key.");
+        setAlertMessage(t('analisis_error', 'Error al procesar la imagen. Revisa tu conexión o API Key.'));
       } finally {
         setIsScanningOCR(false);
       }
@@ -3861,7 +3866,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
       query = `Paciente: ${patient.nombre}, edad: ${patient.edad} años, género: ${patient.genero}. Objetivo principal: ${finalGoal}.`;
     } else {
       if (!aiCustomPrompt.trim()) {
-        setAlertMessage("Por favor, escribe instrucciones específicas para la rutina.");
+        setAlertMessage(t('rutina_falta_instrucciones', 'Por favor, escribe instrucciones específicas para la rutina.'));
         setIsGeneratingWorkout(false);
         return;
       }
@@ -3885,7 +3890,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
       }
     } catch (err) {
       console.error("Error IA Rutinas:", err);
-      setAlertMessage("Hubo un problema de conexión con el generador de rutinas. Intenta de nuevo.");
+      setAlertMessage(t('rutina_error_conexion', 'Hubo un problema de conexión con el generador de rutinas. Intenta de nuevo.'));
     } finally {
       setIsGeneratingWorkout(false);
     }
@@ -3893,7 +3898,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
 
   // --- LÓGICA DE CARPETAS Y GUARDADO ---
   const handleAddFolder = () => {
-    if (Object.keys(workoutLibrary).length >= 8) return setAlertMessage('Máximo 8 carpetas permitidas.');
+    if (Object.keys(workoutLibrary).length >= 8) return setAlertMessage(t('carpetas_max', 'Máximo 8 carpetas permitidas.'));
     let baseName = 'Nueva Carpeta';
     let name = baseName;
     let count = 1;
@@ -3915,7 +3920,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
       return;
     }
     if (workoutLibrary[trimmedName] && trimmedName !== oldName) {
-      setAlertMessage('Ya existe una carpeta con ese nombre.');
+      setAlertMessage(t('carpeta_ya_existe', 'Ya existe una carpeta con ese nombre.'));
       return;
     }
     const newLib = {};
@@ -3930,8 +3935,8 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
   };
 
   const handleDeleteFolder = (folderName) => {
-    if (Object.keys(workoutLibrary).length <= 1) return setAlertMessage('Debes mantener al menos 1 carpeta.');
-    if (!window.confirm(`¿Seguro que deseas eliminar la carpeta "${folderName}" y todas sus rutinas?`)) return;
+    if (Object.keys(workoutLibrary).length <= 1) return setAlertMessage(t('carpeta_minima', 'Debes mantener al menos 1 carpeta.'));
+    if (!window.confirm(t('carpeta_eliminar_confirm', { defaultValue: '¿Seguro que deseas eliminar la carpeta "{{nombre}}" y todas sus rutinas?', nombre: folderName }))) return;
     const newLib = { ...workoutLibrary };
     delete newLib[folderName];
     setWorkoutLibrary(newLib);
@@ -3940,15 +3945,15 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
   };
 
   const saveRoutine = () => {
-    if (!newRoutineName.trim()) return setAlertMessage("Debes asignar un nombre a la plantilla.");
-    if (!extras.workoutRoutine.trim()) return setAlertMessage("El editor está vacío. Escribe o genera una rutina primero.");
+    if (!newRoutineName.trim()) return setAlertMessage(t('plantilla_falta_nombre2', 'Debes asignar un nombre a la plantilla.'));
+    if (!extras.workoutRoutine.trim()) return setAlertMessage(t('editor_vacio', 'El editor está vacío. Escribe o genera una rutina primero.'));
     const newLib = { ...workoutLibrary };
     newLib[selectedFolder].push({ id: Date.now(), name: newRoutineName, content: extras.workoutRoutine });
     setWorkoutLibrary(newLib);
     guardarBiblioteca('rutinas', 'nutri_workout_library_v4', newLib);
     setNewRoutineName('');
     setShowSaveForm(false);
-    setAlertMessage(`Rutina guardada en ${selectedFolder}.`);
+    setAlertMessage(t('rutina_guardada_carpeta', { defaultValue: 'Rutina guardada en {{carpeta}}.', carpeta: selectedFolder }));
   };
 
   const deleteRoutine = (folder, id) => {
@@ -3988,7 +3993,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
       setExtras(prev => ({ ...prev, labsFeedback: text.trim() }));
     } catch (error) {
       console.error("Error IA Laboratorios:", error);
-      setAlertMessage("Error al analizar laboratorios con la IA. Revisa tu conexión o API Key.");
+      setAlertMessage(t('labs_error', 'Error al analizar laboratorios con la IA. Revisa tu conexión o API Key.'));
     } finally {
       setIsAnalyzingLabs(false);
     }
@@ -3996,7 +4001,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
 
   const sendWhatsAppReminder = (name, phone, date, time) => {
     if (!phone || !date) {
-      setAlertMessage("Por favor, ingresa el celular en la sección de WhatsApp y selecciona una fecha en la Agenda Rápida.");
+      setAlertMessage(t('wa_falta_celular_fecha', 'Por favor, ingresa el celular en la sección de WhatsApp y selecciona una fecha en la Agenda Rápida.'));
       return;
     }
 
@@ -4010,7 +4015,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
 
   const handleWhatsApp = () => {
     if (!extras.phone) {
-      setAlertMessage("Por favor ingresa un número de teléfono en la herramienta de WhatsApp.");
+      setAlertMessage(t('wa_falta_telefono', 'Por favor ingresa un número de teléfono en la herramienta de WhatsApp.'));
       return;
     }
     setShowWaConfirm(true);
@@ -4035,7 +4040,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
   const applyRecallToMenu = () => {
     if (!extras.recall) return;
     setAiPromptModifier(`Adapta estrictamente los alimentos del menú sugerido a este estilo de vida/recordatorio de 24h para generar apego: "${extras.recall}". ${aiPromptModifier}`);
-    setAlertMessage("El Recordatorio de 24h se ha añadido como instrucción obligatoria para la IA del Menú. Cierra este panel lateral y ve a 'Generar Menú'.");
+    setAlertMessage(t('recordatorio_24h_ok', "El Recordatorio de 24h se ha añadido como instrucción obligatoria para la IA del Menú. Cierra este panel lateral y ve a 'Generar Menú'."));
     setIsRightDrawerOpen(false);
     setActiveTab('menu');
   };
@@ -4087,7 +4092,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
       setPatient(prev => ({ ...prev, suplementos: aiText.trim() }));
     } catch (error) {
       console.error("Error al generar suplementos:", error);
-      setAlertMessage("Hubo un error al calcular los suplementos. Intenta nuevamente.");
+      setAlertMessage(t('suplementos_error', 'Hubo un error al calcular los suplementos. Intenta nuevamente.'));
     } finally {
       setIsGeneratingSupplements(false);
     }
@@ -4144,7 +4149,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
     } catch (error) {
       console.error("Error IA Porciones:", error);
       setPortionsError(true);
-      setAlertMessage("Hubo un problema al calcular las porciones. Revisa tu conexión o API Key.");
+      setAlertMessage(t('porciones_error', 'Hubo un problema al calcular las porciones. Revisa tu conexión o API Key.'));
     } finally {
       setIsGeneratingPortions(false);
     }
@@ -4153,7 +4158,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
   const handleGenerateDistributionAI = async () => {
     const activePortions = Object.entries(portions).filter(([_, val]) => val > 0);
     if (activePortions.length === 0) {
-      setAlertMessage("Primero debes calcular o asignar porciones en la pestaña 'Cuadro Dietosintético'.");
+      setAlertMessage(t('porciones_primero_cuadro', "Primero debes calcular o asignar porciones en la pestaña 'Cuadro Dietosintético'."));
       return;
     }
 
@@ -4207,7 +4212,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
     } catch (error) {
       console.error("Error al generar distribución:", error);
       setDistributionError(true);
-      setAlertMessage("Hubo un problema al calcular la distribución. Revisa tu conexión o API Key.");
+      setAlertMessage(t('distribucion_error', 'Hubo un problema al calcular la distribución. Revisa tu conexión o API Key.'));
     } finally {
       setIsGeneratingDistribution(false);
     }
@@ -4250,13 +4255,13 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
       const resultJson = JSON.parse(cleanText);
       if (resultJson.protPercent + resultJson.lipPercent + resultJson.hcPercent === 100) {
         setMacros(resultJson);
-        setAlertMessage("✅ Macros ajustados por la IA basándose en el historial, GET y observaciones del paciente.");
+        setAlertMessage(t('macros_ok', '✅ Macros ajustados por la IA basándose en el historial, GET y observaciones del paciente.'));
       } else {
-        setAlertMessage("La IA generó porcentajes que no suman 100%. Intenta de nuevo.");
+        setAlertMessage(t('macros_no_suman', 'La IA generó porcentajes que no suman 100%. Intenta de nuevo.'));
       }
     } catch (error) {
       console.error("Error al sugerir macros:", error);
-      setAlertMessage("Hubo un problema al intentar calcular los macros con IA.");
+      setAlertMessage(t('macros_error', 'Hubo un problema al intentar calcular los macros con IA.'));
     } finally {
       setIsGeneratingMacros(false);
     }
@@ -4315,7 +4320,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
       }
     } catch (error) {
       console.error("Error Menu AI:", error);
-      setAlertMessage("No se pudo conectar con la IA de menús. Verifica tu conexión e intenta de nuevo.");
+      setAlertMessage(t('menu_ia_error', 'No se pudo conectar con la IA de menús. Verifica tu conexión e intenta de nuevo.'));
     } finally {
       setIsGeneratingMenu(false);
     }
@@ -4357,7 +4362,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
       }
     } catch (err) {
       console.error("Error Grocery AI:", err);
-      setAlertMessage("Hubo un error al extraer la lista de compras. Por favor, intenta de nuevo.");
+      setAlertMessage(t('lista_error', 'Hubo un error al extraer la lista de compras. Por favor, intenta de nuevo.'));
     } finally {
       setIsGeneratingGroceryList(false);
     }
@@ -4373,7 +4378,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
         }}
         className="flex items-center px-5 py-2.5 bg-emerald-600 text-white rounded-xl hover:bg-emerald-700 transition-all font-bold shadow-lg shadow-emerald-100 transform active:scale-95"
       >
-        Siguiente: {label} <ArrowRight className="w-4 h-4 ml-2" />
+        {t('siguiente', 'Siguiente:')} {label} <ArrowRight className="w-4 h-4 ml-2" />
       </button>
     </div>
   );
@@ -4383,22 +4388,22 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
   // ==========================================
   const renderHistoria = () => (
     <div className="space-y-4 animate-in fade-in">
-      <h2 className="text-xl font-bold text-gray-800 border-b pb-2">Historia Clínica</h2>
+      <h2 className="text-xl font-bold text-gray-800 border-b pb-2">{t('clin_historia', 'Historia Clínica')}</h2>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         <div className="lg:col-span-2 flex flex-col gap-4">
           <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-100">
             <h3 className="text-base font-semibold text-gray-700 mb-3 flex items-center">
-              <User className="w-4 h-4 mr-2 text-emerald-600" /> Datos Generales
+              <User className="w-4 h-4 mr-2 text-emerald-600" /> {t('clin_datos_generales', 'Datos Generales')}
             </h3>
             <div className="space-y-3">
               <div className="relative">
-                <label className="block text-xs font-medium text-gray-600">Nombre del Paciente</label>
+                <label className="block text-xs font-medium text-gray-600">{t('clin_nombre', 'Nombre del Paciente')}</label>
                 <input
                   type="text" name="nombre" value={patient.nombre} onChange={handlePatientChange} onFocus={handleNameFocus}
                   onBlur={() => setTimeout(() => setShowPatientSuggestions(false), 200)}
                   className="mt-1 w-full px-2 py-1.5 text-sm border rounded-md focus:ring-emerald-500 focus:border-emerald-500 outline-none"
-                  placeholder="Ej. Ana Pérez..." autoComplete="off"
+                  placeholder={t('clin_ph_nombre', 'Ej. Ana Pérez...')} autoComplete="off"
                 />
                 {showPatientSuggestions && (isLoadingHistory || patientSuggestions.length > 0) && (
                   <ul className="absolute z-50 w-full bg-white border border-gray-200 mt-1 rounded-md shadow-xl max-h-60 overflow-y-auto animate-in fade-in zoom-in-95">
@@ -4406,7 +4411,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                       <li key={idx} onMouseDown={(e) => { e.preventDefault(); selectPatientSuggestion(p); }} className="px-3 py-2 hover:bg-emerald-50 cursor-pointer text-sm border-b border-gray-50 last:border-0 transition-colors">
                         <div className="flex justify-between items-center">
                           <span className="font-bold text-gray-800">{p.Nombre || p.nombre}</span>
-                          <span className="text-[10px] bg-gray-100 px-1.5 py-0.5 rounded font-bold">Última: {p.Fecha || p.fecha}</span>
+                          <span className="text-[10px] bg-gray-100 px-1.5 py-0.5 rounded font-bold">{t('clin_ultima', 'Última:')} {p.Fecha || p.fecha}</span>
                         </div>
                       </li>
                     ))}
@@ -4416,62 +4421,62 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-gray-600">Edad (años)</label>
-                  <input type="number" name="edad" value={patient.edad} onChange={handlePatientChange} placeholder="Sin capturar" className="mt-1 w-full px-2 py-1.5 text-sm border rounded-md" />
+                  <label className="block text-xs font-medium text-gray-600">{t('clin_edad', 'Edad (años)')}</label>
+                  <input type="number" name="edad" value={patient.edad} onChange={handlePatientChange} placeholder={t('ph_sin_capturar', 'Sin capturar')} className="mt-1 w-full px-2 py-1.5 text-sm border rounded-md" />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-gray-600">Género</label>
+                  <label className="block text-xs font-medium text-gray-600">{t('clin_genero', 'Género')}</label>
                   <select name="genero" value={patient.genero} onChange={handlePatientChange} className="mt-1 w-full px-2 py-1.5 text-sm border rounded-md">
-                    <option value="">Sin capturar</option>
-                    <option>Femenino</option>
-                    <option>Masculino</option>
+                    <option value="">{t('ph_sin_capturar', 'Sin capturar')}</option>
+                    <option value="Femenino">{t('opt_femenino', 'Femenino')}</option>
+                    <option value="Masculino">{t('opt_masculino', 'Masculino')}</option>
                   </select>
                 </div>
               </div>
 
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-gray-600">Peso Actual (kg)</label>
-                  <input type="number" name="peso" value={patient.peso} onChange={handlePatientChange} placeholder="Sin capturar" className="mt-1 w-full px-2 py-1.5 text-sm border rounded-md" />
+                  <label className="block text-xs font-medium text-gray-600">{t('clin_peso_actual', 'Peso Actual (kg)')}</label>
+                  <input type="number" name="peso" value={patient.peso} onChange={handlePatientChange} placeholder={t('ph_sin_capturar', 'Sin capturar')} className="mt-1 w-full px-2 py-1.5 text-sm border rounded-md" />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-gray-600">Talla (cm)</label>
-                  <input type="number" name="talla" value={patient.talla} onChange={handlePatientChange} placeholder="Sin capturar" className="mt-1 w-full px-2 py-1.5 text-sm border rounded-md" />
+                  <label className="block text-xs font-medium text-gray-600">{t('clin_talla', 'Talla (cm)')}</label>
+                  <input type="number" name="talla" value={patient.talla} onChange={handlePatientChange} placeholder={t('ph_sin_capturar', 'Sin capturar')} className="mt-1 w-full px-2 py-1.5 text-sm border rounded-md" />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-blue-600">Peso Meta (kg)</label>
+                  <label className="block text-xs font-bold text-blue-600">{t('clin_peso_meta', 'Peso Meta (kg)')}</label>
                   <input
                     type="number" value={extras.pesoMeta || ''} onChange={(e) => handleExtrasChange('pesoMeta', e.target.value)}
                     className="mt-1 w-full px-2 py-1.5 text-sm border-blue-200 border-2 rounded-md focus:ring-blue-500 bg-blue-50/30 font-bold text-blue-700"
-                    placeholder="Objetivo"
+                    placeholder={t('ph_objetivo', 'Objetivo')}
                   />
                 </div>
               </div>
             </div>
           </div>
           <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-100 flex flex-col flex-1">
-            <h3 className="text-base font-semibold text-gray-700 mb-3 flex items-center"><Activity className="w-4 h-4 mr-2 text-emerald-600" /> Motivo de Consulta</h3>
-            <textarea name="motivoConsulta" value={patient.motivoConsulta} onChange={handlePatientChange} className="w-full flex-1 p-2 text-sm border rounded-md focus:ring-emerald-500 resize-none min-h-[80px]" placeholder="Antecedentes, indicadores clínicos, metas deportivas..."></textarea>
+            <h3 className="text-base font-semibold text-gray-700 mb-3 flex items-center"><Activity className="w-4 h-4 mr-2 text-emerald-600" /> {t('clin_motivo', 'Motivo de Consulta')}</h3>
+            <textarea name="motivoConsulta" value={patient.motivoConsulta} onChange={handlePatientChange} className="w-full flex-1 p-2 text-sm border rounded-md focus:ring-emerald-500 resize-none min-h-[80px]" placeholder={t('ph_motivo', 'Antecedentes, indicadores clínicos, metas deportivas...')}></textarea>
           </div>
         </div>
 
         <div className="lg:col-span-1 bg-white p-4 rounded-xl shadow-sm border border-gray-100 flex flex-col">
-          <h3 className="text-base font-semibold text-gray-700 mb-1 flex items-center"><Camera className="w-4 h-4 mr-2 text-emerald-600" /> Fotografía de Control</h3>
+          <h3 className="text-base font-semibold text-gray-700 mb-1 flex items-center"><Camera className="w-4 h-4 mr-2 text-emerald-600" /> {t('clin_foto', 'Fotografía de Control')}</h3>
           {/* Ronda 4 (punto 3): el tamaño de guardado se dice en pantalla. */}
-          <p className="text-[11px] text-gray-500 mb-3">La foto se guarda a un máximo de 1080 px, para que puedas ampliarla frente al paciente sin que se vea borrosa.</p>
+          <p className="text-[11px] text-gray-500 mb-3">{t('clin_foto_nota', 'La foto se guarda a un máximo de 1080 px, para que puedas ampliarla frente al paciente sin que se vea borrosa.')}</p>
           <div className="flex-1 flex flex-col items-center justify-center border-2 border-dashed border-gray-200 rounded-xl p-3 bg-gray-50 relative group">
             {patient.foto ? (
               <div className="w-full">
                 <div className="relative w-full aspect-square max-w-[180px] mx-auto rounded-xl overflow-hidden shadow-sm border border-gray-200 bg-white">
-                  <img src={patient.foto} alt="Paciente" className="w-full h-full object-contain p-1" />
+                  <img src={patient.foto} alt={t('alt_paciente', 'Paciente')} className="w-full h-full object-contain p-1" />
                 </div>
                 {/* Arreglo #11: Cambiar/Quitar SIEMPRE visibles (antes quitar
                     dependía del hover del mouse: en el celular era imposible
                     corregir una foto equivocada). */}
                 <div className="flex gap-2 mt-3 w-full px-1">
-                  <button onClick={() => startCamera('environment')} className="flex-1 py-2 bg-emerald-600 text-white rounded-lg text-[11px] font-bold shadow-sm hover:bg-emerald-700">Tomar Foto</button>
-                  <button onClick={() => document.getElementById('fileInput').click()} className="flex-1 py-2 bg-white border border-gray-300 text-gray-700 rounded-lg text-[11px] font-bold shadow-sm hover:bg-gray-50">Cambiar</button>
-                  <button onClick={handleRemovePhoto} className="flex-1 py-2 bg-red-50 border border-red-200 text-red-600 rounded-lg text-[11px] font-bold shadow-sm hover:bg-red-100 flex items-center justify-center gap-1"><Trash2 className="w-3.5 h-3.5" /> Quitar</button>
+                  <button onClick={() => startCamera('environment')} className="flex-1 py-2 bg-emerald-600 text-white rounded-lg text-[11px] font-bold shadow-sm hover:bg-emerald-700">{t('btn_tomar_foto', 'Tomar Foto')}</button>
+                  <button onClick={() => document.getElementById('fileInput').click()} className="flex-1 py-2 bg-white border border-gray-300 text-gray-700 rounded-lg text-[11px] font-bold shadow-sm hover:bg-gray-50">{t('ui_cambiar', 'Cambiar')}</button>
+                  <button onClick={handleRemovePhoto} className="flex-1 py-2 bg-red-50 border border-red-200 text-red-600 rounded-lg text-[11px] font-bold shadow-sm hover:bg-red-100 flex items-center justify-center gap-1"><Trash2 className="w-3.5 h-3.5" /> {t('ui_quitar', 'Quitar')}</button>
                 </div>
               </div>
             ) : (
@@ -4480,8 +4485,8 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                   <Camera className="w-6 h-6" />
                 </div>
                 <div className="flex flex-col gap-2 w-full px-1">
-                  <button onClick={() => startCamera('environment')} className="flex-1 py-2 bg-emerald-600 text-white rounded-lg text-[11px] font-bold shadow-sm hover:bg-emerald-700">Tomar Foto</button>
-                  <button onClick={() => document.getElementById('fileInput').click()} className="flex-1 py-2 bg-white border border-gray-300 text-gray-700 rounded-lg text-[11px] font-bold shadow-sm hover:bg-gray-50">Cargar Archivo</button>
+                  <button onClick={() => startCamera('environment')} className="flex-1 py-2 bg-emerald-600 text-white rounded-lg text-[11px] font-bold shadow-sm hover:bg-emerald-700">{t('btn_tomar_foto', 'Tomar Foto')}</button>
+                  <button onClick={() => document.getElementById('fileInput').click()} className="flex-1 py-2 bg-white border border-gray-300 text-gray-700 rounded-lg text-[11px] font-bold shadow-sm hover:bg-gray-50">{t('btn_cargar_archivo', 'Cargar Archivo')}</button>
                 </div>
               </div>
             )}
@@ -4492,17 +4497,17 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
         {/* TABLA DE CUESTIONARIO CLÍNICO PROFESIONAL */}
         <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-100 lg:col-span-3">
           <h3 className="text-base font-semibold text-gray-700 mb-3 flex items-center">
-            <FileText className="w-4 h-4 mr-2 text-emerald-600" /> Cuestionario Clínico y Antecedentes
+            <FileText className="w-4 h-4 mr-2 text-emerald-600" /> {t('clin_cuestionario', 'Cuestionario Clínico y Antecedentes')}
           </h3>
           <div className="overflow-x-auto">
             <table className="w-full text-sm text-left border-collapse min-w-[600px]">
               <thead className="bg-gray-50 text-gray-600 border-b border-gray-200">
                 <tr>
-                  <th className="p-2.5 font-bold w-1/6">Categoría</th>
-                  <th className="p-2.5 font-bold w-2/6">Condición</th>
-                  <th className="p-2.5 font-bold w-16 text-center">SÍ</th>
-                  <th className="p-2.5 font-bold w-16 text-center">NO</th>
-                  <th className="p-2.5 font-bold w-2/6">Observaciones</th>
+                  <th className="p-2.5 font-bold w-1/6">{t('th_categoria', 'Categoría')}</th>
+                  <th className="p-2.5 font-bold w-2/6">{t('th_condicion', 'Condición')}</th>
+                  <th className="p-2.5 font-bold w-16 text-center">{t('th_si', 'SÍ')}</th>
+                  <th className="p-2.5 font-bold w-16 text-center">{t('th_no', 'NO')}</th>
+                  <th className="p-2.5 font-bold w-2/6">{t('th_observaciones', 'Observaciones')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -4522,7 +4527,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                       <input
                         type="text" value={item.obs} onChange={(e) => handleMedicalHistoryChange(idx, 'obs', e.target.value)}
                         className="w-full p-1.5 border border-gray-200 rounded focus:ring-emerald-500 text-xs shadow-inner outline-none"
-                        placeholder={item.siNo === 'SI' ? 'Detalla aquí...' : 'Notas...'}
+                        placeholder={item.siNo === 'SI' ? t('ph_detalla', 'Detalla aquí...') : t('ph_notas', 'Notas...')}
                       />
                     </td>
                   </tr>
@@ -4532,7 +4537,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
           </div>
         </div>
       </div>
-      <NextButton nextTab="antropo" label="Antropometría" />
+      <NextButton nextTab="antropo" label={t('tab_antropometria', 'Antropometría')} />
     </div>
   );
 
@@ -4540,7 +4545,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
     return (
       <div className="space-y-6 animate-in fade-in">
         <h2 className="text-xl font-bold text-gray-800 border-b pb-2 flex items-center">
-          <Activity className="w-5 h-5 mr-2 text-emerald-600" /> Antropometría y Composición
+          <Activity className="w-5 h-5 mr-2 text-emerald-600" /> {t('antro_titulo', 'Antropometría y Composición')}
         </h2>
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -4548,42 +4553,42 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
 
             {/* SECCIÓN 1: PLIEGUES */}
             <div className="bg-white p-5 rounded-2xl shadow-sm border border-gray-100">
-              <h3 className="text-sm font-black text-gray-400 uppercase tracking-widest mb-4">Medición de Pliegues (mm)</h3>
+              <h3 className="text-sm font-black text-gray-400 uppercase tracking-widest mb-4">{t('antro_pliegues', 'Medición de Pliegues (mm)')}</h3>
               <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                 <div>
-                  <label className="block text-[10px] font-bold text-gray-500 uppercase">Tricipital</label>
+                  <label className="block text-[10px] font-bold text-gray-500 uppercase">{t('pliegue_tricipital', 'Tricipital')}</label>
                   <input type="number" name="pliegueTri" value={antropo.pliegueTri || ''} onChange={handleAntropoChange} className="mt-1 w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none transition-all" />
                 </div>
                 <div>
-                  <label className="block text-[10px] font-bold text-gray-500 uppercase">Subescapular</label>
+                  <label className="block text-[10px] font-bold text-gray-500 uppercase">{t('pliegue_subescapular', 'Subescapular')}</label>
                   <input type="number" name="pliegueSub" value={antropo.pliegueSub || ''} onChange={handleAntropoChange} className="mt-1 w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none transition-all" />
                 </div>
                 <div>
-                  <label className="block text-[10px] font-bold text-gray-500 uppercase">Suprailíaco</label>
+                  <label className="block text-[10px] font-bold text-gray-500 uppercase">{t('pliegue_suprailiaco', 'Suprailíaco')}</label>
                   <input type="number" name="pliegueSupra" value={antropo.pliegueSupra || ''} onChange={handleAntropoChange} className="mt-1 w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none transition-all" />
                 </div>
                 <div>
-                  <label className="block text-[10px] font-bold text-gray-500 uppercase">Bicipital</label>
+                  <label className="block text-[10px] font-bold text-gray-500 uppercase">{t('pliegue_bicipital', 'Bicipital')}</label>
                   <input type="number" name="pliegueBici" value={antropo.pliegueBici || ''} onChange={handleAntropoChange} className="mt-1 w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none transition-all" />
                 </div>
                 {/* Arreglo #15: muslo y pantorrilla ya existían en los datos y
                     en el PDF, pero no tenían campo en el formulario. */}
                 <div>
-                  <label className="block text-[10px] font-bold text-gray-500 uppercase">Muslo</label>
+                  <label className="block text-[10px] font-bold text-gray-500 uppercase">{t('pliegue_muslo', 'Muslo')}</label>
                   <input type="number" name="pliegueMuslo" value={antropo.pliegueMuslo || ''} onChange={handleAntropoChange} className="mt-1 w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none transition-all" />
                 </div>
                 <div>
-                  <label className="block text-[10px] font-bold text-gray-500 uppercase">Pantorrilla</label>
+                  <label className="block text-[10px] font-bold text-gray-500 uppercase">{t('pliegue_pantorrilla', 'Pantorrilla')}</label>
                   <input type="number" name="plieguePantorrilla" value={antropo.plieguePantorrilla || ''} onChange={handleAntropoChange} className="mt-1 w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none transition-all" />
                 </div>
                 {extras.showISAK && (
                   <>
                     <div className="animate-in slide-in-from-top-2">
-                      <label className="block text-[10px] font-bold text-purple-600 uppercase">Supraespinal</label>
+                      <label className="block text-[10px] font-bold text-purple-600 uppercase">{t('pliegue_supraespinal', 'Supraespinal')}</label>
                       <input type="number" name="pliegueSupraespinal" value={antropo.pliegueSupraespinal || ''} onChange={handleAntropoChange} className="mt-1 w-full px-3 py-2 border border-purple-200 bg-purple-50/50 rounded-lg focus:ring-2 focus:ring-purple-500 outline-none" />
                     </div>
                     <div className="animate-in slide-in-from-top-2">
-                      <label className="block text-[10px] font-bold text-purple-600 uppercase">Abdominal</label>
+                      <label className="block text-[10px] font-bold text-purple-600 uppercase">{t('pliegue_abdominal', 'Abdominal')}</label>
                       <input type="number" name="pliegueAbdominal" value={antropo.pliegueAbdominal || ''} onChange={handleAntropoChange} className="mt-1 w-full px-3 py-2 border border-purple-200 bg-purple-50/50 rounded-lg focus:ring-2 focus:ring-purple-500 outline-none" />
                     </div>
                   </>
@@ -4594,49 +4599,49 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
             {/* SECCIÓN 2: CIRCUNFERENCIAS Y DIÁMETROS */}
             <div className="bg-white p-5 rounded-2xl shadow-sm border border-gray-100">
               <div className="flex justify-between items-center mb-4">
-                <h3 className="text-sm font-black text-gray-400 uppercase tracking-widest">Circunferencias y Diámetros</h3>
+                <h3 className="text-sm font-black text-gray-400 uppercase tracking-widest">{t('antro_circ', 'Circunferencias y Diámetros')}</h3>
                 <button
                   onClick={() => handleExtrasChange('showISAK', !extras.showISAK)}
                   className={`text-[10px] font-black px-3 py-1 rounded-full border transition-all ${extras.showISAK ? 'bg-purple-600 text-white border-purple-600 shadow-md' : 'bg-gray-100 text-gray-500 border-gray-200 hover:bg-gray-200'}`}
                 >
-                  {extras.showISAK ? 'MÓDULO ISAK ACTIVO' : 'ACTIVAR MÓDULO ISAK'}
+                  {extras.showISAK ? t('isak_activo', 'MÓDULO ISAK ACTIVO') : t('isak_activar', 'ACTIVAR MÓDULO ISAK')}
                 </button>
               </div>
               <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                 <div>
-                  <label className="block text-[10px] font-bold text-gray-500 uppercase">Cintura (cm)</label>
+                  <label className="block text-[10px] font-bold text-gray-500 uppercase">{t('circ_cintura', 'Cintura (cm)')}</label>
                   <input type="number" name="circCintura" value={antropo.circCintura || ''} onChange={handleAntropoChange} className="mt-1 w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none" />
                 </div>
                 {/* Arreglo #15: la circunferencia de cadera ya se guardaba y
                     salía en el PDF, pero no tenía campo en el formulario. */}
                 <div>
-                  <label className="block text-[10px] font-bold text-gray-500 uppercase">Cadera (cm)</label>
+                  <label className="block text-[10px] font-bold text-gray-500 uppercase">{t('circ_cadera', 'Cadera (cm)')}</label>
                   <input type="number" name="circCadera" value={antropo.circCadera || ''} onChange={handleAntropoChange} className="mt-1 w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none" />
                 </div>
                 <div>
-                  <label className="block text-[10px] font-bold text-gray-500 uppercase">Brazo Relaj.</label>
+                  <label className="block text-[10px] font-bold text-gray-500 uppercase">{t('circ_brazo', 'Brazo Relaj.')}</label>
                   <input type="number" name="circBrazo" value={antropo.circBrazo || ''} onChange={handleAntropoChange} className="mt-1 w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none" />
                 </div>
                 <div>
-                  <label className="block text-[10px] font-bold text-gray-500 uppercase">D. Muñeca</label>
+                  <label className="block text-[10px] font-bold text-gray-500 uppercase">{t('diam_muneca', 'D. Muñeca')}</label>
                   <input type="number" name="diamMuneca" value={antropo.diamMuneca || ''} onChange={handleAntropoChange} className="mt-1 w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none" />
                 </div>
                 <div>
-                  <label className="block text-[10px] font-bold text-gray-500 uppercase">D. Fémur</label>
+                  <label className="block text-[10px] font-bold text-gray-500 uppercase">{t('diam_femur', 'D. Fémur')}</label>
                   <input type="number" name="diamFemur" value={antropo.diamFemur || ''} onChange={handleAntropoChange} className="mt-1 w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none" />
                 </div>
                 {extras.showISAK && (
                   <>
                     <div className="animate-in slide-in-from-top-2">
-                      <label className="block text-[10px] font-bold text-purple-600 uppercase">Brazo Flex.</label>
+                      <label className="block text-[10px] font-bold text-purple-600 uppercase">{t('circ_brazo_flex', 'Brazo Flex.')}</label>
                       <input type="number" name="circBrazoFlex" value={antropo.circBrazoFlex || ''} onChange={handleAntropoChange} className="mt-1 w-full px-3 py-2 border border-purple-200 bg-purple-50/50 rounded-lg focus:ring-2 focus:ring-purple-500 outline-none" />
                     </div>
                     <div className="animate-in slide-in-from-top-2">
-                      <label className="block text-[10px] font-bold text-purple-600 uppercase">C. Pantorrilla</label>
+                      <label className="block text-[10px] font-bold text-purple-600 uppercase">{t('circ_pantorrilla', 'C. Pantorrilla')}</label>
                       <input type="number" name="circPantorrilla" value={antropo.circPantorrilla || ''} onChange={handleAntropoChange} className="mt-1 w-full px-3 py-2 border border-purple-200 bg-purple-50/50 rounded-lg focus:ring-2 focus:ring-purple-500 outline-none" />
                     </div>
                     <div className="animate-in slide-in-from-top-2">
-                      <label className="block text-[10px] font-bold text-purple-600 uppercase">D. Húmero</label>
+                      <label className="block text-[10px] font-bold text-purple-600 uppercase">{t('diam_humero', 'D. Húmero')}</label>
                       <input type="number" name="diamHumero" value={antropo.diamHumero || ''} onChange={handleAntropoChange} className="mt-1 w-full px-3 py-2 border border-purple-200 bg-purple-50/50 rounded-lg focus:ring-2 focus:ring-purple-500 outline-none" />
                     </div>
                   </>
@@ -4648,25 +4653,25 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
           {/* PANEL DERECHO: RESULTADOS */}
           <div className="space-y-4">
             <div className="bg-emerald-600 p-5 rounded-3xl shadow-lg text-white">
-              <h3 className="text-xs font-black uppercase tracking-widest mb-4 opacity-80 text-center">Resultados Siri</h3>
+              <h3 className="text-xs font-black uppercase tracking-widest mb-4 opacity-80 text-center">{t('res_siri', 'Resultados Siri')}</h3>
               <div className="space-y-4">
                 <div className="bg-white/10 p-3 rounded-2xl backdrop-blur-sm border border-white/10 flex justify-between items-center">
-                  <span className="text-[10px] font-bold uppercase">Grasa Corporal</span>
+                  <span className="text-[10px] font-bold uppercase">{t('res_grasa', 'Grasa Corporal')}</span>
                   <span className="text-xl font-black">{!bodyComp.valida ? '—' : `${bodyComp.siriFat.toFixed(1)}%`}</span>
                 </div>
                 <div className="bg-white/10 p-3 rounded-2xl backdrop-blur-sm border border-white/10 flex justify-between items-center">
-                  <span className="text-[10px] font-bold uppercase">Masa Magra</span>
+                  <span className="text-[10px] font-bold uppercase">{t('res_masa_magra', 'Masa Magra')}</span>
                   <span className="text-xl font-black">{!bodyComp.valida ? '—' : `${bodyComp.leanMass.toFixed(1)}kg`}</span>
                 </div>
                 {(!bodyComp.valida || faltanDatosBase) && (
-                  <p className="text-[10px] font-bold text-emerald-50/90 text-center leading-snug">Captura peso y los 4 pliegues de Siri en esta pestaña (y edad, talla y género en Historia Clínica) para ver los resultados. Sin género no se calcula: no se asume ninguno.</p>
+                  <p className="text-[10px] font-bold text-emerald-50/90 text-center leading-snug">{t('res_faltan', 'Captura peso y los 4 pliegues de Siri en esta pestaña (y edad, talla y género en Historia Clínica) para ver los resultados. Sin género no se calcula: no se asume ninguno.')}</p>
                 )}
                 {/* Ronda 3 (#9): la simplificación de Durnin-Womersley se
                     avisa EN PANTALLA, no solo en el código: la densidad se
                     estima con los coeficientes de adulto joven para todas
                     las edades. */}
                 <p className="text-[10px] text-emerald-50/80 text-center leading-snug border-t border-white/15 pt-2">
-                  Nota: la densidad corporal se calcula con los coeficientes de Durnin-Womersley de adulto joven para todas las edades; en pacientes mayores, el % de grasa puede diferir del cálculo ajustado por edad.
+                  {t('nota_durnin', 'Nota: la densidad corporal se calcula con los coeficientes de Durnin-Womersley de adulto joven para todas las edades; en pacientes mayores, el % de grasa puede diferir del cálculo ajustado por edad.')}
                 </p>
               </div>
             </div>
@@ -4674,7 +4679,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
             {/* CARD DE SOMATOTIPO (Solo si ISAK está activo) */}
             {extras.showISAK && (
               <div className="bg-purple-600 p-5 rounded-3xl shadow-lg text-white animate-in zoom-in-95">
-                <h3 className="text-xs font-black uppercase tracking-widest mb-4 opacity-80 text-center">Somatotipo</h3>
+                <h3 className="text-xs font-black uppercase tracking-widest mb-4 opacity-80 text-center">{t('somatotipo', 'Somatotipo')}</h3>
                 <div className="grid grid-cols-3 gap-2">
                   <div className="bg-white/10 p-2 rounded-xl text-center">
                     <span className="block text-[8px] font-bold uppercase mb-1">Endo</span>
@@ -4692,13 +4697,13 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                 {/* Ronda 4 (punto 5): el método se declara en pantalla, con
                     el mismo estilo de nota que la de Durnin-Womersley. */}
                 <p className="text-[10px] text-purple-100/85 text-center leading-snug border-t border-white/15 pt-2 mt-3">
-                  Nota: la mesomorfia usa los perímetros de brazo y pantorrilla corregidos por sus pliegues (Heath-Carter). La endomorfia usa el pliegue supraespinal cuando está capturado; si falta, usa el suprailíaco como aproximación.
+                  {t('nota_somatotipo', 'Nota: la mesomorfia usa los perímetros de brazo y pantorrilla corregidos por sus pliegues (Heath-Carter). La endomorfia usa el pliegue supraespinal cuando está capturado; si falta, usa el suprailíaco como aproximación.')}
                 </p>
               </div>
             )}
 
             <div className="pt-4">
-              <NextButton nextTab="get" label="Cálculo de Energía" />
+              <NextButton nextTab="get" label={t('tab_energia', 'Cálculo de Energía')} />
             </div>
           </div>
         </div>
@@ -4709,17 +4714,17 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
   {/* RENDER GET CORREGIDO */ }
   const renderGET = () => (
     <div className="space-y-4 animate-in fade-in">
-      <h2 className="text-xl font-bold text-gray-800 border-b pb-2">Cálculo de Gasto Energético (GET)</h2>
+      <h2 className="text-xl font-bold text-gray-800 border-b pb-2">{t('get_titulo', 'Cálculo de Gasto Energético (GET)')}</h2>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
 
         {/* PANEL IZQUIERDO: CONFIGURACIÓN */}
         <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-100">
-          <h3 className="text-base font-semibold text-gray-700 mb-4">Ajustes de Ecuación</h3>
+          <h3 className="text-base font-semibold text-gray-700 mb-4">{t('get_ajustes', 'Ajustes de Ecuación')}</h3>
           <div className="space-y-4">
 
             {/* SELECTOR DE FÓRMULA (RECUPERADO) */}
             <div>
-              <label className="block text-xs font-bold text-gray-600 mb-2 uppercase tracking-wider">Fórmula Predictiva</label>
+              <label className="block text-xs font-bold text-gray-600 mb-2 uppercase tracking-wider">{t('get_formula', 'Fórmula Predictiva')}</label>
               <div className="flex space-x-6 text-sm">
                 <label className="flex items-center space-x-2 cursor-pointer group">
                   <input
@@ -4749,7 +4754,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
             {/* FACTOR DE ACTIVIDAD */}
             <div>
               <div className="flex justify-between items-center mb-1">
-                <label className="block text-xs font-bold text-gray-600 uppercase tracking-wider">Factor de Actividad Física (AF %)</label>
+                <label className="block text-xs font-bold text-gray-600 uppercase tracking-wider">{t('get_factor_af', 'Factor de Actividad Física (AF %)')}</label>
                 <span className="font-black text-emerald-600 text-sm">{energySettings.af || 0}%</span>
               </div>
               <input
@@ -4766,30 +4771,30 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                   y un toque lo aplica. La fórmula NO cambia (GET = GEB +
                   AF% + ETA% con los valores que el profesional elija). */}
               <p className="text-[11px] text-gray-500 font-medium leading-snug mt-1.5">
-                ¿Cómo es la vida de tu paciente? Toca su nivel y se aplica el % sugerido (es el extra sobre el metabolismo basal):
+                {t('get_guia_af', '¿Cómo es la vida de tu paciente? Toca su nivel y se aplica el % sugerido (es el extra sobre el metabolismo basal):')}
               </p>
               <div className="flex flex-wrap gap-1.5 mt-1.5">
                 {GUIA_NIVEL_AF.map(nivel => (
                   <button
                     key={nivel.nivel}
                     type="button"
-                    title={nivel.desc}
+                    title={t(nivel.claveD, nivel.desc)}
                     onClick={() => handleEnergyChange({ target: { name: 'af', value: String(nivel.valor) } })}
                     className={`px-2.5 py-1.5 rounded-full text-[11px] font-bold border transition-all ${Number(energySettings.af) === nivel.valor ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm' : 'bg-gray-50 text-gray-600 border-gray-200 hover:bg-emerald-50 hover:border-emerald-300'}`}
                   >
-                    {nivel.nivel} · {nivel.valor}%
+                    {t(nivel.claveN, nivel.nivel)} · {nivel.valor}%
                   </button>
                 ))}
               </div>
               <p className="text-[11px] text-gray-400 font-medium leading-snug mt-1">
-                {GUIA_NIVEL_AF.map(n => `${n.nivel}: ${n.desc}`).join(' · ')}
+                {GUIA_NIVEL_AF.map(n => `${t(n.claveN, n.nivel)}: ${t(n.claveD, n.desc)}`).join(' · ')}
               </p>
             </div>
 
             {/* ETA */}
             <div>
               <div className="flex justify-between items-center mb-1">
-                <label className="block text-xs font-bold text-gray-600 uppercase tracking-wider">Efecto Termogénico (ETA %)</label>
+                <label className="block text-xs font-bold text-gray-600 uppercase tracking-wider">{t('get_eta', 'Efecto Termogénico (ETA %)')}</label>
                 <span className="font-black text-emerald-600 text-sm">{energySettings.eta || 0}%</span>
               </div>
               <input
@@ -4802,7 +4807,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                 className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-emerald-500"
               />
               <p className="text-[11px] text-gray-500 font-medium leading-snug mt-1.5">
-                Es la energía que se gasta al digerir los alimentos. El valor habitual es 10%; sube cuando la dieta es alta en proteína:
+                {t('get_guia_eta', 'Es la energía que se gasta al digerir los alimentos. El valor habitual es 10%; sube cuando la dieta es alta en proteína:')}
               </p>
               <div className="flex flex-wrap gap-1.5 mt-1.5">
                 {GUIA_NIVEL_ETA.map(nivel => (
@@ -4812,7 +4817,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                     onClick={() => handleEnergyChange({ target: { name: 'eta', value: String(nivel.valor) } })}
                     className={`px-2.5 py-1.5 rounded-full text-[11px] font-bold border transition-all ${Number(energySettings.eta) === nivel.valor ? 'bg-orange-500 text-white border-orange-500 shadow-sm' : 'bg-gray-50 text-gray-600 border-gray-200 hover:bg-orange-50 hover:border-orange-300'}`}
                   >
-                    {nivel.nivel} · {nivel.valor}%
+                    {t(nivel.claveN, nivel.nivel)} · {nivel.valor}%
                   </button>
                 ))}
               </div>
@@ -4826,16 +4831,16 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
             <Calculator className="w-32 h-32" />
           </div>
 
-          <h3 className="text-sm font-bold text-slate-400 mb-6 uppercase tracking-widest relative z-10 border-b border-slate-800 pb-2">Resumen Calórico Objetivo</h3>
+          <h3 className="text-sm font-bold text-slate-400 mb-6 uppercase tracking-widest relative z-10 border-b border-slate-800 pb-2">{t('get_resumen', 'Resumen Calórico Objetivo')}</h3>
 
           <div className="space-y-4 relative z-10">
             <div className="flex justify-between items-center border-b border-slate-800 pb-2">
-              <span className="text-slate-400 font-medium">Metabolismo Basal (GEB)</span>
+              <span className="text-slate-400 font-medium">{t('get_geb', 'Metabolismo Basal (GEB)')}</span>
               <span className="font-black text-lg">{energy.geb.toFixed(0)} <small className="text-[10px] text-slate-500">kcal</small></span>
             </div>
 
             <div className="flex justify-between items-center border-b border-slate-800 pb-2">
-              <span className="text-slate-400 font-medium">Actividad (+{energySettings.af}%)</span>
+              <span className="text-slate-400 font-medium">{t('get_actividad', 'Actividad')} (+{energySettings.af}%)</span>
               <span className="font-bold text-blue-400">+{energy.afKcal.toFixed(0)} <small className="text-[10px] opacity-70">kcal</small></span>
             </div>
 
@@ -4846,7 +4851,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
 
             <div className="flex justify-between items-end pt-4">
               <div>
-                <span className="text-emerald-400 font-black text-xs uppercase tracking-tighter block">Meta Diaria</span>
+                <span className="text-emerald-400 font-black text-xs uppercase tracking-tighter block">{t('get_meta', 'Meta Diaria')}</span>
                 <span className="text-emerald-400 font-black text-4xl leading-none">
                   {energy.get.toFixed(0)}
                 </span>
@@ -4857,7 +4862,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
         </div>
 
       </div>
-      <NextButton nextTab="cuadro" label="Cuadro Dietosintético" />
+      <NextButton nextTab="cuadro" label={t('tab_cuadro', 'Cuadro Dietosintético')} />
     </div>
   );
 
@@ -4866,7 +4871,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
 
     return (
       <div className="space-y-4 animate-in fade-in">
-        <h2 className="text-xl font-bold text-gray-800 border-b pb-2">Cuadro Dietosintético y Equivalentes</h2>
+        <h2 className="text-xl font-bold text-gray-800 border-b pb-2">{t('cd_titulo', 'Cuadro Dietosintético y Equivalentes')}</h2>
 
         {/* 👇 1. ASISTENTE DE CUADRE (SOLO VISIBLE SI SHOWGUIDES ES TRUE) */}
         {showGuides && (
@@ -4876,14 +4881,14 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
             </div>
             <div className="flex-1 w-full">
               <label className="text-xs font-bold text-indigo-800 mb-1 block">
-                Asistente de Cuadre Automático
+                {t('cd_asistente', 'Asistente de Cuadre Automático')}
               </label>
               <input
                 type="text"
                 value={aiPortionsPromptModifier}
                 onChange={(e) => setAiPortionsPromptModifier(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && !isGeneratingPortions && handleGeneratePortionsAI()}
-                placeholder="Ej. Paciente vegetariano estricto, sin lácteos..."
+                placeholder={t('cd_ph', 'Ej. Paciente vegetariano estricto, sin lácteos...')}
                 className="w-full px-2 py-1.5 border border-indigo-200 rounded-md focus:ring-2 focus:ring-indigo-500 text-sm shadow-inner"
               />
             </div>
@@ -4893,7 +4898,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
               className="w-full md:w-auto flex items-center justify-center px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700 shadow-sm transition-all text-sm font-bold mt-2 md:mt-0"
             >
               {isGeneratingPortions ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Sparkles className="w-4 h-4 mr-2" />}
-              Cuadrar
+              {t('cd_cuadrar', 'Cuadrar')}
             </button>
           </div>
         )}
@@ -4901,9 +4906,9 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
         <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-100">
           <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-4 gap-3 border-b border-gray-100 pb-3">
             <div className="flex items-center">
-              <h3 className="text-base font-semibold text-gray-700 mr-3">Distribución de Macros</h3>
+              <h3 className="text-base font-semibold text-gray-700 mr-3">{t('cd_distribucion', 'Distribución de Macros')}</h3>
               <span className={`px-2 py-0.5 rounded-md text-xs font-bold ${sumPercents === 100 ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'}`}>
-                Total: {sumPercents}%
+                {t('cd_total', { defaultValue: 'Total: {{total}}%', total: sumPercents })}
               </span>
             </div>
 
@@ -4914,10 +4919,10 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                   onClick={handleGenerateMacrosAI}
                   disabled={isGeneratingMacros}
                   className="px-3 py-1.5 text-xs font-black bg-gradient-to-r from-emerald-500 to-teal-600 text-white hover:from-emerald-600 hover:to-teal-700 rounded-lg transition-colors shadow-sm active:scale-95 flex items-center disabled:opacity-70"
-                  title="Calcula los macros ideales usando la Historia Clínica, Observaciones y GET"
+                  title={t('cd_titulo_ia', 'Calcula los macros ideales usando la Historia Clínica, Observaciones y GET')}
                 >
                   {isGeneratingMacros ? <Loader2 className="w-3 h-3 mr-1.5 animate-spin" /> : <Sparkles className="w-3 h-3 mr-1.5" />}
-                  {isGeneratingMacros ? "Analizando perfil..." : "Sugerir con IA"}
+                  {isGeneratingMacros ? t('cd_analizando', 'Analizando perfil...') : t('cd_sugerir', 'Sugerir con IA')}
                 </button>
 
                 <div className="h-5 w-px bg-gray-200 hidden md:block mx-1"></div>
@@ -4931,7 +4936,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
           {/* INPUTS DE MACROS (Siempre visibles para trabajo manual) */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             <div className="bg-blue-50 p-3 rounded-xl border border-blue-100">
-              <label className="block text-xs font-bold text-blue-800 mb-1.5">Proteínas</label>
+              <label className="block text-xs font-bold text-blue-800 mb-1.5">{t('macro_proteinas', 'Proteínas')}</label>
               <div className="flex items-center space-x-1">
                 <input type="number" name="protPercent" value={macros.protPercent} onChange={handleMacroChange} className="w-16 px-2 py-1 text-center text-sm font-black border border-gray-300 rounded focus:ring-2 focus:ring-blue-500" />
                 <span className="text-xs font-bold text-blue-700">%</span>
@@ -4940,7 +4945,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
             </div>
 
             <div className="bg-amber-50 p-3 rounded-xl border border-amber-100">
-              <label className="block text-xs font-bold text-amber-800 mb-1.5">Lípidos</label>
+              <label className="block text-xs font-bold text-amber-800 mb-1.5">{t('macro_lipidos', 'Lípidos')}</label>
               <div className="flex items-center space-x-1">
                 <input type="number" name="lipPercent" value={macros.lipPercent} onChange={handleMacroChange} className="w-16 px-2 py-1 text-center text-sm font-black border border-gray-300 rounded focus:ring-2 focus:ring-amber-500" />
                 <span className="text-xs font-bold text-amber-700">%</span>
@@ -4949,7 +4954,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
             </div>
 
             <div className="bg-purple-50 p-3 rounded-xl border border-purple-100">
-              <label className="block text-xs font-bold text-purple-800 mb-1.5">Carbohidratos</label>
+              <label className="block text-xs font-bold text-purple-800 mb-1.5">{t('macro_carbohidratos', 'Carbohidratos')}</label>
               <div className="flex items-center space-x-1">
                 <input type="number" name="hcPercent" value={macros.hcPercent} onChange={handleMacroChange} className="w-16 px-2 py-1 text-center text-sm font-black border border-gray-300 rounded focus:ring-2 focus:ring-purple-500" />
                 <span className="text-xs font-bold text-purple-700">%</span>
@@ -4965,8 +4970,8 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
             <table className="w-full text-xs text-left">
               <thead className="text-gray-700 uppercase bg-gray-50 border-b">
                 <tr>
-                  <th className="px-2 py-2">Grupo de Alimento</th>
-                  <th className="px-2 py-2 w-20 text-center">Porciones</th>
+                  <th className="px-2 py-2">{t('th_grupo_alimento', 'Grupo de Alimento')}</th>
+                  <th className="px-2 py-2 w-20 text-center">{t('th_porciones', 'Porciones')}</th>
                   <th className="px-2 py-2 text-right">Kcal</th>
                   <th className="px-2 py-2 text-right">Prot</th>
                   <th className="px-2 py-2 text-right">Lip</th>
@@ -4990,7 +4995,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
             </table>
           </div>
         </div>
-        <NextButton nextTab="distribucion" label="Distribución de Menú" />
+        <NextButton nextTab="distribucion" label={t('tab_distribucion', 'Distribución de Menú')} />
       </div>
     );
   };
@@ -4998,7 +5003,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
   const renderDistribucion = () => {
     return (
       <div className="space-y-4 animate-in fade-in">
-        <h2 className="text-xl font-bold text-gray-800 border-b pb-2">Distribución de Equivalentes por Tiempo de Comida</h2>
+        <h2 className="text-xl font-bold text-gray-800 border-b pb-2">{t('dist_titulo', 'Distribución de Equivalentes por Tiempo de Comida')}</h2>
 
         {/* 👇 ASISTENTE DE ACOMODO (SOLO VISIBLE SI SHOWGUIDES ES TRUE) */}
         {showGuides && (
@@ -5008,14 +5013,14 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
             </div>
             <div className="flex-1 w-full">
               <label className="text-xs font-bold text-amber-800 mb-1 block">
-                Asistente de Acomodo de Menú
+                {t('dist_asistente', 'Asistente de Acomodo de Menú')}
               </label>
               <input
                 type="text"
                 value={aiDistributionPromptModifier}
                 onChange={(e) => setAiDistributionPromptModifier(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && !isGeneratingDistribution && handleGenerateDistributionAI()}
-                placeholder="Ej. Cena muy ligera, pan en la mañana..."
+                placeholder={t('dist_ph', 'Ej. Cena muy ligera, pan en la mañana...')}
                 className="w-full px-2 py-1.5 border border-amber-200 rounded-md focus:ring-2 focus:ring-amber-500 text-sm shadow-inner"
               />
             </div>
@@ -5025,7 +5030,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
               className="w-full md:w-auto flex items-center justify-center px-4 py-2 bg-amber-600 text-white rounded-md hover:bg-amber-700 shadow-sm transition-all text-sm font-bold mt-2 md:mt-0"
             >
               {isGeneratingDistribution ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Sparkles className="w-4 h-4 mr-2" />}
-              Distribuir
+              {t('dist_distribuir', 'Distribuir')}
             </button>
           </div>
         )}
@@ -5036,14 +5041,14 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
             <table className="w-full text-xs text-left">
               <thead className="text-gray-700 uppercase bg-gray-50 border-b">
                 <tr>
-                  <th className="px-2 py-1.5">Grupo</th>
-                  <th className="px-2 py-1.5 text-center bg-gray-100">Total</th>
-                  <th className="px-1 py-1.5 text-center">Desayuno</th>
+                  <th className="px-2 py-1.5">{t('th_grupo', 'Grupo')}</th>
+                  <th className="px-2 py-1.5 text-center bg-gray-100">{t('th_total', 'Total')}</th>
+                  <th className="px-1 py-1.5 text-center">{t('th_desayuno', 'Desayuno')}</th>
                   <th className="px-1 py-1.5 text-center">Col 1</th>
-                  <th className="px-1 py-1.5 text-center">Comida</th>
+                  <th className="px-1 py-1.5 text-center">{t('th_comida', 'Comida')}</th>
                   <th className="px-1 py-1.5 text-center">Col 2</th>
-                  <th className="px-1 py-1.5 text-center">Cena</th>
-                  <th className="px-2 py-1.5 text-center bg-gray-100">Resto</th>
+                  <th className="px-1 py-1.5 text-center">{t('th_cena', 'Cena')}</th>
+                  <th className="px-2 py-1.5 text-center bg-gray-100">{t('th_resto', 'Resto')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -5076,7 +5081,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                         <input type="number" min="0" step="0.5" value={distribution[key].cen || ''} onChange={(e) => handleDistributionChange(key, 'cen', e.target.value)} className="w-12 p-0.5 border text-center mx-auto block rounded focus:ring-emerald-500" />
                       </td>
                       <td className={`px-2 py-1 text-center font-bold bg-gray-50 ${remaining === 0 ? 'text-emerald-600' : remaining < 0 ? 'text-red-500' : 'text-amber-500'}`}>
-                        {remaining !== 0 ? (remaining > 0 ? `Falta ${remaining}` : `Sobra ${Math.abs(remaining)}`) : 'OK'}
+                        {remaining !== 0 ? (remaining > 0 ? t('dist_falta', { defaultValue: 'Falta {{n}}', n: remaining }) : t('dist_sobra', { defaultValue: 'Sobra {{n}}', n: Math.abs(remaining) })) : 'OK'}
                       </td>
                     </tr>
                   )
@@ -5086,7 +5091,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
           </div>
         </div>
 
-        <NextButton nextTab="menu" label="Menú y Notas" />
+        <NextButton nextTab="menu" label={t('tab_menu', 'Menú y Notas')} />
       </div>
     );
   };
@@ -5095,7 +5100,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
     return (
       <div className="space-y-4 animate-in fade-in">
         <div className="border-b pb-2">
-          <h2 className="text-xl font-bold text-gray-800">Menú Sugerido y Notas</h2>
+          <h2 className="text-xl font-bold text-gray-800">{t('menu_titulo', 'Menú Sugerido y Notas')}</h2>
         </div>
 
         {/* 1. CALCULADORA DE SUPLEMENTOS */}
@@ -5104,11 +5109,11 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
             <div className="flex flex-col md:flex-row md:justify-between md:items-center mb-3 gap-3">
               <div>
                 <h3 className="text-base font-bold text-blue-800 flex items-center">
-                  <Zap className="w-4 h-4 mr-2 text-blue-600" fill="currentColor" /> Calculadora de Suplementos
+                  <Zap className="w-4 h-4 mr-2 text-blue-600" fill="currentColor" /> {t('menu_suple', 'Calculadora de Suplementos')}
                 </h3>
                 <div className="flex items-center mt-1 space-x-2">
                   <span className="text-[10px] bg-blue-100 text-blue-800 px-2 py-0.5 rounded font-bold border border-blue-200">
-                    {patient.peso ? `Peso Base: ${patient.peso} kg` : 'Peso sin capturar'}
+                    {patient.peso ? t('menu_peso_base', { defaultValue: 'Peso Base: {{peso}} kg', peso: patient.peso }) : t('menu_peso_sin', 'Peso sin capturar')}
                   </span>
                 </div>
               </div>
@@ -5118,7 +5123,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                 className="flex items-center justify-center px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-bold hover:bg-blue-700 disabled:bg-blue-300 transition-colors shadow-sm w-full md:w-auto shrink-0"
               >
                 {isGeneratingSupplements ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Sparkles className="w-4 h-4 mr-2" />}
-                Calcular Dosis (IA)
+                {t('menu_calcular_dosis', 'Calcular Dosis (IA)')}
               </button>
             </div>
             <textarea
@@ -5126,7 +5131,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
               value={patient.suplementos || ''}
               onChange={handlePatientChange}
               className="w-full flex-1 p-2 text-sm border border-blue-200 rounded-md focus:ring-blue-500 focus:border-blue-500 resize-none min-h-[60px] bg-white shadow-inner font-medium text-gray-800"
-              placeholder="Sugerencias de suplementación..."
+              placeholder={t('ph_suplementos', 'Sugerencias de suplementación...')}
             ></textarea>
           </div>
         )}
@@ -5142,10 +5147,10 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
               <div className="flex-1 w-full flex flex-col gap-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <label className="text-xs font-bold text-emerald-800">¿Opciones?</label>
+                    <label className="text-xs font-bold text-emerald-800">{t('menu_opciones', '¿Opciones?')}</label>
                     <div className="flex gap-2">
-                      <button onClick={() => setMenuOptionsCount(1)} className={`px-3 py-1 rounded-md text-xs font-bold transition-colors border ${menuOptionsCount === 1 ? 'bg-emerald-600 text-white border-emerald-700' : 'bg-white text-emerald-700 border-emerald-200'}`}>1 Opción</button>
-                      <button onClick={() => setMenuOptionsCount(2)} className={`px-3 py-1 rounded-md text-xs font-bold transition-colors border ${menuOptionsCount === 2 ? 'bg-emerald-600 text-white border-emerald-700' : 'bg-white text-emerald-700 border-emerald-200'}`}>2 Opciones</button>
+                      <button onClick={() => setMenuOptionsCount(1)} className={`px-3 py-1 rounded-md text-xs font-bold transition-colors border ${menuOptionsCount === 1 ? 'bg-emerald-600 text-white border-emerald-700' : 'bg-white text-emerald-700 border-emerald-200'}`}>{t('menu_opcion1', '1 Opción')}</button>
+                      <button onClick={() => setMenuOptionsCount(2)} className={`px-3 py-1 rounded-md text-xs font-bold transition-colors border ${menuOptionsCount === 2 ? 'bg-emerald-600 text-white border-emerald-700' : 'bg-white text-emerald-700 border-emerald-200'}`}>{t('menu_opcion2', '2 Opciones')}</button>
                     </div>
                   </div>
                 </div>
@@ -5159,7 +5164,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                     }}
                     className="px-2 py-1 bg-indigo-100 border border-indigo-300 text-indigo-800 hover:bg-indigo-200 rounded-md text-[10px] font-black shadow-sm flex items-center gap-1"
                   >
-                    <UserCircle2 className="w-3 h-3" /> Importar Perfil
+                    <UserCircle2 className="w-3 h-3" /> {t('menu_importar', 'Importar Perfil')}
                   </button>
 
                   {QUICK_PROMPTS.map((qp, idx) => (
@@ -5168,7 +5173,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                       onClick={() => addQuickPrompt(qp.text)}
                       className="px-2 py-1 bg-white border border-emerald-200 text-emerald-700 hover:bg-emerald-100 rounded-md text-[10px] font-bold shadow-sm"
                     >
-                      <span>{qp.icon}</span> {qp.label}
+                      <span>{qp.icon}</span> {t(qp.claveL, qp.label)}
                     </button>
                   ))}
                 </div>
@@ -5176,7 +5181,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                 <textarea
                   value={aiPromptModifier}
                   onChange={(e) => setAiPromptModifier(e.target.value)}
-                  placeholder="Instrucciones para la IA..."
+                  placeholder={t('ph_instrucciones_ia', 'Instrucciones para la IA...')}
                   className="w-full px-3 py-2 border border-emerald-200 rounded-md text-sm shadow-inner min-h-[80px] resize-none"
                 />
               </div>
@@ -5187,7 +5192,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                 className="w-full md:w-auto md:h-full flex items-center justify-center px-4 py-3 bg-gradient-to-r from-emerald-500 to-teal-600 text-white rounded-xl text-sm font-bold disabled:opacity-70 self-stretch"
               >
                 {isGeneratingMenu ? <Loader2 className="w-5 h-5 mr-2 animate-spin" /> : <Sparkles className="w-5 h-5 mr-2" />}
-                {isGeneratingMenu ? "Generando..." : "Generar Menú"}
+                {isGeneratingMenu ? t('menu_generando', 'Generando...') : t('menu_generar', 'Generar Menú')}
               </button>
             </div>
           </div>
@@ -5198,14 +5203,14 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
           <div className="bg-white p-4 rounded-xl shadow-sm border border-emerald-100 flex flex-col min-h-[250px] lg:h-[300px]">
             <div className="flex justify-between items-center mb-2 border-b border-emerald-100 pb-2">
               <h3 className="text-base font-bold text-emerald-800 flex items-center">
-                <Utensils className="w-4 h-4 mr-2" /> {menuOptionsCount === 2 ? 'Opción A' : 'Plan Detallado'}
+                <Utensils className="w-4 h-4 mr-2" /> {menuOptionsCount === 2 ? t('menu_opcion_a', 'Opción A') : t('menu_plan', 'Plan Detallado')}
               </h3>
               {showGuides && (
                 <button
                   onClick={() => { setLibType('menus'); setActiveLibFolder('KETO'); setShowLibModal(true); }}
                   className="px-2 py-1 bg-emerald-50 text-emerald-700 rounded-md text-[10px] font-black border border-emerald-200 shadow-sm"
                 >
-                  <FolderOpen className="w-3 h-3 mr-1" /> Mis Menús
+                  <FolderOpen className="w-3 h-3 mr-1" /> {t('menu_mis_menus', 'Mis Menús')}
                 </button>
               )}
             </div>
@@ -5219,7 +5224,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
           {(menuOptionsCount === 2 || menuText2) && (
             <div className="bg-white p-4 rounded-xl shadow-sm border border-teal-100 flex flex-col min-h-[250px] lg:h-[300px]">
               <h3 className="text-base font-bold text-teal-800 mb-2 flex items-center">
-                <Utensils className="w-4 h-4 mr-2" /> Opción B
+                <Utensils className="w-4 h-4 mr-2" /> {t('menu_opcion_b', 'Opción B')}
               </h3>
               <textarea
                 value={menuText2}
@@ -5234,14 +5239,14 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
         <div className="bg-white p-4 rounded-xl shadow-sm border border-blue-100 flex flex-col min-h-[100px] lg:h-[150px]">
           <div className="flex justify-between items-center mb-2 border-b border-blue-100 pb-2">
             <h3 className="text-base font-bold text-blue-800 flex items-center">
-              <FileText className="w-4 h-4 mr-2" /> Recomendaciones Generales
+              <FileText className="w-4 h-4 mr-2" /> {t('menu_recomendaciones', 'Recomendaciones Generales')}
             </h3>
             {showGuides && (
               <button
                 onClick={() => { setLibType('notas'); setActiveLibFolder('DIGESTIÓN'); setShowLibModal(true); }}
                 className="px-2 py-1 bg-blue-50 text-blue-700 rounded-md text-[10px] font-black border border-blue-200 shadow-sm"
               >
-                <BookOpen className="w-3 h-3 mr-1" /> Mis Notas
+                <BookOpen className="w-3 h-3 mr-1" /> {t('menu_mis_notas', 'Mis Notas')}
               </button>
             )}
           </div>
@@ -5249,7 +5254,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
             value={notesText}
             onChange={(e) => setNotesText(e.target.value)}
             className="w-full flex-1 p-2 border border-blue-200 rounded-md text-sm font-medium text-gray-900 leading-relaxed shadow-inner resize-none"
-            placeholder="Ej. Tomar 2 litros de agua al día..."
+            placeholder={t('ph_recomendaciones', 'Ej. Tomar 2 litros de agua al día...')}
           ></textarea>
         </div>
 
@@ -5257,7 +5262,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
         <div className="bg-orange-50/50 p-4 rounded-xl border border-orange-100 flex flex-col gap-3 shadow-sm">
           <div className="flex justify-between items-center mb-1">
             <h3 className="text-base font-bold text-orange-800 flex items-center gap-2">
-              <ShoppingCart className="w-4 h-4 mr-2" /> Lista de Compras
+              <ShoppingCart className="w-4 h-4 mr-2" /> {t('menu_lista', 'Lista de Compras')}
             </h3>
             {showGuides && (
               <button
@@ -5269,7 +5274,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                 className="flex items-center px-3 py-1.5 rounded-md text-xs font-bold bg-orange-100 text-orange-800 hover:bg-orange-200 border border-orange-200"
               >
                 {isGeneratingGroceryList ? <Loader2 className="w-3 h-3 mr-1.5 animate-spin" /> : <Sparkles className="w-3 h-3 mr-1.5" />}
-                Extraer del Menú
+                {t('menu_extraer', 'Extraer del Menú')}
               </button>
             )}
           </div>
@@ -5279,7 +5284,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                 value={groceryListText}
                 onChange={(e) => setGroceryListText(e.target.value)}
                 className="w-full flex-1 p-2 border border-orange-100 rounded-md text-sm font-medium text-gray-900 shadow-inner resize-none"
-                placeholder="Ingredientes..."
+                placeholder={t('ph_ingredientes', 'Ingredientes...')}
               ></textarea>
             </div>
             {(menuOptionsCount === 2 && menuText2) && (
@@ -5288,7 +5293,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                   value={groceryListText2}
                   onChange={(e) => setGroceryListText2(e.target.value)}
                   className="w-full flex-1 p-2 border border-orange-100 rounded-md text-sm font-medium text-gray-900 shadow-inner resize-none"
-                  placeholder="Ingredientes Opción B..."
+                  placeholder={t('ph_ingredientes_b', 'Ingredientes Opción B...')}
                 ></textarea>
               </div>
             )}
@@ -5297,9 +5302,9 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
 
         {/* 6. BOTONES FINALES (GUARDAR/PDF) */}
         <div className="mt-4 flex flex-col md:flex-row justify-end space-y-2 md:space-y-0 md:space-x-3 border-t pt-4">
-          <button onClick={() => setShowExportModal(true)} className="flex items-center justify-center px-4 py-2 bg-gray-100 text-gray-800 rounded-lg text-sm font-bold border border-gray-300 shadow-sm"><Download className="w-4 h-4 mr-2" /> Exportar registros</button>
-          <button onClick={handleDownloadPDF} disabled={isGeneratingPDF} className="flex items-center justify-center px-4 py-2 bg-emerald-100 text-emerald-800 rounded-lg text-sm font-bold border border-emerald-300 shadow-sm">{isGeneratingPDF ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Download className="w-4 h-4 mr-2" />} Descargar PDF</button>
-          <button onClick={handleSave} disabled={isSaving} className="flex items-center justify-center px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-bold shadow-sm">{isSaving ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Save className="w-4 h-4 mr-2" />} Guardar Paciente</button>
+          <button onClick={() => setShowExportModal(true)} className="flex items-center justify-center px-4 py-2 bg-gray-100 text-gray-800 rounded-lg text-sm font-bold border border-gray-300 shadow-sm"><Download className="w-4 h-4 mr-2" /> {t('btn_exportar', 'Exportar registros')}</button>
+          <button onClick={handleDownloadPDF} disabled={isGeneratingPDF} className="flex items-center justify-center px-4 py-2 bg-emerald-100 text-emerald-800 rounded-lg text-sm font-bold border border-emerald-300 shadow-sm">{isGeneratingPDF ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Download className="w-4 h-4 mr-2" />} {t('btn_descargar_pdf', 'Descargar PDF')}</button>
+          <button onClick={handleSave} disabled={isSaving} className="flex items-center justify-center px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-bold shadow-sm">{isSaving ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Save className="w-4 h-4 mr-2" />} {t('btn_guardar_paciente', 'Guardar Paciente')}</button>
         </div>
       </div>
     );
@@ -5601,11 +5606,9 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                 <div className="w-12 h-12 bg-emerald-100 rounded-full flex items-center justify-center mx-auto mb-3 text-emerald-600">
                   <Lock className="w-6 h-6" />
                 </div>
-                <h3 className="text-lg font-bold text-gray-900">Crea tu NIP de bloqueo</h3>
+                <h3 className="text-lg font-bold text-gray-900">{t('nip_crea_titulo', 'Crea tu NIP de bloqueo')}</h3>
                 <p className="text-xs text-gray-500 mt-2 leading-relaxed">
-                  Es la primera vez que bloqueas en este dispositivo. Crea un NIP de 4 dígitos:
-                  con él desbloquearás la pantalla sin escribir tu correo y contraseña.
-                  Se guarda protegido (con hash), nunca en texto plano.
+                  {t('nip_crea_texto', 'Es la primera vez que bloqueas en este dispositivo. Crea un NIP de 4 dígitos: con él desbloquearás la pantalla sin escribir tu correo y contraseña. Se guarda protegido (con hash), nunca en texto plano.')}
                 </p>
               </div>
               <form onSubmit={handleCrearNipYBloquear} className="space-y-3">
@@ -5614,7 +5617,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                   inputMode="numeric"
                   autoComplete="new-password"
                   maxLength={4}
-                  placeholder="NIP de 4 dígitos"
+                  placeholder={t('nip_ph', 'NIP de 4 dígitos')}
                   className="w-full p-3 rounded-xl border-2 border-gray-100 bg-gray-50 text-center text-xl tracking-[0.5em] font-black"
                   value={nipNuevo}
                   onChange={e => setNipNuevo(e.target.value.replace(/\D/g, '').slice(0, 4))}
@@ -5625,17 +5628,17 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                   inputMode="numeric"
                   autoComplete="new-password"
                   maxLength={4}
-                  placeholder="Confirma tu NIP"
+                  placeholder={t('nip_ph_confirma', 'Confirma tu NIP')}
                   className="w-full p-3 rounded-xl border-2 border-gray-100 bg-gray-50 text-center text-xl tracking-[0.5em] font-black"
                   value={nipConfirmacion}
                   onChange={e => setNipConfirmacion(e.target.value.replace(/\D/g, '').slice(0, 4))}
                 />
                 {nipSetupError && <p className="text-red-500 text-[10px] font-bold text-center uppercase">{nipSetupError}</p>}
                 <button type="submit" className="w-full py-3 bg-emerald-600 text-white font-black rounded-xl hover:bg-emerald-700 transition-all">
-                  CREAR NIP Y BLOQUEAR
+                  {t('nip_crear_bloquear', 'CREAR NIP Y BLOQUEAR')}
                 </button>
                 <button type="button" onClick={() => setShowNipSetup(false)} className="w-full py-2 text-xs font-bold text-gray-400 hover:text-gray-600 transition-colors">
-                  Cancelar
+                  {t('ui_cancelar', 'Cancelar')}
                 </button>
               </form>
             </div>
@@ -5647,7 +5650,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
             <div className="bg-white rounded-xl p-6 max-w-md w-full shadow-2xl animate-in zoom-in-95">
               <div className="flex items-center text-amber-600 mb-4">
                 <ShieldQuestion className="w-6 h-6 mr-2" />
-                <h3 className="text-lg font-bold text-gray-900">Aviso</h3>
+                <h3 className="text-lg font-bold text-gray-900">{t('ui_aviso', 'Aviso')}</h3>
               </div>
               <p className="text-gray-700 mb-6 font-medium leading-relaxed">{alertMessage}</p>
               <div className="flex justify-end">
@@ -5655,7 +5658,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                   onClick={() => setAlertMessage('')}
                   className="px-5 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 font-bold transition-colors"
                 >
-                  Entendido
+                  {t('ui_entendido', 'Entendido')}
                 </button>
               </div>
             </div>
@@ -5669,7 +5672,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
               <Activity className="w-5 h-5" />
             </div>
             <h1 className="text-lg font-bold tracking-wider">NUTRI <span className="text-emerald-300">HEALTH</span></h1>
-            <p className="text-emerald-200 text-[10px] mt-1">Expediente Clínico</p>
+            <p className="text-emerald-200 text-[10px] mt-1">{t('marca_expediente', 'Expediente Clínico')}</p>
           </div>
 
           <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
@@ -5692,13 +5695,13 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
 
           <div className="p-3 border-t border-emerald-700/50 space-y-2 overflow-y-auto max-h-64">
             <div className="grid grid-cols-3 gap-2">
-              <button onClick={() => { setShowHelpModal(true); setHelpView('selection'); setIsMobileMenuOpen(false); }} title="Ayuda y Guías" className="flex flex-col items-center justify-center p-2 bg-emerald-800 hover:bg-emerald-700 border border-emerald-600/50 rounded-lg transition-colors text-[10px] font-medium text-emerald-100">
+              <button onClick={() => { setShowHelpModal(true); setHelpView('selection'); setIsMobileMenuOpen(false); }} title={t('titulo_ayuda_guias', 'Ayuda y Guías')} className="flex flex-col items-center justify-center p-2 bg-emerald-800 hover:bg-emerald-700 border border-emerald-600/50 rounded-lg transition-colors text-[10px] font-medium text-emerald-100">
                 <ShieldQuestion className="w-4 h-4 mb-1 text-emerald-300" fill="rgba(16, 185, 129, 0.2)" /> {t('ui_ayuda', 'Ayuda')}
               </button>
-              <button onClick={() => { setShowExportModal(true); setIsMobileMenuOpen(false); }} title="Exportar registros de pacientes" className="flex flex-col items-center justify-center p-2 bg-teal-800 hover:bg-teal-700 border border-teal-600/50 rounded-lg transition-colors text-[10px] font-medium text-teal-100">
+              <button onClick={() => { setShowExportModal(true); setIsMobileMenuOpen(false); }} title={t('titulo_exportar_registros', 'Exportar registros de pacientes')} className="flex flex-col items-center justify-center p-2 bg-teal-800 hover:bg-teal-700 border border-teal-600/50 rounded-lg transition-colors text-[10px] font-medium text-teal-100">
                 <Database className="w-4 h-4 mb-1 text-teal-300" /> {t('ui_exportar', 'Exportar')}
               </button>
-              <button onClick={handleDownloadPDF} disabled={isGeneratingPDF} title="Descargar PDF" className="flex flex-col items-center justify-center p-2 bg-emerald-100 text-emerald-800 hover:bg-emerald-200 disabled:bg-emerald-50 rounded-lg transition-colors text-[10px] font-bold">
+              <button onClick={handleDownloadPDF} disabled={isGeneratingPDF} title={t('btn_descargar_pdf', 'Descargar PDF')} className="flex flex-col items-center justify-center p-2 bg-emerald-100 text-emerald-800 hover:bg-emerald-200 disabled:bg-emerald-50 rounded-lg transition-colors text-[10px] font-bold">
                 {isGeneratingPDF ? <Loader2 className="w-4 h-4 mb-1 animate-spin" /> : <Download className="w-4 h-4 mb-1" />} PDF
               </button>
             </div>
@@ -5713,16 +5716,16 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
               <button
                 onClick={() => { if (!hasPlusPlan) { setShowPlusInfo(true); } else { setExpandedTool('recipes'); setIsRightDrawerOpen(true); } setIsMobileMenuOpen(false); }}
                 className="flex items-center justify-center px-2 py-1.5 bg-rose-700/80 hover:bg-rose-600 rounded-lg transition-colors text-[11px] font-bold"
-                title="Mi Recetario"
+                title={t('titulo_mi_recetario', 'Mi Recetario')}
               >
-                <Bookmark className="w-3 h-3 mr-1.5" /> Recetario
+                <Bookmark className="w-3 h-3 mr-1.5" /> {t('btn_recetario', 'Recetario')}
               </button>
               <button
                 onClick={() => { setLibType('menus'); setShowLibModal(true); setIsMobileMenuOpen(false); }}
                 className="flex items-center justify-center px-2 py-1.5 bg-emerald-700 hover:bg-emerald-600 rounded-lg transition-colors text-[11px] font-bold"
-                title="Biblioteca de menús y notas"
+                title={t('titulo_biblioteca', 'Biblioteca de menús y notas')}
               >
-                <BookOpen className="w-3 h-3 mr-1.5" /> Biblioteca
+                <BookOpen className="w-3 h-3 mr-1.5" /> {t('btn_biblioteca', 'Biblioteca')}
               </button>
             </div>
             <button onClick={handleSave} disabled={isSaving} className="w-full flex items-center justify-center px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 disabled:bg-emerald-400 rounded-lg transition-colors text-sm font-medium">
@@ -5745,7 +5748,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
         {showSaveMessage && (
           <div className="fixed top-4 right-4 sm:top-6 sm:right-6 z-50 bg-emerald-100 border border-emerald-400 text-emerald-800 px-6 py-4 rounded-xl shadow-lg flex items-center animate-in fade-in slide-in-from-top-5 max-w-[calc(100vw-2rem)]">
             <CheckCircle className="w-6 h-6 mr-3 text-emerald-600" />
-            <span className="font-medium text-lg">¡Guardado exitosamente!</span>
+            <span className="font-medium text-lg">{t('toast_guardado', '¡Guardado exitosamente!')}</span>
           </div>
         )}
 
@@ -5753,8 +5756,8 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
           <div className="fixed top-4 right-4 sm:top-6 sm:right-6 z-[99999] bg-blue-100 border border-blue-400 text-blue-800 px-4 py-3 rounded-xl shadow-lg flex items-center animate-in fade-in slide-in-from-top-5 max-w-[min(24rem,calc(100vw-2rem))]">
             <Maximize className="w-6 h-6 mr-3 text-blue-600 shrink-0" />
             <span className="font-medium text-xs">
-              <strong>Modo expandido.</strong><br />
-              Maximiza tu navegador manualmente (cuadro superior derecho) para cubrir toda la pantalla.
+              <strong>{t('fs_titulo', 'Modo expandido.')}</strong><br />
+              {t('fs_texto', 'Maximiza tu navegador manualmente (cuadro superior derecho) para cubrir toda la pantalla.')}
             </span>
           </div>
         )}
@@ -5764,25 +5767,25 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
         {reagendarTarget && (
           <div className="fixed inset-0 bg-black/50 z-[75] flex items-center justify-center animate-in fade-in px-4">
             <div className="bg-white rounded-xl p-5 max-w-sm w-full shadow-xl">
-              <h3 className="text-lg font-bold text-gray-800 mb-1">Reagendar cita</h3>
+              <h3 className="text-lg font-bold text-gray-800 mb-1">{t('reag_titulo', 'Reagendar cita')}</h3>
               <p className="text-sm text-gray-600 mb-4">
-                Paciente: <strong>{reagendarTarget.Nombre || reagendarTarget.nombre || 'Paciente'}</strong> · {formatExpedienteId(folioDeRegistro(reagendarTarget))}
+                {t('reag_paciente', 'Paciente:')} <strong>{reagendarTarget.Nombre || reagendarTarget.nombre || t('alt_paciente', 'Paciente')}</strong> · {formatExpedienteId(folioDeRegistro(reagendarTarget))}
               </p>
               <div className="grid grid-cols-2 gap-3 mb-4">
                 <div>
-                  <label className="block text-xs font-bold text-gray-500 mb-1">Nueva fecha</label>
+                  <label className="block text-xs font-bold text-gray-500 mb-1">{t('reag_fecha', 'Nueva fecha')}</label>
                   <input type="date" value={reagFecha} onChange={(e) => setReagFecha(e.target.value)} className="w-full p-2.5 border border-gray-300 rounded-lg text-sm" />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-gray-500 mb-1">Nueva hora</label>
+                  <label className="block text-xs font-bold text-gray-500 mb-1">{t('reag_hora', 'Nueva hora')}</label>
                   <input type="time" value={reagHora} onChange={(e) => setReagHora(e.target.value)} className="w-full p-2.5 border border-gray-300 rounded-lg text-sm" />
                 </div>
               </div>
               <div className="flex flex-col gap-2">
                 <button onClick={confirmarReagendar} disabled={isReagendando} className="w-full px-4 py-2.5 bg-purple-600 text-white rounded-lg text-sm font-bold disabled:opacity-60">
-                  {isReagendando ? 'Guardando…' : 'Guardar nueva cita'}
+                  {isReagendando ? t('reag_guardando', 'Guardando…') : t('reag_guardar', 'Guardar nueva cita')}
                 </button>
-                <button onClick={() => setReagendarTarget(null)} className="w-full px-4 py-2.5 bg-white border border-gray-300 text-gray-700 rounded-lg text-sm font-bold">Cancelar</button>
+                <button onClick={() => setReagendarTarget(null)} className="w-full px-4 py-2.5 bg-white border border-gray-300 text-gray-700 rounded-lg text-sm font-bold">{t('ui_cancelar', 'Cancelar')}</button>
               </div>
             </div>
           </div>
@@ -5794,17 +5797,17 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
             <div className="bg-white rounded-xl p-5 max-w-sm w-full shadow-xl max-h-[92vh] overflow-y-auto">
               <div className="flex justify-between items-center mb-3 border-b pb-2">
                 <h3 className="text-lg font-bold text-gray-800 flex items-center">
-                  <DollarSign className="w-5 h-5 mr-2 text-green-600" /> Finanzas y Cobranza
+                  <DollarSign className="w-5 h-5 mr-2 text-green-600" /> {t('fin_titulo', 'Finanzas y Cobranza')}
                 </h3>
                 <button onClick={() => setShowFinanceModal(false)} className="text-gray-400 hover:text-gray-600 transition-colors">
                   <X className="w-5 h-5" />
                 </button>
               </div>
-              <p className="text-xs text-gray-600 mb-4">Registra el pago de esta consulta para {patient.nombre || 'el paciente actual'}.</p>
+              <p className="text-xs text-gray-600 mb-4">{t('fin_registra', { defaultValue: 'Registra el pago de esta consulta para {{nombre}}.', nombre: patient.nombre || t('fin_paciente_actual', 'el paciente actual') })}</p>
 
               <div className="space-y-3">
                 <div>
-                  <label className="block text-xs font-bold text-gray-700 mb-1">Monto (MXN)</label>
+                  <label className="block text-xs font-bold text-gray-700 mb-1">{t('fin_monto', 'Monto (MXN)')}</label>
                   <div className="relative">
                     <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
                       <span className="text-gray-500 sm:text-sm">$</span>
@@ -5821,37 +5824,37 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs font-bold text-gray-700 mb-1">Método</label>
+                    <label className="block text-xs font-bold text-gray-700 mb-1">{t('fin_metodo', 'Método')}</label>
                     <select
                       value={extras.finance?.metodo || 'Efectivo'}
                       onChange={(e) => handleExtrasChange('finance', { ...extras.finance, metodo: e.target.value })}
                       className="w-full p-2 border border-gray-300 rounded-lg focus:ring-green-500 text-xs shadow-inner"
                     >
-                      <option value="Efectivo">Efectivo</option>
-                      <option value="Transferencia">Transferencia</option>
-                      <option value="Tarjeta">Tarjeta</option>
+                      <option value="Efectivo">{t('fin_efectivo', 'Efectivo')}</option>
+                      <option value="Transferencia">{t('fin_transferencia', 'Transferencia')}</option>
+                      <option value="Tarjeta">{t('fin_tarjeta', 'Tarjeta')}</option>
                     </select>
                   </div>
                   <div>
-                    <label className="block text-xs font-bold text-gray-700 mb-1">Estado</label>
+                    <label className="block text-xs font-bold text-gray-700 mb-1">{t('fin_estado', 'Estado')}</label>
                     <select
                       value={extras.finance?.estado || 'Pagado'}
                       onChange={(e) => handleExtrasChange('finance', { ...extras.finance, estado: e.target.value })}
                       className="w-full p-2 border border-gray-300 rounded-lg focus:ring-green-500 text-xs shadow-inner"
                     >
-                      <option value="Pagado">✅ Pagado</option>
-                      <option value="Pendiente">⏳ Pendiente</option>
+                      <option value="Pagado">{t('fin_pagado', '✅ Pagado')}</option>
+                      <option value="Pendiente">{t('fin_pendiente', '⏳ Pendiente')}</option>
                     </select>
                   </div>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-gray-700 mb-1">Notas / Concepto</label>
+                  <label className="block text-xs font-bold text-gray-700 mb-1">{t('fin_notas', 'Notas / Concepto')}</label>
                   <textarea
                     value={extras.finance?.notas || ''}
                     onChange={(e) => handleExtrasChange('finance', { ...extras.finance, notas: e.target.value })}
                     className="w-full p-2 border border-gray-300 rounded-lg focus:ring-green-500 text-xs shadow-inner resize-none h-16"
-                    placeholder="Ej. Pago correspondiente al mes de marzo..."
+                    placeholder={t('fin_ph', 'Ej. Pago correspondiente al mes de marzo...')}
                   />
                 </div>
               </div>
@@ -5861,13 +5864,13 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                     cobro junto con todo el expediente (antes solo cerraba
                     el modal y el cobro se perdía si no se guardaba el
                     paciente desde otro botón). */}
-                <p className="text-[11px] text-gray-500 mb-2">Al tocar «Guardar cobro» se guarda el cobro junto con todo el expediente del paciente, en ese momento.</p>
+                <p className="text-[11px] text-gray-500 mb-2">{t('fin_nota', 'Al tocar «Guardar cobro» se guarda el cobro junto con todo el expediente del paciente, en ese momento.')}</p>
                 <button
                   onClick={async () => { const ok = await handleSave(); if (ok) setShowFinanceModal(false); }}
                   disabled={isSaving}
                   className="w-full px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:opacity-60 text-sm font-bold flex justify-center items-center shadow-sm transition-colors"
                 >
-                  {isSaving ? 'Guardando…' : t('ui_guardar_cobro', 'Guardar cobro')}
+                  {isSaving ? t('reag_guardando', 'Guardando…') : t('ui_guardar_cobro', 'Guardar cobro')}
                 </button>
               </div>
             </div>
@@ -5880,21 +5883,21 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
         {showSaveValidation && (
           <div className="fixed inset-0 bg-black/50 z-[80] flex items-center justify-center animate-in fade-in px-4">
             <div className="bg-white rounded-xl p-5 max-w-sm w-full shadow-xl">
-              <h3 className="text-lg font-bold text-gray-800 mb-2">Faltan datos base</h3>
+              <h3 className="text-lg font-bold text-gray-800 mb-2">{t('val_titulo', 'Faltan datos base')}</h3>
               <p className="text-sm text-gray-600 mb-3">
-                A esta consulta le falta: <strong>{[
-                  (patient.peso === '' || patient.peso === null || patient.peso === undefined) ? 'peso' : null,
-                  (patient.talla === '' || patient.talla === null || patient.talla === undefined) ? 'talla' : null,
-                  (patient.edad === '' || patient.edad === null || patient.edad === undefined) ? 'edad' : null,
-                  !patient.genero ? 'género' : null
+                {t('val_falta', 'A esta consulta le falta:')} <strong>{[
+                  (patient.peso === '' || patient.peso === null || patient.peso === undefined) ? t('val_peso', 'peso') : null,
+                  (patient.talla === '' || patient.talla === null || patient.talla === undefined) ? t('val_talla', 'talla') : null,
+                  (patient.edad === '' || patient.edad === null || patient.edad === undefined) ? t('val_edad', 'edad') : null,
+                  !patient.genero ? t('val_genero', 'género') : null
                 ].filter(Boolean).join(', ')}</strong>.
               </p>
               <p className="text-sm text-gray-600 mb-4">
-                Sin esos datos no se puede calcular la energía{!bodyComp.valida ? ' ni la composición corporal: ambos quedarán como «sin capturar» en el expediente' : ''}. Puedes completar los datos o guardar de todos modos.
+                {t('val_sin1', 'Sin esos datos no se puede calcular la energía')}{!bodyComp.valida ? t('val_sin2', ' ni la composición corporal: ambos quedarán como «sin capturar» en el expediente') : ''}{t('val_sin3', '. Puedes completar los datos o guardar de todos modos.')}
               </p>
               <div className="flex flex-col gap-2">
-                <button onClick={() => setShowSaveValidation(false)} className="w-full px-4 py-2.5 bg-emerald-600 text-white rounded-lg text-sm font-bold">Completar los datos</button>
-                <button onClick={async () => { setShowSaveValidation(false); await handleSave(true); }} className="w-full px-4 py-2.5 bg-white border border-gray-300 text-gray-700 rounded-lg text-sm font-bold">Guardar de todos modos</button>
+                <button onClick={() => setShowSaveValidation(false)} className="w-full px-4 py-2.5 bg-emerald-600 text-white rounded-lg text-sm font-bold">{t('val_completar', 'Completar los datos')}</button>
+                <button onClick={async () => { setShowSaveValidation(false); await handleSave(true); }} className="w-full px-4 py-2.5 bg-white border border-gray-300 text-gray-700 rounded-lg text-sm font-bold">{t('val_guardar_igual', 'Guardar de todos modos')}</button>
               </div>
             </div>
           </div>
@@ -5905,33 +5908,33 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
           <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center animate-in fade-in px-4">
             <div className="bg-white rounded-xl p-5 max-w-lg w-full shadow-xl max-h-[80vh] flex flex-col">
               <div className="flex justify-between items-center mb-3 border-b pb-2 shrink-0">
-                <h3 className="text-lg font-bold text-gray-800 flex items-center"><Database className="w-5 h-5 mr-2 text-indigo-600" /> Base de Datos de Plantillas</h3>
+                <h3 className="text-lg font-bold text-gray-800 flex items-center"><Database className="w-5 h-5 mr-2 text-indigo-600" /> {t('tpl_titulo', 'Base de Datos de Plantillas')}</h3>
                 <button onClick={() => setShowTemplatesModal(false)} className="text-gray-400 hover:text-gray-600 transition-colors"><X className="w-5 h-5" /></button>
               </div>
 
               <div className="mb-4 bg-indigo-50 p-3 rounded-lg border border-indigo-100 shrink-0">
-                <label className="block text-xs font-bold text-indigo-800 mb-1">Guardar cuadro y distribución actual</label>
+                <label className="block text-xs font-bold text-indigo-800 mb-1">{t('tpl_guardar_cuadro', 'Guardar cuadro y distribución actual')}</label>
                 <div className="flex space-x-2">
                   <input
                     type="text"
                     value={newTemplateName}
                     onChange={e => setNewTemplateName(e.target.value)}
-                    placeholder="Ej. Dieta 1500 kcal Baja en Carbos"
+                    placeholder={t('tpl_ph', 'Ej. Dieta 1500 kcal Baja en Carbos')}
                     className="flex-1 p-2 border border-indigo-200 rounded text-sm focus:ring-indigo-500 focus:border-indigo-500"
                   />
                   <button
                     onClick={handleSaveTemplate}
                     className="px-3 py-2 bg-indigo-600 text-white rounded text-sm font-bold hover:bg-indigo-700 transition-colors shadow-sm"
                   >
-                    Guardar
+                    {t('ui_guardar', 'Guardar')}
                   </button>
                 </div>
               </div>
 
               <div className="flex-1 overflow-y-auto pr-1">
-                <h4 className="text-xs font-bold text-gray-500 mb-2 uppercase tracking-wider">Tus Plantillas Guardadas</h4>
+                <h4 className="text-xs font-bold text-gray-500 mb-2 uppercase tracking-wider">{t('tpl_tus', 'Tus Plantillas Guardadas')}</h4>
                 {savedTemplates.length === 0 ? (
-                  <div className="text-center py-6 text-gray-400 border border-dashed border-gray-200 rounded-lg">No tienes plantillas guardadas en este dispositivo.</div>
+                  <div className="text-center py-6 text-gray-400 border border-dashed border-gray-200 rounded-lg">{t('tpl_vacio', 'No tienes plantillas guardadas en este dispositivo.')}</div>
                 ) : (
                   <div className="space-y-2">
                     {savedTemplates.map(tpl => (
@@ -5941,7 +5944,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                           <p className="text-[10px] text-gray-500">{tpl.macros.protPercent}% Prot | {tpl.macros.lipPercent}% Lip | {tpl.macros.hcPercent}% HC</p>
                         </div>
                         <div className="flex space-x-1 shrink-0">
-                          <button onClick={() => handleLoadTemplate(tpl)} className="px-2 py-1 bg-indigo-100 text-indigo-700 rounded text-xs font-bold hover:bg-indigo-200 transition-colors shadow-sm">Cargar</button>
+                          <button onClick={() => handleLoadTemplate(tpl)} className="px-2 py-1 bg-indigo-100 text-indigo-700 rounded text-xs font-bold hover:bg-indigo-200 transition-colors shadow-sm">{t('tpl_cargar', 'Cargar')}</button>
                           <button onClick={() => handleDeleteTemplate(tpl.id)} className="px-2 py-1 bg-red-50 text-red-600 rounded text-xs hover:bg-red-100 transition-colors"><Trash2 className="w-3 h-3" /></button>
                         </div>
                       </div>
@@ -5952,7 +5955,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
 
               <div className="mt-4 pt-3 border-t flex justify-end shrink-0">
                 <button onClick={() => setShowTemplatesModal(false)} className="px-4 py-1.5 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 font-medium text-sm transition-colors">
-                  Cerrar
+                  {t('ui_cerrar', 'Cerrar')}
                 </button>
               </div>
             </div>
@@ -5967,17 +5970,17 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                 <h3 className="text-lg font-bold text-gray-800 flex items-center"><Settings className="w-5 h-5 mr-2 text-emerald-600" /> {t('aj_titulo', 'Configuración del Sistema')}</h3>
                 <button onClick={() => setShowSettingsModal(false)} className="text-gray-400 hover:text-gray-600 transition-colors"><X className="w-5 h-5" /></button>
               </div>
-              <p className="text-xs text-gray-600 mb-4">Personaliza tu entorno: tu nombre para los PDF, tu ubicación, tu tema y tu idioma. Tus ajustes se guardan en tu cuenta (y en este dispositivo), así te siguen cuando cambias de celular o computadora.</p>
+              <p className="text-xs text-gray-600 mb-4">{t('aj_intro', 'Personaliza tu entorno: tu nombre para los PDF, tu ubicación, tu tema y tu idioma. Tus ajustes se guardan en tu cuenta (y en este dispositivo), así te siguen cuando cambias de celular o computadora.')}</p>
 
               <div className="space-y-4 mb-4 max-h-[60vh] overflow-y-auto pr-2">
 
                 {/* INTERRUPTOR GLOBAL DE GUÍAS (MODO EXPERTO) */}
                 <div className="bg-emerald-50/50 p-4 rounded-xl border border-emerald-100 flex justify-between items-center mb-2">
                   <div>
-                    <h4 className="text-sm font-bold text-emerald-800">Modo Asistido (Botones de Guía)</h4>
+                    <h4 className="text-sm font-bold text-emerald-800">{t('aj_modo', 'Modo Asistido (Botones de Guía)')}</h4>
                     {/* Ronda 4 (punto 11): el interruptor dice QUÉ aparece
                         y qué desaparece, sin adivinar. */}
-                    <p className="text-[10px] text-gray-600 mt-0.5">Activado: dentro de cada pestaña ves los botones de guía, los textos de ayuda y los asistentes (IA y plantillas). Desactivado: todo eso desaparece y queda solo el formulario, limpio. Tus datos y tus cálculos no cambian.</p>
+                    <p className="text-[10px] text-gray-600 mt-0.5">{t('aj_modo_desc', 'Activado: dentro de cada pestaña ves los botones de guía, los textos de ayuda y los asistentes (IA y plantillas). Desactivado: todo eso desaparece y queda solo el formulario, limpio. Tus datos y tus cálculos no cambian.')}</p>
                   </div>
                   <label className="relative inline-flex items-center cursor-pointer">
                     <input
@@ -6029,7 +6032,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                     value={tempLocation}
                     onChange={(e) => setTempLocation(e.target.value)}
                     className="w-full p-2 border border-gray-300 rounded-lg focus:ring-emerald-500 text-sm shadow-inner"
-                    placeholder="Ej. Zapopan, Jalisco, México"
+                    placeholder={t('aj_ph_ubicacion', 'Ej. Zapopan, Jalisco, México')}
                   />
                   <datalist id="locations-list">
                     <option value="Guadalajara, Jalisco, México" />
@@ -6044,7 +6047,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                     <option value="Lima, Perú" />
                     <option value="Madrid, España" />
                   </datalist>
-                  <p className="text-[10px] text-gray-500 mt-1">Puedes escribir la ciudad, estado o país libremente, o seleccionar de la lista.</p>
+                  <p className="text-[10px] text-gray-500 mt-1">{t('aj_ubicacion_nota', 'Puedes escribir la ciudad, estado o país libremente, o seleccionar de la lista.')}</p>
                 </div>
                 {/* Ronda 4 (punto 10): la sección «Avanzado» con los
                     enlaces heredados de Google Sheets/Apps Script SALIÓ
@@ -6053,9 +6056,9 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                     la cuenta). El único enlace que queda es el del
                     formulario de pre-consulta, que sí usa el cliente. */}
                 <div>
-                  <label className="block text-xs font-bold text-gray-700 mb-1">URL Formulario Pre-Consulta (Ej. Google Forms)</label>
+                  <label className="block text-xs font-bold text-gray-700 mb-1">{t('aj_url', 'URL Formulario Pre-Consulta (Ej. Google Forms)')}</label>
                   <input type="text" value={tempOnboardingUrl} onChange={(e) => setTempOnboardingUrl(e.target.value)} className="w-full p-2 border border-gray-300 rounded-lg focus:ring-emerald-500 text-sm shadow-inner" placeholder="https://forms.gle/..." />
-                  <p className="text-[10px] text-gray-500 mt-1">Es el formulario que le compartes a tu paciente antes de su primera consulta. Opcional.</p>
+                  <p className="text-[10px] text-gray-500 mt-1">{t('aj_url_nota', 'Es el formulario que le compartes a tu paciente antes de su primera consulta. Opcional.')}</p>
                 </div>
               </div>
 
@@ -6076,31 +6079,31 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
               <div className="p-5 border-b border-gray-100 flex justify-between items-start shrink-0">
                 <div>
                   <h3 className="font-black text-lg text-gray-800 flex items-center gap-2">
-                    <Lock className="w-5 h-5 text-amber-500" /> Herramienta del Plan Plus
+                    <Lock className="w-5 h-5 text-amber-500" /> {t('plus_titulo', 'Herramienta del Plan Plus')}
                   </h3>
                   <p className="text-xs text-gray-500 font-medium mt-1">
-                    Esta herramienta es exclusiva del Plan Plus. Esto es lo que desbloqueas con el Plus:
+                    {t('plus_texto', 'Esta herramienta es exclusiva del Plan Plus. Esto es lo que desbloqueas con el Plus:')}
                   </p>
                 </div>
                 <button onClick={() => setShowPlusInfo(false)} className="p-2 hover:bg-gray-100 rounded-full shrink-0"><X className="w-5 h-5 text-gray-400" /></button>
               </div>
               <div className="p-5 overflow-y-auto">
                 <ul className="space-y-1.5 mb-5">
-                  {INCLUYE_PLUS_MURO.filter(item => item !== 'Todo lo del plan Estándar').map(item => (
-                    <li key={item} className="flex items-start gap-1.5 text-xs font-medium text-gray-600"><Check className="w-3.5 h-3.5 text-emerald-500 shrink-0 mt-0.5" /> {item}</li>
+                  {INCLUYE_PLUS_MURO.filter(item => item !== 'incp_todo').map(item => (
+                    <li key={item} className="flex items-start gap-1.5 text-xs font-medium text-gray-600"><Check className="w-3.5 h-3.5 text-emerald-500 shrink-0 mt-0.5" /> {t(item)}</li>
                   ))}
                 </ul>
                 <button
                   onClick={() => { setShowPlusInfo(false); setShowPlanesModal(true); }}
                   className="w-full text-center bg-emerald-600 text-white py-2.5 rounded-xl font-black text-sm hover:bg-emerald-700 transition shadow"
                 >
-                  Ver comparativa de planes
+                  {t('plus_ver_comparativa', 'Ver comparativa de planes')}
                 </button>
                 <button
                   onClick={() => setShowPlusInfo(false)}
                   className="w-full text-center py-2.5 mt-1 text-xs font-bold text-gray-400 hover:text-gray-600 transition-colors"
                 >
-                  Ahora no
+                  {t('plus_ahora_no', 'Ahora no')}
                 </button>
               </div>
             </div>
@@ -6113,18 +6116,18 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
             <div className="bg-white rounded-3xl w-full max-w-2xl shadow-2xl overflow-hidden max-h-[92dvh] flex flex-col">
               <div className="p-5 border-b border-gray-100 flex justify-between items-center shrink-0">
                 <div>
-                  <h3 className="font-black text-lg text-gray-800">Planes de Nutri Health</h3>
+                  <h3 className="font-black text-lg text-gray-800">{t('planes_titulo', 'Planes de Nutri Health')}</h3>
                   <p className="text-xs text-gray-500 font-medium">
                     {infoAcceso?.tipo === 'trial'
-                      ? `Estás en tu prueba gratuita: te quedan ${diasTrialRestantes} días. Tu prueba incluye el plan Estándar; las herramientas Plus se activan al contratar el plan Plus. Elige tu plan cuando quieras; al pagar, tu acceso se activa solo.`
-                      : 'Elige el plan que le queda a tu consulta. Al pagar, tu acceso se activa solo, sin refrescar.'}
+                      ? t('planes_trial', { defaultValue: 'Estás en tu prueba gratuita: te quedan {{dias}} días. Tu prueba incluye el plan Estándar; las herramientas Plus se activan al contratar el plan Plus. Elige tu plan cuando quieras; al pagar, tu acceso se activa solo.', dias: diasTrialRestantes })
+                      : t('planes_elige', 'Elige el plan que le queda a tu consulta. Al pagar, tu acceso se activa solo, sin refrescar.')}
                   </p>
                 </div>
                 <button onClick={() => setShowPlanesModal(false)} className="p-2 hover:bg-gray-100 rounded-full shrink-0"><X className="w-5 h-5 text-gray-400" /></button>
               </div>
               <div className="p-5 overflow-y-auto">
                 {esContextoPlay ? (
-                  <p className="text-gray-600 text-sm font-medium leading-relaxed bg-gray-50 border border-gray-200 rounded-2xl p-4">{AVISO_CONTEXTO_PLAY}</p>
+                  <p className="text-gray-600 text-sm font-medium leading-relaxed bg-gray-50 border border-gray-200 rounded-2xl p-4">{t('aviso_play', 'En la aplicación las suscripciones estarán disponibles muy pronto. Gracias por tu paciencia.')}</p>
                 ) : (
                   <ComparativaPlanes correoUsuario={usuarioEmail} esContextoPlay={esContextoPlay} />
                 )}
@@ -6143,15 +6146,14 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
               {historialListo ? (
                 <>
                   <p className="text-sm text-gray-600 mb-5">
-                    Se descargarán <strong>todos los registros de pacientes de tu cuenta</strong> ({historyData.length} {historyData.length === 1 ? 'registro' : 'registros'}).
-                    El archivo se genera en tu dispositivo; no se envía a ningún servicio externo. Elige el formato:
+                    {t('exp_intro_1', 'Se descargarán')} <strong>{t('exp_intro_2', 'todos los registros de pacientes de tu cuenta')}</strong> {t('exp_intro_3', { defaultValue: '({{n}} {{registro}}). El archivo se genera en tu dispositivo; no se envía a ningún servicio externo. Elige el formato:', n: historyData.length, registro: historyData.length === 1 ? t('exp_registro', 'registro') : t('exp_registros', 'registros') })}
                   </p>
                   {regSync.pendientes > 0 && (
                     // Modo offline: los registros aún sin subir SÍ vienen
                     // en el archivo (ya están en la lista, con su folio
                     // provisional); el aviso lo dice sin rodeos.
                     <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-3 mb-5 -mt-3">
-                      ℹ️ {regSync.pendientes} {regSync.pendientes === 1 ? 'registro está guardado' : 'registros están guardados'} solo en este dispositivo (aún sin subir a tu nube): <strong>sí vienen incluidos</strong> en el archivo, con su folio provisional.
+                      {t('exp_pendientes', { defaultValue: 'ℹ️ {{n}} {{registroTxt}} solo en este dispositivo (aún sin subir a tu nube): sí vienen incluidos en el archivo, con su folio provisional.', n: regSync.pendientes, registroTxt: regSync.pendientes === 1 ? t('exp_reg_guardado', 'registro está guardado') : t('exp_regs_guardados', 'registros están guardados') })}
                     </p>
                   )}
                 </>
@@ -6160,7 +6162,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                 // exportación sigue bloqueada (N4) pero el motivo que se
                 // dice es el verdadero: no hay conexión, no «descargando».
                 <p className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-3 mb-5">
-                  📴 Estás sin conexión y tu historial completo aún no se descarga en esta sesión: la exportación se habilita cuando vuelva tu conexión y la sincronización termine, para que el archivo no salga incompleto.
+                  {t('exp_offline', '📴 Estás sin conexión y tu historial completo aún no se descarga en esta sesión: la exportación se habilita cuando vuelva tu conexión y la sincronización termine, para que el archivo no salga incompleto.')}
                 </p>
               ) : historialError ? (
                 // Ronda 3 (hallazgo 1): si la descarga FALLÓ (no es que
@@ -6168,11 +6170,11 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                 // exportación sigue bloqueada hasta que Reintentar la
                 // complete, para que el archivo no salga incompleto.
                 <p className="text-sm text-red-800 bg-red-50 border border-red-200 rounded-xl p-3 mb-5">
-                  ⚠️ No se pudo descargar tu historial. Revisa tu conexión y toca «Reintentar» en el Historial: la exportación se habilita cuando la descarga se complete, para que el archivo no salga incompleto.
+                  {t('exp_error', '⚠️ No se pudo descargar tu historial. Revisa tu conexión y toca «Reintentar» en el Historial: la exportación se habilita cuando la descarga se complete, para que el archivo no salga incompleto.')}
                 </p>
               ) : (
                 <p className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-3 mb-5">
-                  ⏳ Tu historial todavía se está descargando de la nube (por ahora se ven {historyData.length} {historyData.length === 1 ? 'registro' : 'registros'} de la caché de este dispositivo). La exportación se habilita cuando la sincronización termine, para que el archivo no salga incompleto.
+                  {t('exp_descargando', { defaultValue: '⏳ Tu historial todavía se está descargando de la nube (por ahora se ven {{n}} {{registro}} de la caché de este dispositivo). La exportación se habilita cuando la sincronización termine, para que el archivo no salga incompleto.', n: historyData.length, registro: historyData.length === 1 ? t('exp_registro', 'registro') : t('exp_registros', 'registros') })}
                 </p>
               )}
               <div className="flex flex-col space-y-2">
@@ -6181,27 +6183,27 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                   disabled={isExporting || historyData.length === 0 || !historialListo}
                   className="w-full px-3 py-3 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 disabled:bg-emerald-300 text-sm font-bold flex items-center justify-center shadow-sm transition-colors"
                 >
-                  {isExporting ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <FileSpreadsheet className="w-4 h-4 mr-2" />} Hoja de cálculo
+                  {isExporting ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <FileSpreadsheet className="w-4 h-4 mr-2" />} {t('exp_xlsx', 'Hoja de cálculo')}
                 </button>
                 <button
                   onClick={() => handleExportarPacientes('xml')}
                   disabled={isExporting || historyData.length === 0 || !historialListo}
                   className="w-full px-3 py-3 bg-teal-700 text-white rounded-lg hover:bg-teal-800 disabled:bg-teal-300 text-sm font-bold flex items-center justify-center shadow-sm transition-colors"
                 >
-                  {isExporting ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <FileCode className="w-4 h-4 mr-2" />} Archivo XML completo (con fotos)
+                  {isExporting ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <FileCode className="w-4 h-4 mr-2" />} {t('exp_xml', 'Archivo XML completo (con fotos)')}
                 </button>
                 <button
                   onClick={() => handleExportarPacientes('xml-ligero')}
                   disabled={isExporting || historyData.length === 0 || !historialListo}
                   className="w-full px-3 py-3 bg-teal-100 text-teal-900 rounded-lg hover:bg-teal-200 disabled:bg-teal-50 text-sm font-bold flex items-center justify-center shadow-sm transition-colors border border-teal-300"
                 >
-                  {isExporting ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <FileCode className="w-4 h-4 mr-2" />} Archivo XML ligero (sin fotos)
+                  {isExporting ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <FileCode className="w-4 h-4 mr-2" />} {t('exp_xml_ligero', 'Archivo XML ligero (sin fotos)')}
                 </button>
                 {historyData.length === 0 && (
-                  <p className="text-xs text-gray-400 text-center">Todavía no tienes registros para exportar.</p>
+                  <p className="text-xs text-gray-400 text-center">{t('exp_vacio', 'Todavía no tienes registros para exportar.')}</p>
                 )}
                 <button onClick={() => setShowExportModal(false)} className="w-full px-3 py-2 text-gray-500 hover:text-gray-700 text-sm font-medium transition-colors mt-1">
-                  Cancelar
+                  {t('ui_cancelar', 'Cancelar')}
                 </button>
               </div>
             </div>
@@ -6220,15 +6222,15 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                     <UserSearch className="w-6 h-6 text-emerald-600" />
                   </div>
                   <div>
-                    Historial de Pacientes
-                    <span className="block text-[10px] text-gray-400 font-bold uppercase tracking-widest mt-0.5">Expediente Clínico Digital</span>
+                    {t('hist_titulo', 'Historial de Pacientes')}
+                    <span className="block text-[10px] text-gray-400 font-bold uppercase tracking-widest mt-0.5">{t('hist_sub', 'Expediente Clínico Digital')}</span>
                   </div>
                   <button
                     onClick={() => fetchHistory(false)}
                     className="ml-5 px-3 py-1.5 bg-emerald-50 text-emerald-600 rounded-xl text-[10px] font-black hover:bg-emerald-100 flex items-center border border-emerald-100 transition-all"
                   >
                     {isLoadingHistory ? <Loader2 className="w-3 h-3 mr-2 animate-spin" /> : <RefreshCw className="w-3 h-3 mr-2" />}
-                    ACTUALIZAR
+                    {t('hist_actualizar', 'ACTUALIZAR')}
                   </button>
                 </h3>
                 <button onClick={() => setShowHistoryModal(false)} className="text-gray-400 hover:text-red-500 transition-colors p-2">
@@ -6253,12 +6255,12 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                       className="w-full flex items-center justify-between gap-2"
                     >
                       <span className="text-[10px] font-black uppercase tracking-widest text-orange-700 flex items-center text-left">
-                        <Wallet className="w-3.5 h-3.5 mr-1.5 shrink-0" /> Cobranza pendiente · {pendientesCobro.length} {pendientesCobro.length === 1 ? 'cobro' : 'cobros'} · ${totalPorCobrar.toFixed(2)} MXN por cobrar
+                        <Wallet className="w-3.5 h-3.5 mr-1.5 shrink-0" /> {t('cob_titulo', { defaultValue: 'Cobranza pendiente · {{n}} {{cobro}} · ${{total}} MXN por cobrar', n: pendientesCobro.length, cobro: pendientesCobro.length === 1 ? t('cob_cobro', 'cobro') : t('cob_cobros', 'cobros'), total: totalPorCobrar.toFixed(2) })}
                       </span>
                       {cobranzaAbierta ? <ChevronUp className="w-4 h-4 text-orange-500 shrink-0" /> : <ChevronDown className="w-4 h-4 text-orange-500 shrink-0" />}
                     </button>
                     {!historialListo && (
-                      <p className="text-[10px] text-orange-600 font-bold mt-1">Se completa cuando termine de descargarse todo tu historial.</p>
+                      <p className="text-[10px] text-orange-600 font-bold mt-1">{t('cob_completa', 'Se completa cuando termine de descargarse todo tu historial.')}</p>
                     )}
                     {cobranzaAbierta && (
                       <div className="flex flex-col gap-1.5 mt-2">
@@ -6269,7 +6271,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                             className="flex items-center justify-between gap-2 bg-white rounded-xl px-3 py-2 border border-orange-100 text-left hover:border-orange-300 transition-colors"
                           >
                             <span className="text-xs font-bold text-gray-700">
-                              {x.registro.nombre || x.registro.Nombre || 'Paciente'}
+                              {x.registro.nombre || x.registro.Nombre || t('alt_paciente', 'Paciente')}
                               <span className="text-gray-400 font-medium"> · {formatoFechaLegible(x.registro.fechaISO || x.registro.fecha || x.registro.Fecha, x.registro.creadoEn || x.registro.dbCreatedAt || x.registro.created_at)}</span>
                               {x.finance.notas ? <span className="block text-[10px] text-gray-400 font-medium">{x.finance.notas}</span> : null}
                             </span>
@@ -6288,14 +6290,14 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
               {historialOffline && !historialError && (
                 <div className="mb-4 bg-amber-50 border border-amber-200 rounded-2xl p-3 shrink-0 flex flex-col sm:flex-row sm:items-center gap-3">
                   <p className="text-xs font-bold text-amber-800 flex-1">
-                    📴 Sin conexión: estás viendo tu copia local de este dispositivo. Los registros que guardes se subirán solos cuando vuelva tu conexión.
+                    {t('aviso_copia_local', '📴 Sin conexión: estás viendo tu copia local de este dispositivo. Los registros que guardes se subirán solos cuando vuelva tu conexión.')}
                   </p>
                   <button
                     onClick={() => fetchHistory(false)}
                     disabled={isLoadingHistory}
                     className="px-4 py-2 bg-amber-500 text-white rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-amber-600 disabled:opacity-60 flex items-center justify-center gap-2 shrink-0"
                   >
-                    {isLoadingHistory ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />} Reintentar
+                    {isLoadingHistory ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />} {t('ui_reintentar', 'Reintentar')}
                   </button>
                 </div>
               )}
@@ -6307,14 +6309,14 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
               {historialError && (
                 <div className="mb-4 bg-red-50 border border-red-200 rounded-2xl p-3 shrink-0 flex flex-col sm:flex-row sm:items-center gap-3">
                   <p className="text-xs font-bold text-red-800 flex-1">
-                    ⚠️ No se pudo descargar tu historial. Revisa tu conexión. Lo que ves es tu última copia guardada; tus pacientes siguen seguros en tu cuenta.
+                    {t('aviso_error_hist', '⚠️ No se pudo descargar tu historial. Revisa tu conexión. Lo que ves es tu última copia guardada; tus pacientes siguen seguros en tu cuenta.')}
                   </p>
                   <button
                     onClick={() => fetchHistory(false)}
                     disabled={isLoadingHistory}
                     className="px-4 py-2 bg-red-600 text-white rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-red-700 disabled:opacity-60 flex items-center justify-center gap-2 shrink-0"
                   >
-                    {isLoadingHistory ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />} Reintentar
+                    {isLoadingHistory ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />} {t('ui_reintentar', 'Reintentar')}
                   </button>
                 </div>
               )}
@@ -6324,14 +6326,14 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
               {hayMasHistorial && (
                 <div className="mb-4 bg-sky-50 border border-sky-200 rounded-2xl p-3 shrink-0 flex flex-col sm:flex-row sm:items-center gap-3">
                   <p className="text-xs font-bold text-sky-800 flex-1">
-                    Estás viendo tus {LIMITE_VENTANA_HISTORIAL} registros más recientes. El resto de tu historial se está cargando en segundo plano.
+                    {t('hist_ventana', { defaultValue: 'Estás viendo tus {{n}} registros más recientes. El resto de tu historial se está cargando en segundo plano.', n: LIMITE_VENTANA_HISTORIAL })}
                   </p>
                   <button
                     onClick={() => cargarHistorialCompleto(false)}
                     disabled={isLoadingHistory}
                     className="px-4 py-2 bg-sky-600 text-white rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-sky-700 disabled:opacity-60 flex items-center justify-center gap-2 shrink-0"
                   >
-                    {isLoadingHistory ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />} Cargar todo el historial
+                    {isLoadingHistory ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />} {t('hist_cargar_todo', 'Cargar todo el historial')}
                   </button>
                 </div>
               )}
@@ -6340,20 +6342,20 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
               {citasDeHoy.length > 0 && (
                 <div className="mb-4 bg-purple-50 border border-purple-100 rounded-2xl p-3 shrink-0">
                   <p className="text-[10px] font-black uppercase tracking-widest text-purple-700 mb-2 flex items-center">
-                    <CalendarDays className="w-3.5 h-3.5 mr-1.5" /> Citas de hoy · {formatoFechaLegible(hoyISOValor)}
+                    <CalendarDays className="w-3.5 h-3.5 mr-1.5" /> {t('hist_citas_hoy', 'Citas de hoy ·')} {formatoFechaLegible(hoyISOValor)}
                   </p>
                   <div className="flex flex-col gap-1.5">
                     {citasDeHoy.map((c, i) => (
                       <div key={i} className="flex items-center justify-between bg-white rounded-xl px-3 py-2 border border-purple-100">
                         <span className="text-xs font-bold text-gray-700">
                           {c.registro.nombre || c.registro.Nombre || 'Paciente'}
-                          <span className="text-purple-600 font-black ml-2">{c.extras.agendaTime || 'Sin hora'}</span>
+                          <span className="text-purple-600 font-black ml-2">{c.extras.agendaTime || t('hist_sin_hora', 'Sin hora')}</span>
                         </span>
                         <button
                           onClick={() => reagendarPaciente(c.registro)}
                           className="px-3 py-1.5 bg-purple-600 text-white rounded-lg text-[10px] font-black uppercase hover:bg-purple-700 transition-colors"
                         >
-                          Reagendar
+                          {t('reagendar_btn', 'Reagendar')}
                         </button>
                       </div>
                     ))}
@@ -6371,7 +6373,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                     type="text"
                     value={historySearchTerm}
                     onChange={(e) => setHistorySearchTerm(e.target.value)}
-                    placeholder="Buscar por nombre, fecha, folio o teléfono..."
+                    placeholder={t('ph_buscar_hist', 'Buscar por nombre, fecha, folio o teléfono...')}
                     className="w-full pl-11 pr-4 py-2.5 border-2 border-gray-100 rounded-2xl focus:border-emerald-500 focus:ring-0 text-sm shadow-sm transition-all font-medium"
                   />
                 </div>
@@ -6381,13 +6383,13 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                     onClick={() => setHistoryViewMode('pacientes')}
                     className={`flex-1 md:px-6 py-2 text-[10px] font-black rounded-xl transition-all flex items-center justify-center uppercase tracking-widest ${historyViewMode === 'pacientes' ? 'bg-white text-emerald-700 shadow-md' : 'text-gray-500 hover:text-gray-700'}`}
                   >
-                    <User className="w-3.5 h-3.5 mr-2" /> Por paciente
+                    <User className="w-3.5 h-3.5 mr-2" /> {t('hist_por_paciente', 'Por paciente')}
                   </button>
                   <button
                     onClick={() => setHistoryViewMode('historial')}
                     className={`flex-1 md:px-6 py-2 text-[10px] font-black rounded-xl transition-all flex items-center justify-center uppercase tracking-widest ${historyViewMode === 'historial' ? 'bg-white text-emerald-700 shadow-md' : 'text-gray-500 hover:text-gray-700'}`}
                   >
-                    <CalendarDays className="w-3.5 h-3.5 mr-2" /> Todos los registros
+                    <CalendarDays className="w-3.5 h-3.5 mr-2" /> {t('hist_todos', 'Todos los registros')}
                   </button>
                 </div>
               </div>
@@ -6396,7 +6398,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                   historial completo (aún descargándose), se avisa. */}
               {(historySearchTerm || '').trim() !== '' && !historialListo && (
                 <p className="mb-3 text-[11px] font-bold text-sky-700 bg-sky-50 border border-sky-200 rounded-xl px-3 py-2 shrink-0">
-                  🔎 Buscando en todo tu historial… el resto de tus registros se está descargando y los resultados se completan solos.
+                  {t('hist_buscando', '🔎 Buscando en todo tu historial… el resto de tus registros se está descargando y los resultados se completan solos.')}
                 </p>
               )}
 
@@ -6405,7 +6407,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                 {isLoadingHistory ? (
                   <div className="flex flex-col items-center justify-center h-64 text-gray-400">
                     <Loader2 className="w-10 h-10 animate-spin mb-4 text-emerald-500" />
-                    <p className="text-xs font-black uppercase tracking-widest">Sincronizando nube privada...</p>
+                    <p className="text-xs font-black uppercase tracking-widest">{t('hist_sincronizando', 'Sincronizando nube privada...')}</p>
                   </div>
                 ) : historyData.length > 0 ? (
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -6417,7 +6419,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                         // sin uid siguen agrupados por nombre normalizado.
                         const mapUnicos = new Map();
                         historyData.forEach(p => {
-                          const clave = p.pacienteUid || p.paciente_uid || (p.nombre || p.Nombre || "Sin Nombre").trim().toLowerCase();
+                          const clave = p.pacienteUid || p.paciente_uid || (p.nombre || p.Nombre || t('sin_nombre', 'Sin Nombre')).trim().toLowerCase();
                           if (!mapUnicos.has(clave)) mapUnicos.set(clave, p);
                         });
                         itemsFinales = Array.from(mapUnicos.values());
@@ -6435,7 +6437,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                           return str.includes(historySearchTerm.toLowerCase());
                         })
                         .map((paciente, idx) => {
-                          const nombreP = paciente.nombre || paciente.Nombre || "Sin Nombre";
+                          const nombreP = paciente.nombre || paciente.Nombre || t('sin_nombre', 'Sin Nombre');
                           const fechaP = formatoFechaLegible(paciente.fechaISO || paciente.fecha || paciente.Fecha, paciente.creadoEn || paciente.dbCreatedAt || paciente.created_at);
 
                           return (
@@ -6461,15 +6463,15 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                                   </span>
                                   {paciente._pendienteSubida && (
                                     <span className="text-[9px] bg-amber-100 text-amber-800 px-2 py-0.5 rounded-lg font-black border border-amber-200">
-                                      ⏳ Pendiente de subir
+                                      {t('hist_pendiente_subir', '⏳ Pendiente de subir')}
                                     </span>
                                   )}
                                 </div>
                               </div>
 
                               <p className="text-[11px] text-gray-500 line-clamp-2 italic mb-5">
-                                <span className="font-bold text-gray-700 not-italic uppercase text-[9px] mr-1">Motivo:</span>
-                                {paciente.motivoConsulta || paciente.Motivo || "Consulta de seguimiento"}
+                                <span className="font-bold text-gray-700 not-italic uppercase text-[9px] mr-1">{t('hist_motivo', 'Motivo:')}</span>
+                                {paciente.motivoConsulta || paciente.Motivo || t('hist_seguimiento', 'Consulta de seguimiento')}
                               </p>
 
                               <div className="mt-auto pt-4 border-t border-gray-50 flex gap-2 items-stretch">
@@ -6477,26 +6479,26 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                                   onClick={() => solicitarCargaPaciente(paciente, false)}
                                   className="flex-1 py-2.5 bg-gray-50 text-gray-600 border border-gray-200 rounded-xl text-[10px] font-black hover:bg-emerald-50 hover:text-emerald-700 hover:border-emerald-200 transition-all flex items-center justify-center gap-2 uppercase"
                                 >
-                                  <Edit className="w-3 h-3" /> Revisar
+                                  <Edit className="w-3 h-3" /> {t('hist_revisar', 'Revisar')}
                                 </button>
                                 <button
                                   onClick={() => solicitarCargaPaciente(paciente, true)}
                                   className="flex-1 py-2.5 bg-emerald-600 text-white rounded-xl text-[10px] font-black hover:bg-emerald-700 shadow-md shadow-emerald-100 transition-all flex items-center justify-center gap-2 uppercase"
                                 >
-                                  <PlusCircle className="w-3 h-3" /> Nueva Cita
+                                  <PlusCircle className="w-3 h-3" /> {t('hist_nueva_cita', 'Nueva Cita')}
                                 </button>
                                 <button
                                   onClick={() => reagendarPaciente(paciente)}
                                   className="flex-1 py-2.5 bg-purple-600 text-white rounded-xl text-[10px] font-black hover:bg-purple-700 shadow-md shadow-purple-100 transition-all flex items-center justify-center gap-2 uppercase"
                                 >
-                                  <CalendarDays className="w-3 h-3" /> Reagendar
+                                  <CalendarDays className="w-3 h-3" /> {t('reagendar_btn', 'Reagendar')}
                                 </button>
                                 {/* Arreglo #15: la papelera va separada de los
                                     botones de acción, con su propia zona. */}
                                 <div className="flex items-center pl-2 ml-1 border-l border-gray-200">
                                   <button
                                     onClick={() => { setPatientToDelete(paciente); setShowDeleteConfirm(true); }}
-                                    title="Eliminar registro"
+                                    title={t('titulo_eliminar_registro', 'Eliminar registro')}
                                     className="p-2.5 text-gray-300 hover:text-red-500 hover:bg-red-50 rounded-xl transition-colors"
                                   >
                                     <Trash2 className="w-4 h-4" />
@@ -6514,14 +6516,14 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                   // mentira): se muestra el error con su Reintentar.
                   <div className="flex flex-col items-center justify-center h-64 text-center">
                     <WifiOff className="w-12 h-12 text-red-300 mb-4" />
-                    <h4 className="text-gray-800 font-black uppercase tracking-widest text-sm">No se pudo descargar tu historial</h4>
-                    <p className="text-[10px] text-gray-400 font-bold max-w-xs mt-2 uppercase">Revisa tu conexión. Tus pacientes siguen guardados en tu cuenta.</p>
+                    <h4 className="text-gray-800 font-black uppercase tracking-widest text-sm">{t('hist_error_titulo', 'No se pudo descargar tu historial')}</h4>
+                    <p className="text-[10px] text-gray-400 font-bold max-w-xs mt-2 uppercase">{t('hist_error_texto', 'Revisa tu conexión. Tus pacientes siguen guardados en tu cuenta.')}</p>
                     <button
                       onClick={() => fetchHistory(false)}
                       disabled={isLoadingHistory}
                       className="mt-4 px-5 py-2.5 bg-red-600 text-white rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-red-700 disabled:opacity-60 flex items-center gap-2"
                     >
-                      {isLoadingHistory ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />} Reintentar
+                      {isLoadingHistory ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />} {t('ui_reintentar', 'Reintentar')}
                     </button>
                   </div>
                 ) : (
@@ -6529,8 +6531,8 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                   // tuvo éxito y de verdad no hay registros todavía.
                   <div className="flex flex-col items-center justify-center h-64 text-center">
                     <Database className="w-12 h-12 text-gray-200 mb-4" />
-                    <h4 className="text-gray-800 font-black uppercase tracking-widest text-sm">Historial Vacío</h4>
-                    <p className="text-[10px] text-gray-400 font-bold max-w-xs mt-2 uppercase">Tus pacientes aparecerán aquí en cuanto guardes tu primera consulta.</p>
+                    <h4 className="text-gray-800 font-black uppercase tracking-widest text-sm">{t('hist_vacio', 'Historial Vacío')}</h4>
+                    <p className="text-[10px] text-gray-400 font-bold max-w-xs mt-2 uppercase">{t('hist_vacio_texto', 'Tus pacientes aparecerán aquí en cuanto guardes tu primera consulta.')}</p>
                   </div>
                 )}
               </div>
@@ -6541,13 +6543,13 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                   onClick={() => setShowExportModal(true)}
                   className="px-4 py-2 bg-white border-2 border-gray-100 text-gray-600 rounded-xl hover:bg-gray-50 text-[10px] font-black flex items-center transition-all shadow-sm"
                 >
-                  <Download className="w-4 h-4 mr-2 text-emerald-500" /> EXPORTAR REGISTROS
+                  <Download className="w-4 h-4 mr-2 text-emerald-500" /> {t('hist_exportar', 'EXPORTAR REGISTROS')}
                 </button>
                 <button
                   onClick={() => setShowHistoryModal(false)}
                   className="px-8 py-2 bg-gray-900 text-white hover:bg-gray-800 rounded-xl text-[10px] font-black uppercase tracking-widest shadow-lg transition-all"
                 >
-                  Cerrar
+                  {t('ui_cerrar', 'Cerrar')}
                 </button>
               </div>
             </div>
@@ -6561,22 +6563,22 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
               <div className="w-16 h-16 bg-red-100 rounded-full flex items-center justify-center mx-auto mb-4">
                 <Trash2 className="w-8 h-8 text-red-600" />
               </div>
-              <h3 className="text-lg font-black text-gray-800 uppercase">¿Eliminar registro?</h3>
+              <h3 className="text-lg font-black text-gray-800 uppercase">{t('del_titulo', '¿Eliminar registro?')}</h3>
               <p className="text-xs text-gray-500 mt-2 font-medium">
-                Esta acción es permanente y no podrás recuperar los datos de <span className="font-black text-red-600">{patientToDelete?.nombre}</span>.
+                {t('del_texto', 'Esta acción es permanente y no podrás recuperar los datos de')} <span className="font-black text-red-600">{patientToDelete?.nombre}</span>.
               </p>
               <div className="flex gap-3 mt-6">
                 <button
                   onClick={() => { setShowDeleteConfirm(false); setPatientToDelete(null); }}
                   className="flex-1 py-3 bg-gray-100 text-gray-500 rounded-2xl text-[10px] font-black uppercase hover:bg-gray-200 transition-all"
                 >
-                  Cancelar
+                  {t('ui_cancelar', 'Cancelar')}
                 </button>
                 <button
                   onClick={executeDelete}
                   className="flex-1 py-3 bg-red-600 text-white rounded-2xl text-[10px] font-black uppercase hover:bg-red-700 shadow-lg shadow-red-200 transition-all"
                 >
-                  Sí, Borrar
+                  {t('del_si', 'Sí, Borrar')}
                 </button>
               </div>
             </div>
@@ -6589,18 +6591,16 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
         {migracionBiblioteca && (
           <div className="fixed inset-0 bg-black/50 z-[70] flex items-center justify-center animate-in fade-in px-4">
             <div className="bg-white rounded-xl p-5 max-w-sm w-full shadow-xl">
-              <h3 className="text-lg font-bold text-gray-800 mb-2">Datos guardados en este navegador</h3>
+              <h3 className="text-lg font-bold text-gray-800 mb-2">{t('mig_titulo', 'Datos guardados en este navegador')}</h3>
               <p className="text-sm text-gray-600 mb-3">
-                En este navegador hay una biblioteca guardada de antes de que existiera tu cuenta en la nube
-                ({migracionBiblioteca.map(m => `${m.tipo}: ${m.cantidad}`).join(' · ')}).
+                {t('mig_texto1', { defaultValue: 'En este navegador hay una biblioteca guardada de antes de que existiera tu cuenta en la nube ({{detalle}}).', detalle: migracionBiblioteca.map(m => `${t('tipo_' + m.tipo, m.tipo)}: ${m.cantidad}`).join(' · ') })}
               </p>
               <p className="text-sm text-gray-600 mb-4">
-                ¿Son tuyos? Si lo son, se suben a tu cuenta (<strong>{user?.email}</strong>) y quedan respaldados en tu nube.
-                Si no son tuyos, no se toca nada.
+                {t('mig_texto2a', '¿Son tuyos? Si lo son, se suben a tu cuenta (')}<strong>{user?.email}</strong>{t('mig_texto2b', ') y quedan respaldados en tu nube. Si no son tuyos, no se toca nada.')}
               </p>
               <div className="flex flex-col gap-2">
-                <button onClick={confirmarMigracionBiblioteca} className="w-full px-4 py-2.5 bg-emerald-600 text-white rounded-lg text-sm font-bold">Sí, son míos: subir a mi cuenta</button>
-                <button onClick={rechazarMigracionBiblioteca} className="w-full px-4 py-2.5 bg-white border border-gray-300 text-gray-700 rounded-lg text-sm font-bold">No son míos / no subir</button>
+                <button onClick={confirmarMigracionBiblioteca} className="w-full px-4 py-2.5 bg-emerald-600 text-white rounded-lg text-sm font-bold">{t('mig_si', 'Sí, son míos: subir a mi cuenta')}</button>
+                <button onClick={rechazarMigracionBiblioteca} className="w-full px-4 py-2.5 bg-white border border-gray-300 text-gray-700 rounded-lg text-sm font-bold">{t('mig_no', 'No son míos / no subir')}</button>
               </div>
             </div>
           </div>
@@ -6611,23 +6611,23 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
         {showSwitchConfirm && (
           <div className="fixed inset-0 bg-black/50 z-[80] flex items-center justify-center animate-in fade-in px-4">
             <div className="bg-white rounded-xl p-5 max-w-sm w-full shadow-xl">
-              <h3 className="text-lg font-bold text-gray-800 mb-2">Tienes cambios sin guardar</h3>
-              <p className="text-sm text-gray-600 mb-5">Estás capturando la consulta de <strong>{patient.nombre || 'este paciente'}</strong> y todavía no la guardas. Si cambias de paciente ahora, esa captura se pierde. ¿Qué quieres hacer?</p>
+              <h3 className="text-lg font-bold text-gray-800 mb-2">{t('sw_titulo', 'Tienes cambios sin guardar')}</h3>
+              <p className="text-sm text-gray-600 mb-5">{t('sw_texto_a', 'Estás capturando la consulta de')} <strong>{patient.nombre || t('sw_este', 'este paciente')}</strong> {t('sw_texto_b', 'y todavía no la guardas. Si cambias de paciente ahora, esa captura se pierde. ¿Qué quieres hacer?')}</p>
               <div className="flex flex-col space-y-2">
                 <button
                   onClick={() => confirmarCambioPaciente(true)}
                   className="w-full px-3 py-2.5 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 text-sm font-bold flex items-center justify-center shadow-sm transition-colors"
                 >
-                  <Save className="w-4 h-4 mr-2" /> Guardar y cambiar de paciente
+                  <Save className="w-4 h-4 mr-2" /> {t('sw_guardar', 'Guardar y cambiar de paciente')}
                 </button>
                 <button
                   onClick={() => confirmarCambioPaciente(false)}
                   className="w-full px-3 py-2.5 border border-red-200 bg-red-50 text-red-600 rounded-lg hover:bg-red-100 text-sm font-bold transition-colors"
                 >
-                  Descartar cambios y cambiar
+                  {t('sw_descartar', 'Descartar cambios y cambiar')}
                 </button>
                 <button onClick={() => { setShowSwitchConfirm(false); setPacientePendiente(null); }} className="w-full px-3 py-2 text-gray-500 hover:text-gray-700 text-sm font-medium transition-colors mt-1">
-                  Cancelar, sigo capturando
+                  {t('sw_cancelar', 'Cancelar, sigo capturando')}
                 </button>
               </div>
             </div>
@@ -6637,8 +6637,8 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
         {showNewConfirm && (
           <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center animate-in fade-in px-4">
             <div className="bg-white rounded-xl p-5 max-w-sm w-full shadow-xl">
-              <h3 className="text-lg font-bold text-gray-800 mb-2">¿Crear nueva consulta?</h3>
-              <p className="text-sm text-gray-600 mb-5">Elige si deseas guardar el progreso de este expediente en tu base de datos antes de limpiar la pantalla para una nueva consulta (Se te asignará un nuevo ID).</p>
+              <h3 className="text-lg font-bold text-gray-800 mb-2">{t('nueva_titulo', '¿Crear nueva consulta?')}</h3>
+              <p className="text-sm text-gray-600 mb-5">{t('nueva_texto', 'Elige si deseas guardar el progreso de este expediente en tu base de datos antes de limpiar la pantalla para una nueva consulta (Se te asignará un nuevo ID).')}</p>
               <div className="flex flex-col space-y-2">
                 <button
                   onClick={async () => {
@@ -6648,16 +6648,16 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                   }}
                   className="w-full px-3 py-2.5 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 text-sm font-bold flex items-center justify-center shadow-sm transition-colors"
                 >
-                  <Save className="w-4 h-4 mr-2" /> Guardar actual y limpiar
+                  <Save className="w-4 h-4 mr-2" /> {t('nueva_guardar', 'Guardar actual y limpiar')}
                 </button>
                 <button
                   onClick={confirmNewPatient}
                   className="w-full px-3 py-2.5 border border-red-200 bg-red-50 text-red-600 rounded-lg hover:bg-red-100 text-sm font-bold transition-colors"
                 >
-                  Descartar actual y limpiar
+                  {t('nueva_descartar', 'Descartar actual y limpiar')}
                 </button>
                 <button onClick={() => setShowNewConfirm(false)} className="w-full px-3 py-2 text-gray-500 hover:text-gray-700 text-sm font-medium transition-colors mt-1">
-                  Cancelar
+                  {t('ui_cancelar', 'Cancelar')}
                 </button>
               </div>
             </div>
@@ -6669,16 +6669,16 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
           <div className="fixed inset-0 bg-black/50 z-[60] flex items-center justify-center animate-in fade-in px-4">
             <div className="bg-white rounded-xl p-5 max-w-sm w-full shadow-xl">
               <h3 className="text-lg font-bold text-red-600 mb-2 flex items-center">
-                <Trash2 className="w-5 h-5 mr-2" /> ¿Eliminar registro?
+                <Trash2 className="w-5 h-5 mr-2" /> {t('del_titulo', '¿Eliminar registro?')}
               </h3>
               <p className="text-sm text-gray-600 mb-5">
-                Estás a punto de borrar la consulta de <strong>{patientToDelete?.Nombre || patientToDelete?.nombre}</strong> del {patientToDelete?.Fecha || patientToDelete?.fecha}.
+                {t('del2_texto', 'Estás a punto de borrar la consulta de')} <strong>{patientToDelete?.Nombre || patientToDelete?.nombre}</strong> {t('del2_del', 'del')} {patientToDelete?.Fecha || patientToDelete?.fecha}.
                 {(patientToDelete?.ID || patientToDelete?.id || patientToDelete?.registroId) && (
                   <span className="block mt-3 text-xs font-mono bg-red-50 text-red-800 p-2 rounded border border-red-200 text-center font-bold tracking-widest">
                     {formatExpedienteId(patientToDelete.ID || patientToDelete.id || patientToDelete.registroId)}
                   </span>
                 )}
-                <br />Esta acción no se puede deshacer en la base de datos.
+                <br />{t('del2_nota', 'Esta acción no se puede deshacer en la base de datos.')}
               </p>
               <div className="flex space-x-2">
                 <button
@@ -6686,14 +6686,14 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                   className="flex-1 px-3 py-1.5 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 text-sm font-medium transition-colors"
                   disabled={isDeleting}
                 >
-                  Cancelar
+                  {t('ui_cancelar', 'Cancelar')}
                 </button>
                 <button
                   onClick={executeDelete}
                   className="flex-1 px-3 py-1.5 bg-red-600 text-white rounded-lg hover:bg-red-700 text-sm font-medium flex justify-center items-center transition-colors"
                   disabled={isDeleting}
                 >
-                  {isDeleting ? <Loader2 className="w-4 h-4 animate-spin" /> : "Sí, eliminar"}
+                  {isDeleting ? <Loader2 className="w-4 h-4 animate-spin" /> : t('del_si_eliminar', 'Sí, eliminar')}
                 </button>
               </div>
             </div>
@@ -6704,8 +6704,8 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
         {showPdfConfirm && (
           <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center animate-in fade-in px-4">
             <div className="bg-white rounded-xl p-5 max-w-sm w-full shadow-xl">
-              <h3 className="text-lg font-bold text-gray-800 mb-2">¿Guardar paciente?</h3>
-              <p className="text-sm text-gray-600 mb-5">¿Deseas guardar la información en tu base de datos antes de generar el PDF?</p>
+              <h3 className="text-lg font-bold text-gray-800 mb-2">{t('pdf_titulo', '¿Guardar paciente?')}</h3>
+              <p className="text-sm text-gray-600 mb-5">{t('pdf_texto', '¿Deseas guardar la información en tu base de datos antes de generar el PDF?')}</p>
               <div className="flex flex-col space-y-2">
                 <button
                   onClick={async () => {
@@ -6715,7 +6715,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                   }}
                   className="w-full px-3 py-2.5 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 text-sm font-bold flex justify-center items-center transition-colors shadow-sm"
                 >
-                  <Save className="w-4 h-4 mr-2" /> Guardar y Descargar PDF
+                  <Save className="w-4 h-4 mr-2" /> {t('pdf_guardar', 'Guardar y Descargar PDF')}
                 </button>
                 <button
                   onClick={() => {
@@ -6724,13 +6724,13 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                   }}
                   className="w-full px-3 py-2.5 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 text-sm font-bold flex justify-center items-center transition-colors"
                 >
-                  <Download className="w-4 h-4 mr-2" /> Solo Descargar PDF
+                  <Download className="w-4 h-4 mr-2" /> {t('pdf_solo', 'Solo Descargar PDF')}
                 </button>
                 <button
                   onClick={() => setShowPdfConfirm(false)}
                   className="w-full px-3 py-2 text-gray-500 hover:text-gray-700 text-sm font-medium transition-colors mt-1"
                 >
-                  Cancelar
+                  {t('ui_cancelar', 'Cancelar')}
                 </button>
               </div>
             </div>
@@ -6742,32 +6742,32 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
           <div className="fixed inset-0 bg-black/50 z-[60] flex items-center justify-center animate-in fade-in px-4">
             <div className="bg-white rounded-xl p-5 max-w-sm w-full shadow-xl">
               <h3 className="text-lg font-bold text-[#25D366] mb-2 flex items-center">
-                <MessageCircle className="w-5 h-5 mr-2" /> Enviar por WhatsApp
+                <MessageCircle className="w-5 h-5 mr-2" /> {t('wa_titulo', 'Enviar por WhatsApp')}
               </h3>
               <p className="text-sm text-gray-600 mb-2">
-                ¿Deseas generar y descargar el PDF de este plan para enviarlo a tu paciente?
+                {t('wa_texto', '¿Deseas generar y descargar el PDF de este plan para enviarlo a tu paciente?')}
               </p>
               <p className="text-[10px] text-gray-500 mb-5 leading-tight">
-                Nota: Por políticas de WhatsApp, los archivos no se adjuntan automáticamente a los mensajes. El sistema descargará el PDF en tu equipo para que tú lo adjuntes manualmente en el chat.
+                {t('wa_nota', 'Nota: Por políticas de WhatsApp, los archivos no se adjuntan automáticamente a los mensajes. El sistema descargará el PDF en tu equipo para que tú lo adjuntes manualmente en el chat.')}
               </p>
               <div className="flex flex-col space-y-2">
                 <button
                   onClick={() => proceedToWhatsApp(true)}
                   className="w-full px-3 py-2.5 bg-[#25D366] text-white rounded-lg hover:bg-[#1ebd5a] text-sm font-bold flex justify-center items-center transition-colors shadow-sm"
                 >
-                  <Download className="w-4 h-4 mr-2" /> Descargar PDF y Abrir Chat
+                  <Download className="w-4 h-4 mr-2" /> {t('wa_descargar', 'Descargar PDF y Abrir Chat')}
                 </button>
                 <button
                   onClick={() => proceedToWhatsApp(false)}
                   className="w-full px-3 py-2.5 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 text-sm font-bold flex justify-center items-center transition-colors"
                 >
-                  <MessageCircle className="w-4 h-4 mr-2" /> Solo Abrir Chat
+                  <MessageCircle className="w-4 h-4 mr-2" /> {t('wa_solo', 'Solo Abrir Chat')}
                 </button>
                 <button
                   onClick={() => setShowWaConfirm(false)}
                   className="w-full px-3 py-2 text-gray-500 hover:text-gray-700 text-sm font-medium transition-colors mt-1"
                 >
-                  Cancelar
+                  {t('ui_cancelar', 'Cancelar')}
                 </button>
               </div>
             </div>
@@ -6785,9 +6785,9 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                   <div className="bg-emerald-600 p-2 rounded-xl text-white shadow-md"><Dumbbell size={20} /></div>
                   <div>
                     <h3 className="text-xl font-black text-emerald-950 flex items-center tracking-tight">
-                      Entrenamiento y Rutinas
+                      {t('rut_titulo', 'Entrenamiento y Rutinas')}
                     </h3>
-                    <p className="text-[10px] text-emerald-500 font-bold uppercase">Gestión de plantillas por carpetas</p>
+                    <p className="text-[10px] text-emerald-500 font-bold uppercase">{t('rut_sub', 'Gestión de plantillas por carpetas')}</p>
                   </div>
                 </div>
 
@@ -6797,10 +6797,10 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                     onClick={() => syncRoutinesToSheets()}
                     disabled={isSyncingRoutines}
                     className="px-4 py-2 bg-blue-50 text-blue-700 hover:bg-blue-100 rounded-xl transition-all text-xs font-bold flex items-center shadow-sm disabled:opacity-50"
-                    title="Sincroniza tus carpetas a Google Sheets para usarlas en otros dispositivos"
+                    title={t('rut_titulo_sync', 'Sincroniza tus carpetas a Google Sheets para usarlas en otros dispositivos')}
                   >
                     {isSyncingRoutines ? <Loader2 size={16} className="animate-spin mr-1.5" /> : <Database size={16} className="mr-1.5" />}
-                    {isSyncingRoutines ? "Guardando..." : "Guardar en la Nube"}
+                    {isSyncingRoutines ? t('rut_guardando', 'Guardando...') : t('rut_guardar_nube', 'Guardar en la Nube')}
                   </button>
 
                   {/* Tu botón de cerrar original intacto */}
@@ -6817,12 +6817,12 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                 {/* PANEL IZQUIERDO: EXCLUSIVO PARA GENERADOR IA */}
                 <aside className="w-full md:w-72 bg-emerald-50/30 border-b md:border-b-0 md:border-r border-emerald-100 flex flex-col overflow-y-auto shrink-0 p-4 sm:p-6 max-h-60 md:max-h-none">
                   <div className="mb-6">
-                    <h4 className="text-xs font-black text-emerald-600 uppercase tracking-widest mb-4 flex items-center gap-2"><Sparkles size={16} /> Generador IA</h4>
+                    <h4 className="text-xs font-black text-emerald-600 uppercase tracking-widest mb-4 flex items-center gap-2"><Sparkles size={16} /> {t('rut_generador', 'Generador IA')}</h4>
 
                     {/* Pestañas (Tabs) */}
                     <div className="flex bg-emerald-100/50 p-1 rounded-xl mb-4">
-                      <button onClick={() => setAiMode('rapido')} className={`flex-1 text-[10px] font-black py-2 rounded-lg transition-all ${aiMode === 'rapido' ? 'bg-white text-emerald-950 shadow-sm' : 'text-emerald-500 hover:text-emerald-700'}`}>Objetivo Rápido</button>
-                      <button onClick={() => setAiMode('avanzado')} className={`flex-1 text-[10px] font-black py-2 rounded-lg transition-all ${aiMode === 'avanzado' ? 'bg-white text-emerald-950 shadow-sm' : 'text-emerald-500 hover:text-emerald-700'}`}>Personalizado</button>
+                      <button onClick={() => setAiMode('rapido')} className={`flex-1 text-[10px] font-black py-2 rounded-lg transition-all ${aiMode === 'rapido' ? 'bg-white text-emerald-950 shadow-sm' : 'text-emerald-500 hover:text-emerald-700'}`}>{t('rut_rapido', 'Objetivo Rápido')}</button>
+                      <button onClick={() => setAiMode('avanzado')} className={`flex-1 text-[10px] font-black py-2 rounded-lg transition-all ${aiMode === 'avanzado' ? 'bg-white text-emerald-950 shadow-sm' : 'text-emerald-500 hover:text-emerald-700'}`}>{t('rut_personalizado', 'Personalizado')}</button>
                     </div>
 
                     {/* Controles de la IA */}
@@ -6833,20 +6833,20 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                           onChange={e => setAiSelectedGoal(e.target.value)}
                           className="w-full text-xs font-bold text-gray-700 bg-white border border-emerald-200 p-3 rounded-xl outline-none focus:border-emerald-500 shadow-sm"
                         >
-                          <option value="(Usar motivo de consulta general)">(Usar motivo de consulta general)</option>
-                          <option value="Perder grasa / Adelgazar">🔥 Perder grasa / Adelgazar</option>
-                          <option value="Definición muscular">🔪 Definición muscular</option>
-                          <option value="Hipertrofia / Ganar masa muscular">💪 Hipertrofia / Ganar masa</option>
-                          <option value="Recomposición corporal">⚖️ Recomposición corporal</option>
-                          <option value="Fuerza máxima">🏋️ Fuerza máxima</option>
-                          <option value="Mantenimiento / Salud general">🛡️ Mantenimiento / Salud general</option>
+                          <option value="(Usar motivo de consulta general)">{t('goal_general', '(Usar motivo de consulta general)')}</option>
+                          <option value="Perder grasa / Adelgazar">{t('goal_grasa', '🔥 Perder grasa / Adelgazar')}</option>
+                          <option value="Definición muscular">{t('goal_definicion', '🔪 Definición muscular')}</option>
+                          <option value="Hipertrofia / Ganar masa muscular">{t('goal_masa', '💪 Hipertrofia / Ganar masa')}</option>
+                          <option value="Recomposición corporal">{t('goal_recomp', '⚖️ Recomposición corporal')}</option>
+                          <option value="Fuerza máxima">{t('goal_fuerza', '🏋️ Fuerza máxima')}</option>
+                          <option value="Mantenimiento / Salud general">{t('goal_mant', '🛡️ Mantenimiento / Salud general')}</option>
                         </select>
                         <button
                           onClick={() => handleGenerateWorkoutAI('rapido')}
                           disabled={isGeneratingWorkout}
                           className="w-full py-3 bg-emerald-950 text-white rounded-xl text-[10px] font-black uppercase tracking-widest flex items-center justify-center gap-2 hover:bg-emerald-900 transition-colors disabled:opacity-70"
                         >
-                          {isGeneratingWorkout ? <Loader2 size={16} className="animate-spin" /> : <Sparkles size={16} />} Crear Plan con IA
+                          {isGeneratingWorkout ? <Loader2 size={16} className="animate-spin" /> : <Sparkles size={16} />} {t('rut_crear', 'Crear Plan con IA')}
                         </button>
                       </div>
                     ) : (
@@ -6854,7 +6854,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                         <textarea
                           value={aiCustomPrompt}
                           onChange={e => setAiCustomPrompt(e.target.value)}
-                          placeholder="Ej: Entrena 4 días a la semana. Evitar sentadillas..."
+                          placeholder={t('rut_ph', 'Ej: Entrena 4 días a la semana. Evitar sentadillas...')}
                           className="w-full h-32 text-xs font-medium text-gray-700 bg-white border border-emerald-200 p-3 rounded-xl outline-none focus:border-emerald-500 resize-none shadow-sm leading-relaxed"
                         />
                         <button
@@ -6862,7 +6862,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                           disabled={isGeneratingWorkout}
                           className="w-full py-3 bg-emerald-950 text-white rounded-xl text-[10px] font-black uppercase tracking-widest flex items-center justify-center gap-2 hover:bg-emerald-900 transition-colors disabled:opacity-70"
                         >
-                          {isGeneratingWorkout ? <Loader2 size={16} className="animate-spin" /> : <Sparkles size={16} />} Generar Especial
+                          {isGeneratingWorkout ? <Loader2 size={16} className="animate-spin" /> : <Sparkles size={16} />} {t('rut_generar_especial', 'Generar Especial')}
                         </button>
                       </div>
                     )}
@@ -6877,17 +6877,17 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                     <div className="bg-white border border-emerald-100 rounded-[2rem] p-6 shadow-sm relative focus-within:border-emerald-400 transition-colors flex flex-col min-h-[250px] shrink-0">
                       {isGeneratingWorkout && (
                         <div className="absolute inset-0 bg-white/80 backdrop-blur-[2px] flex items-center justify-center rounded-[2rem] z-10">
-                          <p className="text-sm font-black text-emerald-600 animate-pulse flex items-center gap-2"><Loader2 size={18} className="animate-spin" /> Redactando rutina con IA...</p>
+                          <p className="text-sm font-black text-emerald-600 animate-pulse flex items-center gap-2"><Loader2 size={18} className="animate-spin" /> {t('rut_redactando', 'Redactando rutina con IA...')}</p>
                         </div>
                       )}
                       <div className="flex items-center gap-2 mb-3">
                         <Edit className="w-4 h-4 text-emerald-600" />
-                        <h4 className="text-sm font-black text-emerald-950">Editor de Rutina</h4>
+                        <h4 className="text-sm font-black text-emerald-950">{t('rut_editor', 'Editor de Rutina')}</h4>
                       </div>
                       <textarea
                         value={extras.workoutRoutine}
                         onChange={e => setExtras({ ...extras, workoutRoutine: e.target.value })}
-                        placeholder="Usa la IA del panel izquierdo o escribe la rutina aquí libremente..."
+                        placeholder={t('rut_ph_editor', 'Usa la IA del panel izquierdo o escribe la rutina aquí libremente...')}
                         className="w-full flex-1 bg-transparent border-none outline-none resize-none text-sm font-medium text-gray-800 leading-relaxed whitespace-pre-wrap"
                       />
                     </div>
@@ -6896,16 +6896,16 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                     <div className="bg-emerald-50/20 border border-emerald-50 p-5 rounded-[2rem] shrink-0">
                       <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center mb-4 gap-3">
                         <h4 className="text-[10px] font-black text-emerald-600 uppercase tracking-widest ml-2 flex items-center gap-2">
-                          Carpetas ({Object.keys(workoutLibrary).length}/8)
+                          {t('rut_carpetas', { defaultValue: 'Carpetas ({{n}}/8)', n: Object.keys(workoutLibrary).length })}
                         </h4>
                         <div className="flex flex-wrap gap-2">
                           {Object.keys(workoutLibrary).length < 8 && (
                             <button onClick={handleAddFolder} className="text-emerald-700 hover:bg-emerald-100 px-3 py-1.5 rounded-lg transition-colors flex items-center gap-1.5 text-[10px] font-black">
-                              NUEVA CARPETA
+                              {t('rut_nueva_carpeta', 'NUEVA CARPETA')}
                             </button>
                           )}
                           <button onClick={() => setShowSaveForm(!showSaveForm)} className="text-emerald-700 hover:bg-emerald-100 px-3 py-1.5 rounded-lg transition-colors flex items-center gap-1.5 text-[10px] font-black">
-                            NUEVA PLANTILLA
+                            {t('rut_nueva_plantilla', 'NUEVA PLANTILLA')}
                           </button>
                         </div>
                       </div>
@@ -6915,7 +6915,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                         <div className="mb-4 flex flex-col lg:flex-row gap-3 bg-white p-4 rounded-xl border border-emerald-100 shadow-md">
                           <input
                             type="text"
-                            placeholder="Nombre de la rutina..."
+                            placeholder={t('rut_ph_nombre', 'Nombre de la rutina...')}
                             value={newRoutineName}
                             onChange={(e) => setNewRoutineName(e.target.value)}
                             className="flex-1 border border-gray-200 rounded-lg p-2 text-sm font-bold text-gray-700 outline-none focus:border-emerald-500"
@@ -6929,7 +6929,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                               <option key={folder} value={folder}>{folder}</option>
                             ))}
                           </select>
-                          <button onClick={saveRoutine} className="px-6 bg-emerald-600 text-white rounded-lg text-xs font-black py-2 hover:bg-emerald-500 transition-colors">Guardar Texto Actual</button>
+                          <button onClick={saveRoutine} className="px-6 bg-emerald-600 text-white rounded-lg text-xs font-black py-2 hover:bg-emerald-500 transition-colors">{t('rut_guardar_texto', 'Guardar Texto Actual')}</button>
                         </div>
                       )}
 
@@ -6956,7 +6956,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                               </button>
                             )}
                             {selectedFolder === folder && (
-                              <button onClick={() => handleDeleteFolder(folder)} className="text-[9px] font-bold text-red-400 hover:text-red-600 text-center">Eliminar</button>
+                              <button onClick={() => handleDeleteFolder(folder)} className="text-[9px] font-bold text-red-400 hover:text-red-600 text-center">{t('ui_eliminar', 'Eliminar')}</button>
                             )}
                           </div>
                         ))}
@@ -6965,10 +6965,10 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                       {/* PLANTILLAS DENTRO DE LA CARPETA SELECCIONADA */}
                       <div className="bg-white rounded-2xl border border-gray-100 p-5">
                         <h5 className="text-[10px] font-black text-gray-400 uppercase tracking-widest px-1 mb-3">
-                          Contenido de: <span className="text-emerald-950">{selectedFolder}</span>
+                          {t('rut_contenido', 'Contenido de:')} <span className="text-emerald-950">{selectedFolder}</span>
                         </h5>
                         {workoutLibrary[selectedFolder]?.length === 0 ? (
-                          <p className="text-xs text-gray-400 italic">No hay plantillas guardadas en esta carpeta.</p>
+                          <p className="text-xs text-gray-400 italic">{t('rut_vacio', 'No hay plantillas guardadas en esta carpeta.')}</p>
                         ) : (
                           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                             {workoutLibrary[selectedFolder]?.map(routine => (
@@ -6979,10 +6979,10 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                                 </div>
                                 <div className="flex gap-2 mt-1">
                                   <button onClick={() => toggleExpandTemplate(routine.id)} className="flex-1 py-1.5 bg-white border border-gray-200 rounded-lg text-[10px] font-bold text-gray-600 hover:bg-gray-100 transition-colors">
-                                    {expandedTemplates[routine.id] ? 'Ocultar' : 'Ver Texto'}
+                                    {expandedTemplates[routine.id] ? t('rut_ocultar', 'Ocultar') : t('rut_ver', 'Ver Texto')}
                                   </button>
                                   <button onClick={() => setExtras({ ...extras, workoutRoutine: routine.content })} className="flex-1 py-1.5 bg-emerald-50 text-emerald-700 rounded-lg text-[10px] font-black hover:bg-emerald-100 transition-colors">
-                                    Cargar al Editor
+                                    {t('rut_cargar', 'Cargar al Editor')}
                                   </button>
                                 </div>
                                 {expandedTemplates[routine.id] && (
@@ -7006,7 +7006,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                   onClick={() => setShowWorkoutModal(false)}
                   className="px-6 py-2.5 bg-emerald-950 text-white rounded-lg hover:bg-emerald-900 text-sm font-bold shadow-sm transition-colors flex items-center"
                 >
-                  <CheckCircle className="w-4 h-4 mr-2" /> Aceptar y Cerrar
+                  <CheckCircle className="w-4 h-4 mr-2" /> {t('rut_aceptar', 'Aceptar y Cerrar')}
                 </button>
               </div>
 
@@ -7025,8 +7025,8 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
           const targetText = isMenu ? menuText : notesText;
 
           const handleSaveToLib = () => {
-            if (!newLibItemName.trim()) return setAlertMessage("Dale un nombre a la plantilla.");
-            if (!targetText.trim()) return setAlertMessage("El cuadro de texto está vacío. Escribe algo primero.");
+            if (!newLibItemName.trim()) return setAlertMessage(t('plantilla_sin_nombre', 'Dale un nombre a la plantilla.'));
+            if (!targetText.trim()) return setAlertMessage(t('texto_vacio', 'El cuadro de texto está vacío. Escribe algo primero.'));
 
             const newLib = { ...currentLibrary };
             if (!newLib[activeLibFolder]) newLib[activeLibFolder] = [];
@@ -7036,7 +7036,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
             guardarBiblioteca(isMenu ? 'menus' : 'notas', storageKey, newLib);
             setNewLibItemName('');
             setShowLibSaveForm(false);
-            setAlertMessage(`Guardado en la carpeta ${activeLibFolder}.`);
+            setAlertMessage(t('guardado_en_carpeta', { defaultValue: 'Guardado en la carpeta {{carpeta}}.', carpeta: activeLibFolder }));
           };
 
           const handleDeleteFromLib = (folder, id) => {
@@ -7053,7 +7053,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
               setNotesText(prev => prev ? `${prev}\n\n${content}` : content);
             }
             setShowLibModal(false);
-            setAlertMessage("Contenido cargado al editor.");
+            setAlertMessage(t('contenido_cargado', 'Contenido cargado al editor.'));
           };
 
           return (
@@ -7065,9 +7065,9 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                     <div className={`bg-${themeColor}-600 p-2 rounded-xl text-white shadow-md`}><Icon size={20} /></div>
                     <div>
                       <h3 className={`text-xl font-black text-${themeColor}-950 tracking-tight`}>
-                        Librería de {isMenu ? 'Menús' : 'Notas Clínicas'}
+                        {t('lib_de', 'Librería de')} {isMenu ? t('lib_menus', 'Menús') : t('lib_notas', 'Notas Clínicas')}
                       </h3>
-                      <p className={`text-[10px] text-${themeColor}-600 font-bold uppercase`}>Carpetas de acceso rápido</p>
+                      <p className={`text-[10px] text-${themeColor}-600 font-bold uppercase`}>{t('lib_sub', 'Carpetas de acceso rápido')}</p>
                     </div>
                   </div>
                   <button onClick={() => setShowLibModal(false)} className="p-2 hover:bg-white text-gray-400 hover:text-red-500 rounded-xl transition-all"><X size={24} /></button>
@@ -7087,14 +7087,14 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                       ))}
                     </div>
                     <button onClick={() => setShowLibSaveForm(!showLibSaveForm)} className={`ml-4 shrink-0 text-${themeColor}-700 hover:bg-${themeColor}-50 px-3 py-2 rounded-lg transition-colors text-[10px] font-black border border-${themeColor}-200`}>
-                      + GUARDAR TEXTO ACTUAL
+                      {t('lib_guardar_actual', '+ GUARDAR TEXTO ACTUAL')}
                     </button>
                   </div>
 
                   {showLibSaveForm && (
                     <div className={`mb-6 flex gap-3 bg-${themeColor}-50 p-4 rounded-xl border border-${themeColor}-100 shadow-sm animate-in slide-in-from-top-2`}>
-                      <input type="text" placeholder={`Nombre ${isMenu ? 'del menú' : 'de la nota'}...`} value={newLibItemName} onChange={(e) => setNewLibItemName(e.target.value)} className={`flex-1 border border-gray-200 rounded-lg p-2 text-sm font-bold text-gray-700 outline-none focus:border-${themeColor}-500`} />
-                      <button onClick={handleSaveToLib} className={`px-6 bg-${themeColor}-600 text-white rounded-lg text-xs font-black hover:bg-${themeColor}-500 transition-colors`}>Guardar</button>
+                      <input type="text" placeholder={isMenu ? t('lib_ph_menu', 'Nombre del menú...') : t('lib_ph_nota', 'Nombre de la nota...')} value={newLibItemName} onChange={(e) => setNewLibItemName(e.target.value)} className={`flex-1 border border-gray-200 rounded-lg p-2 text-sm font-bold text-gray-700 outline-none focus:border-${themeColor}-500`} />
+                      <button onClick={handleSaveToLib} className={`px-6 bg-${themeColor}-600 text-white rounded-lg text-xs font-black hover:bg-${themeColor}-500 transition-colors`}>{t('ui_guardar', 'Guardar')}</button>
                     </div>
                   )}
 
@@ -7102,7 +7102,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                     {currentLibrary[activeLibFolder]?.length === 0 ? (
                       <div className="text-center py-10 text-gray-400">
                         <FolderOpen className="w-12 h-12 mx-auto mb-2 opacity-20" />
-                        <p className="text-sm font-bold">Carpeta vacía</p>
+                        <p className="text-sm font-bold">{t('lib_vacia', 'Carpeta vacía')}</p>
                       </div>
                     ) : (
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -7116,7 +7116,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                               {item.content}
                             </div>
                             <button onClick={() => loadContent(item.content)} className={`w-full py-2 mt-auto bg-${themeColor}-50 text-${themeColor}-700 rounded-lg text-[10px] font-black hover:bg-${themeColor}-100 transition-colors border border-${themeColor}-100`}>
-                              {isMenu ? 'Reemplazar en el Editor' : 'Añadir al Editor'}
+                              {isMenu ? t('lib_reemplazar', 'Reemplazar en el Editor') : t('lib_anadir', 'Añadir al Editor')}
                             </button>
                           </div>
                         ))}
@@ -7173,7 +7173,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
             </div>
             <p className="text-gray-400 mt-4 text-xs font-medium flex items-center">
               <Camera className="w-4 h-4 mr-2" />
-              Enfoca al paciente y presiona el botón blanco. La foto se guarda a 1080 px.
+              {t('cam_instruccion', 'Enfoca al paciente y presiona el botón blanco. La foto se guarda a 1080 px.')}
             </p>
           </div>
         )}
@@ -7186,7 +7186,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
               <div className="flex justify-between items-center border-b pb-3 mb-3 shrink-0">
                 <h3 className="text-lg font-black text-gray-800 flex items-center tracking-tight">
                   <CalendarDays className="w-5 h-5 mr-2 text-purple-600" />
-                  Citas Programadas
+                  {t('cal_titulo', 'Citas Programadas')}
                 </h3>
                 <button onClick={() => setShowMiniCalendar(false)} className="text-gray-400 hover:text-red-500 hover:bg-red-50 p-1.5 rounded-lg transition-colors">
                   <X className="w-5 h-5" />
@@ -7202,9 +7202,9 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                   const citas = citasVigentes
                     .filter(x => x.extras.agendaDate >= hoyISOValor)
                     .map(x => ({
-                      nombre: x.registro.Nombre || x.registro.nombre || x.registro.Name || 'Paciente',
+                      nombre: x.registro.Nombre || x.registro.nombre || x.registro.Name || t('alt_paciente', 'Paciente'),
                       fecha: x.extras.agendaDate,
-                      hora: x.extras.agendaTime || 'Por definir',
+                      hora: x.extras.agendaTime || t('cal_por_definir', 'Por definir'),
                       id: folioDeRegistro(x.registro)
                     }))
                     .sort((a, b) => (a.fecha === b.fecha ? String(a.hora).localeCompare(String(b.hora)) : (a.fecha < b.fecha ? -1 : 1)));
@@ -7213,8 +7213,8 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                     return (
                       <div className="text-center py-10 text-gray-400 border border-dashed border-gray-200 rounded-xl bg-gray-50">
                         <CalendarDays className="w-10 h-10 mx-auto mb-3 text-gray-300" />
-                        <p className="text-sm font-bold text-gray-600">No hay citas registradas</p>
-                        <p className="text-xs mt-1 px-4">Cuando uses la "Agenda Rápida" al guardar un paciente, aparecerá aquí automáticamente.</p>
+                        <p className="text-sm font-bold text-gray-600">{t('cal_vacio', 'No hay citas registradas')}</p>
+                        <p className="text-xs mt-1 px-4">{t('cal_vacio_nota', 'Cuando uses la "Agenda Rápida" al guardar un paciente, aparecerá aquí automáticamente.')}</p>
                       </div>
                     );
                   }
@@ -7238,13 +7238,13 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
               {/* SECCIÓN GOOGLE CALENDAR */}
               <div className="border-t border-gray-100 pt-4 shrink-0 bg-white">
                 <p className="text-[11px] text-gray-500 mb-3 text-center leading-tight font-medium">
-                  ¿Necesitas agregar eventos personales, vacaciones o ver la vista mensual completa?
+                  {t('cal_personal', '¿Necesitas agregar eventos personales, vacaciones o ver la vista mensual completa?')}
                 </p>
                 <button
                   onClick={() => window.open('https://calendar.google.com/calendar/', '_blank')}
                   className="w-full py-2.5 bg-purple-50 border border-purple-200 text-purple-700 rounded-xl text-sm font-black hover:bg-purple-100 transition-colors flex items-center justify-center shadow-sm"
                 >
-                  <ExternalLink className="w-4 h-4 mr-2" /> Abrir Google Calendar
+                  <ExternalLink className="w-4 h-4 mr-2" /> {t('cal_abrir', 'Abrir Google Calendar')}
                 </button>
               </div>
             </div>
@@ -7264,8 +7264,8 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                     <ShieldQuestion className="w-8 h-8 text-emerald-400" />
                   </div>
                   <div>
-                    <h3 className="text-2xl font-black tracking-tighter uppercase text-white">Manual Maestro Nutri Health V2.8</h3>
-                    <p className="text-[10px] font-bold text-emerald-300 uppercase tracking-[0.3em]">Software de Gestión Nutricional de Alto Rendimiento</p>
+                    <h3 className="text-2xl font-black tracking-tighter uppercase text-white">{t('ayuda_titulo', 'Manual Maestro Nutri Health V2.8')}</h3>
+                    <p className="text-[10px] font-bold text-emerald-300 uppercase tracking-[0.3em]">{t('ayuda_sub', 'Software de Gestión Nutricional de Alto Rendimiento')}</p>
                   </div>
                 </div>
                 <button onClick={() => setShowHelpModal(false)} className="text-white/60 hover:text-white hover:bg-white/10 p-2 rounded-2xl transition-all">
@@ -7278,7 +7278,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
 
                 {helpView !== 'selection' && (
                   <button onClick={() => setHelpView('selection')} className="mb-6 text-emerald-700 text-xs font-black hover:bg-emerald-50 px-4 py-2 rounded-xl flex items-center transition-all border border-emerald-100 shadow-sm bg-white active:scale-95">
-                    <ArrowRight className="w-4 h-4 mr-2 rotate-180" /> VOLVER AL ÍNDICE DEL MANUAL
+                    <ArrowRight className="w-4 h-4 mr-2 rotate-180" /> {t('ayuda_volver', 'VOLVER AL ÍNDICE DEL MANUAL')}
                   </button>
                 )}
 
@@ -7287,20 +7287,20 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-6 animate-in zoom-in-95 duration-300">
                     <button onClick={() => setHelpView('quick')} className="group p-8 border-2 border-emerald-50 bg-emerald-50/20 rounded-[2rem] hover:border-emerald-500 hover:bg-white transition-all shadow-sm text-left">
                       <Zap className="w-12 h-12 text-emerald-500 mb-4 group-hover:scale-110 transition-transform" />
-                      <h4 className="text-lg font-black text-gray-800 uppercase tracking-tight">1. Fundamentos y Vocación</h4>
-                      <p className="text-xs text-gray-500 mt-2 leading-relaxed">Guía esencial para el inicio de la consulta y la empatía con el paciente.</p>
+                      <h4 className="text-lg font-black text-gray-800 uppercase tracking-tight">{t('ayuda_idx1_t', '1. Fundamentos y Vocación')}</h4>
+                      <p className="text-xs text-gray-500 mt-2 leading-relaxed">{t('ayuda_idx1_d', 'Guía esencial para el inicio de la consulta y la empatía con el paciente.')}</p>
                     </button>
 
                     <button onClick={() => setHelpView('detailed')} className="group p-8 border-2 border-blue-50 bg-blue-50/20 rounded-[2rem] hover:border-blue-500 hover:bg-white transition-all shadow-sm text-left">
                       <BookOpen className="w-12 h-12 text-blue-500 mb-4 group-hover:scale-110 transition-transform" />
-                      <h4 className="text-lg font-black text-gray-800 uppercase tracking-tight">2. Guía Clínica Detallada</h4>
-                      <p className="text-xs text-gray-500 mt-2 leading-relaxed">Estructura técnica, algoritmos de cálculo y lógica profunda de toda la App.</p>
+                      <h4 className="text-lg font-black text-gray-800 uppercase tracking-tight">{t('ayuda_idx2_t', '2. Guía Clínica Detallada')}</h4>
+                      <p className="text-xs text-gray-500 mt-2 leading-relaxed">{t('ayuda_idx2_d', 'Estructura técnica, algoritmos de cálculo y lógica profunda de toda la App.')}</p>
                     </button>
 
                     <button onClick={() => setHelpView('plus')} className="group p-8 border-2 border-amber-50 bg-amber-50/20 rounded-[2rem] hover:border-amber-500 hover:bg-white transition-all shadow-sm text-left">
                       <Sparkles className="w-12 h-12 text-amber-500 mb-4 group-hover:scale-110 transition-transform" />
-                      <h4 className="text-lg font-black text-gray-800 uppercase tracking-tight">3. Herramientas Plus (PRO)</h4>
-                      <p className="text-xs text-gray-500 mt-2 leading-relaxed">Manual completo: OCR, WhatsApp, Rutinas en la Nube y Súper Inteligente.</p>
+                      <h4 className="text-lg font-black text-gray-800 uppercase tracking-tight">{t('ayuda_idx3_t', '3. Herramientas Plus (PRO)')}</h4>
+                      <p className="text-xs text-gray-500 mt-2 leading-relaxed">{t('ayuda_idx3_d', 'Manual completo: OCR, WhatsApp, Rutinas en la Nube y Súper Inteligente.')}</p>
                     </button>
 
                     {/* Ronda 4 (punto 10): la sección «4. Motor Técnico
@@ -7314,40 +7314,40 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                 {helpView === 'quick' && (
                   <div className="space-y-8 animate-in slide-in-from-right-8">
                     <header>
-                      <h4 className="text-2xl font-black text-emerald-900 uppercase tracking-tighter">Bases del Sistema para la Nueva Vocación</h4>
-                      <p className="text-sm text-gray-500 font-medium italic">"El software no reemplaza al nutriólogo, lo potencia".</p>
+                      <h4 className="text-2xl font-black text-emerald-900 uppercase tracking-tighter">{t('ayuda_q_titulo', 'Bases del Sistema para la Nueva Vocación')}</h4>
+                      <p className="text-sm text-gray-500 font-medium italic">{t('ayuda_q_frase', '"El software no reemplaza al nutriólogo, lo potencia".')}</p>
                     </header>
 
                     <div className="space-y-6">
                       <div className="flex gap-6 p-6 bg-white rounded-3xl border border-gray-100 shadow-sm">
                         <div className="bg-emerald-100 text-emerald-700 w-12 h-12 rounded-2xl flex items-center justify-center font-black text-xl shrink-0">01</div>
                         <div>
-                          <h5 className="font-black text-gray-800 uppercase text-sm mb-2">Paso 1: Entrevista y Empatía (Historia Clínica)</h5>
-                          <p className="text-xs text-gray-600 leading-relaxed">Ingresa el nombre del paciente. El campo <strong>Motivo de Consulta</strong> es la clave de todo el plan; aquí debes anotar si el paciente quiere ganar músculo, si tiene colitis, o si simplemente quiere mejorar su salud. <strong>Tip de Éxito:</strong> Toma la fotografía de control. Ver el cambio físico en la siguiente consulta es la mayor motivación para el paciente.</p>
+                          <h5 className="font-black text-gray-800 uppercase text-sm mb-2">{t('ayuda_q1_t', 'Paso 1: Entrevista y Empatía (Historia Clínica)')}</h5>
+                          <p className="text-xs text-gray-600 leading-relaxed">{t('ayuda_q1_a', 'Ingresa el nombre del paciente. El campo')} <strong>{t('clin_motivo', 'Motivo de Consulta')}</strong> {t('ayuda_q1_b', 'es la clave de todo el plan; aquí debes anotar si el paciente quiere ganar músculo, si tiene colitis, o si simplemente quiere mejorar su salud.')} <strong>{t('ayuda_tip', 'Tip de Éxito:')}</strong> {t('ayuda_q1_c', 'Toma la fotografía de control. Ver el cambio físico en la siguiente consulta es la mayor motivación para el paciente.')}</p>
                         </div>
                       </div>
 
                       <div className="flex gap-6 p-6 bg-white rounded-3xl border border-gray-100 shadow-sm">
                         <div className="bg-emerald-100 text-emerald-700 w-12 h-12 rounded-2xl flex items-center justify-center font-black text-xl shrink-0">02</div>
                         <div>
-                          <h5 className="font-black text-gray-800 uppercase text-sm mb-2">Paso 2: Evaluación del Cuerpo (Antropometría)</h5>
-                          <p className="text-xs text-gray-600 leading-relaxed">Ingresa Peso y Talla. Luego usa los pliegues (Tricipital, Subescapular, etc.). El sistema usará la <strong>Fórmula Siri</strong> para darte el % de grasa real. Esto es mucho más profesional que solo usar el IMC, ya que separa el peso del músculo de la grasa.</p>
+                          <h5 className="font-black text-gray-800 uppercase text-sm mb-2">{t('ayuda_q2_t', 'Paso 2: Evaluación del Cuerpo (Antropometría)')}</h5>
+                          <p className="text-xs text-gray-600 leading-relaxed">{t('ayuda_q2_a', 'Ingresa Peso y Talla. Luego usa los pliegues (Tricipital, Subescapular, etc.). El sistema usará la')} <strong>{t('ayuda_formula_siri', 'Fórmula Siri')}</strong> {t('ayuda_q2_b', 'para darte el % de grasa real. Esto es mucho más profesional que solo usar el IMC, ya que separa el peso del músculo de la grasa.')}</p>
                         </div>
                       </div>
 
                       <div className="flex gap-6 p-6 bg-white rounded-3xl border border-gray-100 shadow-sm">
                         <div className="bg-emerald-100 text-emerald-700 w-12 h-12 rounded-2xl flex items-center justify-center font-black text-xl shrink-0">03</div>
                         <div>
-                          <h5 className="font-black text-gray-800 uppercase text-sm mb-2">Paso 3: Estrategia Calórica (Gasto de Energía)</h5>
-                          <p className="text-xs text-gray-600 leading-relaxed">Si tu paciente tiene mucho sobrepeso, usa la fórmula <strong>Mifflin</strong>. Si es una persona activa o atleta, usa <strong>Harris-Benedict</strong>. Ajusta el % de actividad física (AF) con el control deslizante; sé conservador si el paciente es sedentario para asegurar resultados.</p>
+                          <h5 className="font-black text-gray-800 uppercase text-sm mb-2">{t('ayuda_q3_t', 'Paso 3: Estrategia Calórica (Gasto de Energía)')}</h5>
+                          <p className="text-xs text-gray-600 leading-relaxed">{t('ayuda_q3_a', 'Si tu paciente tiene mucho sobrepeso, usa la fórmula')} <strong>Mifflin</strong>{t('ayuda_q3_b', '. Si es una persona activa o atleta, usa')} <strong>Harris-Benedict</strong>{t('ayuda_q3_c', '. Ajusta el % de actividad física (AF) con el control deslizante; sé conservador si el paciente es sedentario para asegurar resultados.')}</p>
                         </div>
                       </div>
 
                       <div className="flex gap-6 p-6 bg-white rounded-3xl border border-gray-100 shadow-sm">
                         <div className="bg-emerald-100 text-emerald-700 w-12 h-12 rounded-2xl flex items-center justify-center font-black text-xl shrink-0">04</div>
                         <div>
-                          <h5 className="font-black text-gray-800 uppercase text-sm mb-2">Paso 4: El Cuadro Dietosintético</h5>
-                          <p className="text-xs text-gray-600 leading-relaxed">Asigna el % de Macros (Ej: 20% Prot, 25% Lip, 55% HC). Al terminar, presiona <strong>Cuadrar</strong>. El software calculará por ti cuántas porciones de fruta, carne o cereales debe comer al día para cumplir esa meta exacta. ¡Te ahorra 20 minutos de cálculos manuales!</p>
+                          <h5 className="font-black text-gray-800 uppercase text-sm mb-2">{t('ayuda_q4_t', 'Paso 4: El Cuadro Dietosintético')}</h5>
+                          <p className="text-xs text-gray-600 leading-relaxed">{t('ayuda_q4_a', 'Asigna el % de Macros (Ej: 20% Prot, 25% Lip, 55% HC). Al terminar, presiona')} <strong>{t('cd_cuadrar', 'Cuadrar')}</strong>{t('ayuda_q4_b', '. El software calculará por ti cuántas porciones de fruta, carne o cereales debe comer al día para cumplir esa meta exacta. ¡Te ahorra 20 minutos de cálculos manuales!')}</p>
                         </div>
                       </div>
                     </div>
@@ -7358,50 +7358,50 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                 {helpView === 'detailed' && (
                   <div className="space-y-8 animate-in slide-in-from-right-8">
                     <header>
-                      <h4 className="text-2xl font-black text-blue-900 uppercase tracking-tighter">Guía Clínica: Lógica, Estructura y Función</h4>
-                      <p className="text-sm text-gray-500">Análisis profundo de la arquitectura nutricional del software.</p>
+                      <h4 className="text-2xl font-black text-blue-900 uppercase tracking-tighter">{t('ayuda_d_titulo', 'Guía Clínica: Lógica, Estructura y Función')}</h4>
+                      <p className="text-sm text-gray-500">{t('ayuda_d_sub', 'Análisis profundo de la arquitectura nutricional del software.')}</p>
                     </header>
 
                     <div className="grid grid-cols-1 gap-6">
                       {/* TABS 1 Y 2 */}
                       <div className="p-6 bg-white border-l-4 border-blue-500 rounded-2xl shadow-sm">
-                        <h5 className="font-black text-blue-800 uppercase text-sm mb-3">Pestaña 1 y 2: Identificación y Composición</h5>
+                        <h5 className="font-black text-blue-800 uppercase text-sm mb-3">{t('ayuda_d1_t', 'Pestaña 1 y 2: Identificación y Composición')}</h5>
                         <p className="text-xs text-gray-600 leading-relaxed mb-3">
-                          El sistema utiliza la **Densidad Corporal** basada en la suma de pliegues cutáneos. Para la población general, aplicamos el algoritmo de **Durnin-Womersley** (Logaritmo de 4 pliegues) para obtener la densidad y posteriormente la **Ecuación de Siri** para el % de grasa.
+                          {t('ayuda_d1_p', 'El sistema utiliza la **Densidad Corporal** basada en la suma de pliegues cutáneos. Para la población general, aplicamos el algoritmo de **Durnin-Womersley** (Logaritmo de 4 pliegues) para obtener la densidad y posteriormente la **Ecuación de Siri** para el % de grasa.')}
                         </p>
                         <div className="bg-blue-50 p-4 rounded-xl">
-                          <p className="text-[10px] font-bold text-blue-700 uppercase mb-2">Módulo ISAK y Somatotipo:</p>
-                          <p className="text-[10px] text-gray-500">Al activar ISAK, el software ejecuta la fórmula de **Heath-Carter**. Calcula la Endomorfia (adiposidad), Mesomorfia (robustez músculo-esquelética) y Ectomorfia (linealidad), proyectando el punto exacto en la somatocarta para nutrición deportiva avanzada.</p>
+                          <p className="text-[10px] font-bold text-blue-700 uppercase mb-2">{t('ayuda_d1_isak_t', 'Módulo ISAK y Somatotipo:')}</p>
+                          <p className="text-[10px] text-gray-500">{t('ayuda_d1_isak_p', 'Al activar ISAK, el software ejecuta la fórmula de **Heath-Carter**. Calcula la Endomorfia (adiposidad), Mesomorfia (robustez músculo-esquelética) y Ectomorfia (linealidad), proyectando el punto exacto en la somatocarta para nutrición deportiva avanzada.')}</p>
                         </div>
                       </div>
 
                       {/* TAB 3 */}
                       <div className="p-6 bg-white border-l-4 border-emerald-500 rounded-2xl shadow-sm">
-                        <h5 className="font-black text-emerald-800 uppercase text-sm mb-3">Pestaña 3: Algoritmos de Gasto Energético (GET)</h5>
+                        <h5 className="font-black text-emerald-800 uppercase text-sm mb-3">{t('ayuda_d2_t', 'Pestaña 3: Algoritmos de Gasto Energético (GET)')}</h5>
                         <p className="text-xs text-gray-600 leading-relaxed">
-                          El **GEB (Gasto Energético Basal)** es el 60-70% de la energía total.
+                          {t('ayuda_d2_p', 'El **GEB (Gasto Energético Basal)** es el 60-70% de la energía total.')}
                         </p>
                         <ul className="text-[10px] text-gray-500 mt-2 space-y-2 list-disc ml-4">
-                          <li><strong>Mifflin-St Jeor:</strong> Es el estándar de oro actual para pacientes con sobrepeso u obesidad clínica.</li>
-                          <li><strong>Harris-Benedict:</strong> Recomendado para atletas por su tendencia a la sobreestimación calórica, lo que previene el catabolismo.</li>
-                          <li><strong>AF y ETA:</strong> El factor de actividad se suma porcentualmente. El ETA (Efecto Termogénico) se ajusta según la carga proteica de la dieta.</li>
+                          <li><strong>Mifflin-St Jeor:</strong> {t('ayuda_d2_l1', 'Es el estándar de oro actual para pacientes con sobrepeso u obesidad clínica.')}</li>
+                          <li><strong>Harris-Benedict:</strong> {t('ayuda_d2_l2', 'Recomendado para atletas por su tendencia a la sobreestimación calórica, lo que previene el catabolismo.')}</li>
+                          <li><strong>AF y ETA:</strong> {t('ayuda_d2_l3', 'El factor de actividad se suma porcentualmente. El ETA (Efecto Termogénico) se ajusta según la carga proteica de la dieta.')}</li>
                         </ul>
                       </div>
 
                       {/* TABS 4 Y 5 */}
                       <div className="p-6 bg-white border-l-4 border-purple-500 rounded-2xl shadow-sm">
-                        <h5 className="font-black text-purple-800 uppercase text-sm mb-3">Pestaña 4 y 5: Cuadro Dietosintético y SMAE</h5>
+                        <h5 className="font-black text-purple-800 uppercase text-sm mb-3">{t('ayuda_d3_t', 'Pestaña 4 y 5: Cuadro Dietosintético y SMAE')}</h5>
                         <p className="text-xs text-gray-600 leading-relaxed mb-3">
-                          La lógica se basa en el **Sistema Mexicano de Alimentos Equivalentes (SMAE)**. Cada grupo tiene un aporte fijo de macros ($4, 9, 4$ kcal por gramo de P, L, HC).
+                          {t('ayuda_d3_p', 'La lógica se basa en el **Sistema Mexicano de Alimentos Equivalentes (SMAE)**. Cada grupo tiene un aporte fijo de macros ($4, 9, 4$ kcal por gramo de P, L, HC).')}
                         </p>
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                           <div className="bg-purple-50 p-3 rounded-xl">
-                            <p className="text-[10px] font-bold text-purple-700 uppercase">Ajuste de Porciones:</p>
-                            <p className="text-[10px] text-gray-500 italic">El botón "Cuadrar" utiliza un motor lógico que busca minimizar el error entre los macros objetivo y los reales, manteniendo el porcentaje de adecuación entre el 95% y 105%.</p>
+                            <p className="text-[10px] font-bold text-purple-700 uppercase">{t('ayuda_d3_a_t', 'Ajuste de Porciones:')}</p>
+                            <p className="text-[10px] text-gray-500 italic">{t('ayuda_d3_a_p', 'El botón "Cuadrar" utiliza un motor lógico que busca minimizar el error entre los macros objetivo y los reales, manteniendo el porcentaje de adecuación entre el 95% y 105%.')}</p>
                           </div>
                           <div className="bg-purple-50 p-3 rounded-xl">
-                            <p className="text-[10px] font-bold text-purple-700 uppercase">Distribución de Tiempos:</p>
-                            <p className="text-[10px] text-gray-500 italic">La App permite repartir los equivalentes en hasta 5 tiempos. La lógica recomienda cargar el 30% en comida, 25% en desayuno/cena y 10% en colaciones.</p>
+                            <p className="text-[10px] font-bold text-purple-700 uppercase">{t('ayuda_d3_b_t', 'Distribución de Tiempos:')}</p>
+                            <p className="text-[10px] text-gray-500 italic">{t('ayuda_d3_b_p', 'La App permite repartir los equivalentes en hasta 5 tiempos. La lógica recomienda cargar el 30% en comida, 25% en desayuno/cena y 10% en colaciones.')}</p>
                           </div>
                         </div>
                       </div>
@@ -7409,25 +7409,25 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                       {/* SUBTEMA: CEREBRO IA */}
                       <div className="p-8 bg-blue-900 text-white rounded-[3rem] shadow-xl relative overflow-hidden">
                         <Sparkles className="absolute right-6 top-6 w-12 h-12 opacity-20 rotate-12" />
-                        <h5 className="font-black uppercase text-lg mb-4 text-blue-300">Subtema: El Cerebro IA (Contexto Clínico)</h5>
+                        <h5 className="font-black uppercase text-lg mb-4 text-blue-300">{t('ayuda_d4_t', 'Subtema: El Cerebro IA (Contexto Clínico)')}</h5>
                         <p className="text-xs opacity-90 leading-relaxed mb-6">
-                          El corazón de la V2.8 es la inyección de contexto. Al generar el menú, el software no solo envía "calorías", envía un **Perfil Clínico Integrado**:
+                          {t('ayuda_d4_p', 'El corazón de la V2.8 es la inyección de contexto. Al generar el menú, el software no solo envía "calorías", envía un **Perfil Clínico Integrado**:')}
                         </p>
                         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
                           {[
-                            { t: "Patologías", d: "Diabetes, HTA, Alergias." },
-                            { t: "Subjetivo", d: "Motivo y metas." },
-                            { t: "Suplementos", d: "Dosis y porciones." },
-                            { t: "Recall 24h", d: "Hábitos y gustos." }
+                            { t: "Patologías", d: "Diabetes, HTA, Alergias.", claveT: 'ayuda_box_pat', claveD: 'ayuda_box_pat_d' },
+                            { t: "Subjetivo", d: "Motivo y metas.", claveT: 'ayuda_box_sub', claveD: 'ayuda_box_sub_d' },
+                            { t: "Suplementos", d: "Dosis y porciones.", claveT: 'ayuda_box_sup', claveD: 'ayuda_box_sup_d' },
+                            { t: "Recall 24h", d: "Hábitos y gustos.", claveT: 'ayuda_box_rec', claveD: 'ayuda_box_rec_d' }
                           ].map((box, i) => (
                             <div key={i} className="bg-white/10 p-3 rounded-2xl border border-white/10">
-                              <p className="font-black text-[10px] text-blue-200 uppercase mb-1">{box.t}</p>
-                              <p className="text-[9px] opacity-70 leading-tight">{box.d}</p>
+                              <p className="font-black text-[10px] text-blue-200 uppercase mb-1">{t(box.claveT, box.t)}</p>
+                              <p className="text-[9px] opacity-70 leading-tight">{t(box.claveD, box.d)}</p>
                             </div>
                           ))}
                         </div>
                         <p className="mt-6 text-[11px] font-bold text-blue-200 border-t border-white/10 pt-4">
-                          Lógica de Menú: La IA traduce los equivalentes del SMAE en platillos reales basándose en tu ubicación. Si el cuadro pide 2 eq de cereal y 1 de AOA, la IA sugerirá "2 tortillas con 40g de pollo".
+                          {t('ayuda_d4_p2', 'Lógica de Menú: La IA traduce los equivalentes del SMAE en platillos reales basándose en tu ubicación. Si el cuadro pide 2 eq de cereal y 1 de AOA, la IA sugerirá "2 tortillas con 40g de pollo".')}
                         </p>
                       </div>
                     </div>
@@ -7438,59 +7438,59 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                 {helpView === 'plus' && (
                   <div className="space-y-8 animate-in slide-in-from-right-8">
                     <header>
-                      <h4 className="text-2xl font-black text-amber-900 uppercase tracking-tighter text-amber-600">Enciclopedia de Herramientas Plus</h4>
-                      <p className="text-sm text-gray-500">Dominio total del panel lateral de automatización.</p>
+                      <h4 className="text-2xl font-black text-amber-900 uppercase tracking-tighter text-amber-600">{t('ayuda_p_titulo', 'Enciclopedia de Herramientas Plus')}</h4>
+                      <p className="text-sm text-gray-500">{t('ayuda_p_sub', 'Dominio total del panel lateral de automatización.')}</p>
                     </header>
 
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                       <div className="p-5 bg-white border-2 border-red-100 rounded-3xl">
-                        <h6 className="font-black text-red-700 uppercase text-xs mb-2 flex items-center"><Scan size={18} className="mr-2" /> OCR Vision IA (Labs)</h6>
-                        <p className="text-[10px] text-gray-600">Sube fotos de estudios de sangre. La IA extrae Glucosa, Colesterol y Triglicéridos. Presiona <strong>"Asistente IA"</strong> para generar un análisis de apoyo que el profesional interpreta y valida.</p>
+                        <h6 className="font-black text-red-700 uppercase text-xs mb-2 flex items-center"><Scan size={18} className="mr-2" /> {t('ayuda_p_ocr_t', 'OCR Vision IA (Labs)')}</h6>
+                        <p className="text-[10px] text-gray-600">{t('ayuda_p_ocr_a', 'Sube fotos de estudios de sangre. La IA extrae Glucosa, Colesterol y Triglicéridos. Presiona')} <strong>"{t('labs_asistente', 'Asistente IA')}"</strong> {t('ayuda_p_ocr_b', 'para generar un análisis de apoyo que el profesional interpreta y valida.')}</p>
                       </div>
 
                       <div className="p-5 bg-white border-2 border-emerald-100 rounded-3xl">
                         <h6 className="font-black text-emerald-700 uppercase text-xs mb-2 flex items-center"><Dumbbell size={18} className="mr-2" /> Rutinas Cloud Sync</h6>
-                        <p className="text-[10px] text-gray-600">Crea carpetas (Ej: Tren Superior). El botón <strong>"Guardar en la Nube"</strong> sincroniza tus plantillas con tu Sheets para que aparezcan en todos tus dispositivos.</p>
+                        <p className="text-[10px] text-gray-600">{t('ayuda_p_rut_a', 'Crea carpetas (Ej: Tren Superior). El botón')} <strong>"{t('rut_guardar_nube', 'Guardar en la Nube')}"</strong> {t('ayuda_p_rut_b', 'sincroniza tus plantillas con tu Sheets para que aparezcan en todos tus dispositivos.')}</p>
                       </div>
 
                       <div className="p-5 bg-white border-2 border-green-100 rounded-3xl">
-                        <h6 className="font-black text-green-700 uppercase text-xs mb-2 flex items-center"><MessageCircle size={18} className="mr-2" /> WhatsApp Integrado</h6>
-                        <p className="text-[10px] text-gray-600">Envía recordatorios de citas o el plan completo. El sistema descarga el PDF y abre el chat del paciente automáticamente para que solo tengas que adjuntar.</p>
+                        <h6 className="font-black text-green-700 uppercase text-xs mb-2 flex items-center"><MessageCircle size={18} className="mr-2" /> {t('ayuda_p_wa_t', 'WhatsApp Integrado')}</h6>
+                        <p className="text-[10px] text-gray-600">{t('ayuda_p_wa', 'Envía recordatorios de citas o el plan completo. El sistema descarga el PDF y abre el chat del paciente automáticamente para que solo tengas que adjuntar.')}</p>
                       </div>
 
                       <div className="p-5 bg-white border-2 border-orange-100 rounded-3xl">
-                        <h6 className="font-black text-orange-700 uppercase text-xs mb-2 flex items-center"><ShoppingCart size={18} className="mr-2" /> Súper Inteligente</h6>
-                        <p className="text-[10px] text-gray-600">Extrae ingredientes de los Menús A y B. Organiza por pasillos del súper y estima el <strong>Costo Total</strong> de la despensa semanal según tu ciudad.</p>
+                        <h6 className="font-black text-orange-700 uppercase text-xs mb-2 flex items-center"><ShoppingCart size={18} className="mr-2" /> {t('ayuda_p_super_t', 'Súper Inteligente')}</h6>
+                        <p className="text-[10px] text-gray-600">{t('ayuda_p_super_a', 'Extrae ingredientes de los Menús A y B. Organiza por pasillos del súper y estima el')} <strong>{t('ayuda_costo', 'Costo Total')}</strong> {t('ayuda_p_super_b', 'de la despensa semanal según tu ciudad.')}</p>
                       </div>
 
                       <div className="p-5 bg-white border-2 border-pink-100 rounded-3xl">
-                        <h6 className="font-black text-pink-700 uppercase text-xs mb-2 flex items-center"><Tag size={18} className="mr-2" /> Inyector de Marcas</h6>
-                        <p className="text-[10px] text-gray-600">Selecciona marcas específicas (Ej: Salmas, Susalia). La IA recibirá estas marcas como **restricción obligatoria** al redactar los ingredientes del menú.</p>
+                        <h6 className="font-black text-pink-700 uppercase text-xs mb-2 flex items-center"><Tag size={18} className="mr-2" /> {t('ayuda_p_marcas_t', 'Inyector de Marcas')}</h6>
+                        <p className="text-[10px] text-gray-600">{t('ayuda_p_marcas', 'Selecciona marcas específicas (Ej: Salmas, Susalia). La IA recibirá estas marcas como **restricción obligatoria** al redactar los ingredientes del menú.')}</p>
                       </div>
 
                       <div className="p-5 bg-white border-2 border-rose-100 rounded-3xl">
-                        <h6 className="font-black text-rose-700 uppercase text-xs mb-2 flex items-center"><Bookmark size={18} className="mr-2" /> Recetario Privado</h6>
-                        <p className="text-[10px] text-gray-600">Guarda tus recetas estrella. Actívalas antes de generar la dieta para que la IA las incluya como la base del plan de ese día.</p>
+                        <h6 className="font-black text-rose-700 uppercase text-xs mb-2 flex items-center"><Bookmark size={18} className="mr-2" /> {t('ayuda_p_rec_t', 'Recetario Privado')}</h6>
+                        <p className="text-[10px] text-gray-600">{t('ayuda_p_rec', 'Guarda tus recetas estrella. Actívalas antes de generar la dieta para que la IA las incluya como la base del plan de ese día.')}</p>
                       </div>
 
                       <div className="p-5 bg-white border-2 border-slate-100 rounded-3xl">
                         <h6 className="font-black text-slate-700 uppercase text-xs mb-2 flex items-center"><Clock size={18} className="mr-2" /> R24H (Recall 24h)</h6>
-                        <p className="text-[10px] text-gray-600">Ingresa los hábitos reales del paciente. Al presionar <strong>"Forzar Menú"</strong>, la IA ajusta los equivalentes SMAE a los horarios y gustos registrados.</p>
+                        <p className="text-[10px] text-gray-600">{t('ayuda_p_r24_a', 'Ingresa los hábitos reales del paciente. Al presionar')} <strong>"{t('ayuda_p_r24_strong_txt', 'Forzar Menú')}"</strong>{t('ayuda_p_r24_b', ', la IA ajusta los equivalentes SMAE a los horarios y gustos registrados.')}</p>
                       </div>
 
                       <div className="p-5 bg-white border-2 border-emerald-50 rounded-3xl shadow-inner">
-                        <h6 className="font-black text-emerald-800 uppercase text-xs mb-2 flex items-center"><DollarSign size={18} className="mr-2" /> Cobranza y Finanzas</h6>
-                        <p className="text-[10px] text-gray-600">Registra montos, métodos y estados de pago. Se conecta con el dashboard del historial para ver tus ingresos totales del mes.</p>
+                        <h6 className="font-black text-emerald-800 uppercase text-xs mb-2 flex items-center"><DollarSign size={18} className="mr-2" /> {t('ayuda_p_cob_t', 'Cobranza y Finanzas')}</h6>
+                        <p className="text-[10px] text-gray-600">{t('ayuda_p_cob', 'Registra montos, métodos y estados de pago. Se conecta con el dashboard del historial para ver tus ingresos totales del mes.')}</p>
                       </div>
 
                       <div className="p-5 bg-white border-2 border-purple-100 rounded-3xl">
-                        <h6 className="font-black text-purple-700 uppercase text-xs mb-2 flex items-center"><CalendarDays size={18} className="mr-2" /> Agenda y Calendario</h6>
-                        <p className="text-[10px] text-gray-600">Gestiona citas próximas. El sistema lee el historial y te muestra una lista cronológica de tus pacientes agendados.</p>
+                        <h6 className="font-black text-purple-700 uppercase text-xs mb-2 flex items-center"><CalendarDays size={18} className="mr-2" /> {t('ayuda_p_agenda_t', 'Agenda y Calendario')}</h6>
+                        <p className="text-[10px] text-gray-600">{t('ayuda_p_agenda', 'Gestiona citas próximas. El sistema lee el historial y te muestra una lista cronológica de tus pacientes agendados.')}</p>
                       </div>
 
                       <div className="p-5 bg-white border-2 border-blue-50 rounded-3xl">
-                        <h6 className="font-black text-blue-700 uppercase text-xs mb-2 flex items-center"><UserSearch size={18} className="mr-2" /> Buscador Predictivo</h6>
-                        <p className="text-[10px] text-gray-600">Al escribir en 'Nombre', el sistema sugiere pacientes previos. Al seleccionar uno, carga toda su historia clínica e ISAK al instante.</p>
+                        <h6 className="font-black text-blue-700 uppercase text-xs mb-2 flex items-center"><UserSearch size={18} className="mr-2" /> {t('ayuda_p_busca_t', 'Buscador Predictivo')}</h6>
+                        <p className="text-[10px] text-gray-600">{t('ayuda_p_busca', "Al escribir en 'Nombre', el sistema sugiere pacientes previos. Al seleccionar uno, carga toda su historia clínica e ISAK al instante.")}</p>
                       </div>
                     </div>
                   </div>
@@ -7503,7 +7503,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                   <Sparkles size={14} className="mr-2" /> COCONUT AGENCY &copy; 2026 Nutri Health V2.8 PRO
                 </div>
                 <button onClick={() => setShowHelpModal(false)} className="px-8 py-2.5 bg-emerald-950 text-white rounded-2xl font-black text-xs uppercase tracking-widest hover:bg-emerald-900 transition-all shadow-lg active:scale-95">
-                  Cerrar Manual de Usuario
+                  {t('ayuda_cerrar', 'Cerrar Manual de Usuario')}
                 </button>
               </div>
             </div>
@@ -7517,12 +7517,12 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
               vista, no escondidos tras un botón de 24 px. */}
           {infoAcceso?.tipo === 'trial' && typeof diasTrialRestantes === 'number' && (
             <div className="bg-gradient-to-r from-amber-400 to-orange-400 text-amber-950 px-4 py-2 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs font-bold shrink-0 z-20">
-              <span>Estás en tu prueba gratuita: te quedan <strong className="font-black">{diasTrialRestantes} {diasTrialRestantes === 1 ? 'día' : 'días'}</strong>. Tu prueba incluye el plan Estándar; las herramientas Plus se activan al contratar el plan Plus.</span>
-              <button onClick={() => setShowPlanesModal(true)} className="px-3 py-1 bg-white/90 hover:bg-white text-amber-900 rounded-full text-[11px] font-black shadow-sm transition-colors">Ver planes</button>
+              <span>{t('banner_trial_1', 'Estás en tu prueba gratuita: te quedan')} <strong className="font-black">{diasTrialRestantes} {diasTrialRestantes === 1 ? t('banner_dia', 'día') : t('banner_dias', 'días')}</strong>{t('banner_trial_2', '. Tu prueba incluye el plan Estándar; las herramientas Plus se activan al contratar el plan Plus.')}</span>
+              <button onClick={() => setShowPlanesModal(true)} className="px-3 py-1 bg-white/90 hover:bg-white text-amber-900 rounded-full text-[11px] font-black shadow-sm transition-colors">{t('banner_ver_planes', 'Ver planes')}</button>
               {/* Ronda 2 (N12): si la prueba está por vencer y hay captura
                   sin guardar, se avisa AQUÍ, antes del callejón del muro. */}
               {formDirty && diasTrialRestantes <= 2 && (
-                <span className="w-full text-center font-black text-amber-900">⚠️ Tienes cambios sin guardar en esta consulta: guárdalos antes de que termine tu prueba.</span>
+                <span className="w-full text-center font-black text-amber-900">{t('banner_sin_guardar', '⚠️ Tienes cambios sin guardar en esta consulta: guárdalos antes de que termine tu prueba.')}</span>
               )}
             </div>
           )}
@@ -7533,11 +7533,11 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
           {(!enLinea || regSync.sincronizando || regSync.pendientes > 0) && (
             <div className={`px-4 py-2 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs font-bold shrink-0 z-20 ${!enLinea ? 'bg-slate-700 text-white' : regSync.sincronizando ? 'bg-sky-100 text-sky-900' : 'bg-amber-100 text-amber-900'}`}>
               {!enLinea ? (
-                <span>📴 Sin conexión: puedes seguir trabajando. Todo se guarda en este dispositivo y se sube solo cuando vuelva tu conexión.</span>
+                <span>{t('banner_offline', '📴 Sin conexión: puedes seguir trabajando. Todo se guarda en este dispositivo y se sube solo cuando vuelva tu conexión.')}</span>
               ) : regSync.sincronizando ? (
-                <span>☁️ Sincronizando tus registros con tu nube…</span>
+                <span>{t('banner_sync', '☁️ Sincronizando tus registros con tu nube…')}</span>
               ) : (
-                <span>⏳ {regSync.pendientes} {regSync.pendientes === 1 ? 'registro guardado' : 'registros guardados'} en este dispositivo, {regSync.pendientes === 1 ? 'pendiente' : 'pendientes'} de subir. Se reintenta solo.</span>
+                <span>{t('banner_pendientes', { defaultValue: '⏳ {{n}} {{txt}} en este dispositivo, {{pend}} de subir. Se reintenta solo.', n: regSync.pendientes, txt: regSync.pendientes === 1 ? t('banner_reg_guardado', 'registro guardado') : t('banner_regs_guardados', 'registros guardados'), pend: regSync.pendientes === 1 ? t('banner_pendiente', 'pendiente') : t('banner_pendientes_pl', 'pendientes') })}</span>
               )}
             </div>
           )}
@@ -7554,7 +7554,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
               </span>
             </div>
             <div className="flex items-center space-x-1">
-              <button onClick={() => setIsRightDrawerOpen(!isRightDrawerOpen)} className={`p-1.5 rounded-md border border-gray-100 transition-colors ${isRightDrawerOpen ? 'bg-emerald-100 text-emerald-700' : 'text-gray-500 hover:text-emerald-600 bg-gray-50'}`} title="Plus de Consulta">
+              <button onClick={() => setIsRightDrawerOpen(!isRightDrawerOpen)} className={`p-1.5 rounded-md border border-gray-100 transition-colors ${isRightDrawerOpen ? 'bg-emerald-100 text-emerald-700' : 'text-gray-500 hover:text-emerald-600 bg-gray-50'}`} title={t('titulo_plus_consulta', 'Plus de Consulta')}>
                 {isRightDrawerOpen ? <PanelRightClose className="w-4 h-4" /> : <PanelRightOpen className="w-4 h-4" />}
               </button>
 
@@ -7564,7 +7564,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
               <button
                 onClick={() => setShowMiniCalendar(true)}
                 className="p-1.5 rounded-md border transition-colors relative bg-gray-50 text-gray-500 hover:text-purple-600 border-gray-100"
-                title="Citas y Calendario"
+                title={t('titulo_citas_cal', 'Citas y Calendario')}
               >
                 <CalendarDays className="w-4 h-4" />
                 {citasDeHoy.length > 0 && (
@@ -7573,7 +7573,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
               </button>
 
               {/* Arreglo #4: cobrar con TEXTO, no solo un icono «$» */}
-              <button onClick={() => setShowFinanceModal(true)} className="flex items-center gap-1 px-2 py-1.5 bg-green-600 text-white rounded-md text-[11px] font-black shadow-sm" title="Cobrar la consulta">
+              <button onClick={() => setShowFinanceModal(true)} className="flex items-center gap-1 px-2 py-1.5 bg-green-600 text-white rounded-md text-[11px] font-black shadow-sm" title={t('titulo_cobrar', 'Cobrar la consulta')}>
                 <DollarSign className="w-4 h-4" /> {t('ui_cobrar', 'Cobrar')}
               </button>
               <button onClick={openSettings} className="text-gray-500 hover:text-emerald-600 p-1.5 bg-gray-50 rounded-md border border-gray-100">
@@ -7593,18 +7593,18 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
             <div className="flex items-center space-x-5 text-xs">
               <span className="font-semibold text-gray-800 flex items-center">
                 <User className="w-3.5 h-3.5 mr-1.5 text-emerald-600" />
-                {patient.nombre || 'Paciente Nuevo'}
+                {patient.nombre || t('top_paciente_nuevo', 'Paciente Nuevo')}
               </span>
               <span className="bg-emerald-50 text-emerald-700 font-mono px-2 py-0.5 rounded border border-emerald-200 text-[10px] font-bold flex items-center tracking-widest">
                 <FileText className="w-3 h-3 mr-1" /> {displayId}
               </span>
-              <span className="text-gray-500">Edad: {patient.edad === '' || patient.edad === null ? '—' : patient.edad}</span>
-              <span className="text-gray-500">Peso: {patient.peso === '' || patient.peso === null ? 'sin capturar' : `${patient.peso} kg`}</span>
+              <span className="text-gray-500">{t('top_edad', 'Edad:')} {patient.edad === '' || patient.edad === null ? '—' : patient.edad}</span>
+              <span className="text-gray-500">{t('top_peso', 'Peso:')} {patient.peso === '' || patient.peso === null ? t('top_sin_capturar', 'sin capturar') : `${patient.peso} kg`}</span>
               <span className="text-gray-500">GET: <strong className="text-emerald-600">{faltanDatosBase ? '—' : `${energy.get.toFixed(0)} kcal`}</strong></span>
             </div>
             <div className="flex items-center space-x-3">
 
-              <button onClick={() => setIsRightDrawerOpen(!isRightDrawerOpen)} className={`flex items-center justify-center p-1.5 rounded-md border border-gray-200 transition-colors ${isRightDrawerOpen ? 'bg-emerald-100 text-emerald-700 border-emerald-300 shadow-inner' : 'text-gray-500 hover:text-emerald-600 bg-gray-50'}`} title="Plus de Consulta">
+              <button onClick={() => setIsRightDrawerOpen(!isRightDrawerOpen)} className={`flex items-center justify-center p-1.5 rounded-md border border-gray-200 transition-colors ${isRightDrawerOpen ? 'bg-emerald-100 text-emerald-700 border-emerald-300 shadow-inner' : 'text-gray-500 hover:text-emerald-600 bg-gray-50'}`} title={t('titulo_plus_consulta', 'Plus de Consulta')}>
                 {isRightDrawerOpen ? <PanelRightClose className="w-4 h-4" /> : <PanelRightOpen className="w-4 h-4" />}
               </button>
 
@@ -7613,7 +7613,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
               <button
                 onClick={() => setShowMiniCalendar(true)}
                 className="flex items-center justify-center p-1.5 rounded-md border transition-colors relative bg-gray-50 text-gray-500 hover:text-purple-600 border-gray-200"
-                title="Citas y Calendario"
+                title={t('titulo_citas_cal', 'Citas y Calendario')}
               >
                 <CalendarDays className="w-4 h-4" />
                 {citasDeHoy.length > 0 && (
@@ -7622,13 +7622,13 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
               </button>
 
               {/* Arreglo #4: cobrar con TEXTO, no solo un icono «$» */}
-              <button onClick={() => setShowFinanceModal(true)} className="flex items-center gap-1.5 px-3 py-1.5 bg-green-600 text-white rounded-md text-xs font-black hover:bg-green-700 shadow-sm transition-colors" title="Cobrar la consulta">
+              <button onClick={() => setShowFinanceModal(true)} className="flex items-center gap-1.5 px-3 py-1.5 bg-green-600 text-white rounded-md text-xs font-black hover:bg-green-700 shadow-sm transition-colors" title={t('titulo_cobrar', 'Cobrar la consulta')}>
                 <DollarSign className="w-4 h-4" /> {t('ui_cobrar', 'Cobrar')}
               </button>
-              <button onClick={openSettings} className="flex items-center justify-center p-1.5 text-gray-500 hover:text-emerald-600 bg-gray-50 rounded-md border border-gray-200" title="Ajustes">
+              <button onClick={openSettings} className="flex items-center justify-center p-1.5 text-gray-500 hover:text-emerald-600 bg-gray-50 rounded-md border border-gray-200" title={t('titulo_ajustes', 'Ajustes')}>
                 <Settings className="w-4 h-4" />
               </button>
-              <button onClick={() => setShowHistoryModal(true)} className="flex items-center justify-center p-1.5 text-gray-500 hover:text-blue-600 bg-gray-50 rounded-md border border-gray-200" title="Historial">
+              <button onClick={() => setShowHistoryModal(true)} className="flex items-center justify-center p-1.5 text-gray-500 hover:text-blue-600 bg-gray-50 rounded-md border border-gray-200" title={t('titulo_historial', 'Historial')}>
                 <UserSearch className="w-4 h-4" />
               </button>
               <button onClick={toggleFullScreen} className="flex items-center justify-center p-1.5 text-gray-500 hover:text-emerald-600 bg-gray-50 rounded-md border border-gray-200">
@@ -7644,12 +7644,12 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
               {borradorRecuperable && (
                 <div className="mb-3 bg-amber-50 border border-amber-200 rounded-2xl px-4 py-3 flex flex-col sm:flex-row sm:items-center gap-3 shadow-sm">
                   <p className="text-xs font-bold text-amber-800 flex-1">
-                    Tienes un borrador sin guardar de <span className="font-black">{borradorRecuperable.formulario?.patient?.nombre || 'un paciente'}</span>
-                    {borradorRecuperable.guardadoEn ? ` (interrumpido el ${formatoFechaLegible(borradorRecuperable.guardadoEn)})` : ''}. ¿Quieres seguir donde ibas?
+                    {t('borr_tienes', 'Tienes un borrador sin guardar de')} <span className="font-black">{borradorRecuperable.formulario?.patient?.nombre || t('borr_un_paciente', 'un paciente')}</span>
+                    {borradorRecuperable.guardadoEn ? t('borr_interrumpido', { defaultValue: ' (interrumpido el {{fecha}})', fecha: formatoFechaLegible(borradorRecuperable.guardadoEn) }) : ''}{t('borr_sigues', '. ¿Quieres seguir donde ibas?')}
                   </p>
                   <div className="flex gap-2 shrink-0">
-                    <button onClick={recuperarBorrador} className="px-3 py-2 bg-amber-500 text-white rounded-xl text-[11px] font-black uppercase hover:bg-amber-600 transition-colors">Recuperar borrador</button>
-                    <button onClick={descartarBorrador} className="px-3 py-2 bg-white border border-amber-200 text-amber-700 rounded-xl text-[11px] font-black uppercase hover:bg-amber-100 transition-colors">Descartar</button>
+                    <button onClick={recuperarBorrador} className="px-3 py-2 bg-amber-500 text-white rounded-xl text-[11px] font-black uppercase hover:bg-amber-600 transition-colors">{t('borr_recuperar', 'Recuperar borrador')}</button>
+                    <button onClick={descartarBorrador} className="px-3 py-2 bg-white border border-amber-200 text-amber-700 rounded-xl text-[11px] font-black uppercase hover:bg-amber-100 transition-colors">{t('borr_descartar', 'Descartar')}</button>
                   </div>
                 </div>
               )}
@@ -7657,9 +7657,9 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
               {formDirty && !borradorRecuperable && (
                 <div className="mb-3 bg-emerald-50 border border-emerald-200 rounded-2xl px-4 py-2.5 flex items-center gap-3 shadow-sm">
                   <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0"></span>
-                  <p className="text-xs font-bold text-emerald-800 flex-1">Tienes cambios sin guardar en esta consulta. Tu borrador se guarda solo en este dispositivo, pero aún no está en tu nube.</p>
+                  <p className="text-xs font-bold text-emerald-800 flex-1">{t('dirty_texto', 'Tienes cambios sin guardar en esta consulta. Tu borrador se guarda solo en este dispositivo, pero aún no está en tu nube.')}</p>
                   <button onClick={handleSave} disabled={isSaving} className="px-3 py-2 bg-emerald-600 text-white rounded-xl text-[11px] font-black uppercase hover:bg-emerald-700 transition-colors shrink-0 flex items-center gap-1.5">
-                    {isSaving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />} Guardar
+                    {isSaving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />} {t('ui_guardar', 'Guardar')}
                   </button>
                 </div>
               )}
@@ -7696,7 +7696,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                         onClick={() => { setHistorySearchTerm(busquedaInicio); setShowHistoryModal(true); }}
                         className="px-5 py-3 bg-white border-2 border-emerald-600 text-emerald-700 rounded-2xl font-black text-sm hover:bg-emerald-50 transition-colors"
                       >
-                        Buscar
+                        {t('home_buscar_btn', 'Buscar')}
                       </button>
                     </div>
                   </div>
@@ -7715,7 +7715,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                           <div key={i} className="flex items-center justify-between bg-white rounded-xl px-3 py-2 border border-purple-100">
                             <button onClick={() => solicitarCargaPaciente(c.registro, false)} className="text-xs font-bold text-gray-700 text-left">
                               {c.registro.nombre || c.registro.Nombre || 'Paciente'}
-                              <span className="text-purple-600 font-black ml-2">{c.extras.agendaTime || 'Sin hora'}</span>
+                              <span className="text-purple-600 font-black ml-2">{c.extras.agendaTime || t('hist_sin_hora', 'Sin hora')}</span>
                             </button>
                             <button
                               onClick={() => reagendarPaciente(c.registro)}
@@ -7739,7 +7739,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                         className="w-full bg-orange-50 border border-orange-200 rounded-2xl p-4 flex items-center justify-between hover:border-orange-300 transition-colors"
                       >
                         <span className="text-xs font-black text-orange-700 flex items-center">
-                          <Wallet className="w-4 h-4 mr-2" /> Cobranza pendiente: {pendientesCobro.length} {pendientesCobro.length === 1 ? 'cobro' : 'cobros'} · ${totalPorCobrar.toFixed(2)} MXN por cobrar
+                          <Wallet className="w-4 h-4 mr-2" /> {t('cob_banner', { defaultValue: 'Cobranza pendiente: {{n}} {{cobro}} · ${{total}} MXN por cobrar', n: pendientesCobro.length, cobro: pendientesCobro.length === 1 ? t('cob_cobro', 'cobro') : t('cob_cobros', 'cobros'), total: totalPorCobrar.toFixed(2) })}
                         </span>
                         <ChevronRight className="w-4 h-4 text-orange-400" />
                       </button>
@@ -7753,12 +7753,12 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                         {(() => {
                           const unicos = new Map();
                           historyData.forEach(p => {
-                            const clave = p.pacienteUid || p.paciente_uid || (p.nombre || p.Nombre || 'Sin Nombre').trim().toLowerCase();
+                            const clave = p.pacienteUid || p.paciente_uid || (p.nombre || p.Nombre || t('sin_nombre', 'Sin Nombre')).trim().toLowerCase();
                             if (!unicos.has(clave)) unicos.set(clave, p);
                           });
                           return Array.from(unicos.values()).slice(0, 6).map((p, i) => (
                             <div key={i} className="flex items-center justify-between py-2">
-                              <span className="text-sm font-bold text-gray-700">{p.nombre || p.Nombre || 'Sin Nombre'}</span>
+                              <span className="text-sm font-bold text-gray-700">{p.nombre || p.Nombre || t('sin_nombre', 'Sin Nombre')}</span>
                               <button onClick={() => solicitarCargaPaciente(p, false)} className="px-3 py-1.5 bg-emerald-50 text-emerald-700 border border-emerald-100 rounded-lg text-[11px] font-black hover:bg-emerald-100 transition-colors">{t('home_abrir', 'Abrir')}</button>
                             </div>
                           ));
@@ -7799,26 +7799,26 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                   onClick={() => setMostrarInfoTrial(!mostrarInfoTrial)}
                   className="px-3 py-1.5 rounded-full bg-gradient-to-r from-emerald-500 to-teal-600 text-white font-black text-xs whitespace-nowrap shadow-md hover:scale-105 transition-transform"
                 >
-                  Mi plan
+                  {t('drawer_mi_plan', 'Mi plan')}
                 </button>
 
                 {/* Ventana de información / selección */}
                 {mostrarInfoTrial && (
                   <div className="absolute top-8 right-0 w-64 bg-white border border-emerald-200 rounded-2xl shadow-2xl p-5 z-50 animate-in fade-in zoom-in-95">
                     <p className="text-xs font-black text-emerald-900 uppercase tracking-widest mb-2 border-b border-emerald-100 pb-1 text-center">
-                      Tu Suscripción
+                      {t('drawer_tu_suscripcion', 'Tu Suscripción')}
                     </p>
 
                     {suscripcionActiva ? (
                       /* --- VISTA: USUARIO PRO (PAGADO) --- */
                       <div className="flex flex-col animate-in fade-in duration-300">
                         <div className="bg-emerald-50 rounded-xl p-3 text-center mb-3 border border-emerald-100">
-                          <p className="text-xs font-black text-emerald-600 uppercase tracking-tighter">Plan Activo</p>
+                          <p className="text-xs font-black text-emerald-600 uppercase tracking-tighter">{t('drawer_plan_activo', 'Plan Activo')}</p>
                           <p className="text-xs font-black text-gray-800 uppercase line-clamp-1">{nombrePlanVisible(planActual, infoAcceso)}</p>
                         </div>
 
                         {esContextoPlay ? (
-                          <p className="text-xs text-gray-600 text-center leading-snug font-medium">{AVISO_CONTEXTO_PLAY}</p>
+                          <p className="text-xs text-gray-600 text-center leading-snug font-medium">{t('aviso_play', 'En la aplicación las suscripciones estarán disponibles muy pronto. Gracias por tu paciencia.')}</p>
                         ) : (
                           <>
                         <div className="flex flex-col gap-2">
@@ -7826,19 +7826,19 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                             onClick={() => window.open('https://www.mercadopago.com.mx/subscriptions', '_blank')}
                             className="w-full bg-gray-900 text-white py-2.5 rounded-xl text-xs font-black hover:bg-gray-800 transition-colors uppercase"
                           >
-                            Cambiar Plan
+                            {t('drawer_cambiar_plan', 'Cambiar Plan')}
                           </button>
 
                           <button
                             onClick={() => window.open('https://www.mercadopago.com.mx/subscriptions', '_blank')}
                             className="w-full bg-white text-red-500 border border-red-100 py-2.5 rounded-xl text-xs font-black hover:bg-red-50 transition-colors uppercase"
                           >
-                            Cancelar Suscripción
+                            {t('drawer_cancelar_sus', 'Cancelar Suscripción')}
                           </button>
                         </div>
 
                         <p className="text-xs text-gray-400 mt-3 text-center leading-tight uppercase font-bold">
-                          Gestiona tus pagos en <br /> el portal de Mercado Pago
+                          {t('drawer_gestiona_1', 'Gestiona tus pagos en')} <br /> {t('drawer_gestiona_2', 'el portal de Mercado Pago')}
                         </p>
                           </>
                         )}
@@ -7847,14 +7847,14 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                       /* --- VISTA: USUARIO EN TRIAL (SIN PAGO) --- */
                       <div className="flex flex-col animate-in fade-in duration-300">
                         <p className="text-xs text-gray-600 mt-2 font-medium text-center">
-                          Te quedan <strong className="text-emerald-600 text-xl mx-1">{diasTrialRestantes}</strong> días de prueba.
+                          {t('drawer_trial_1', 'Te quedan')} <strong className="text-emerald-600 text-xl mx-1">{diasTrialRestantes}</strong> {t('drawer_dias_prueba', 'días de prueba.')}
                         </p>
                         <p className="text-[11px] text-gray-500 font-medium text-center mt-1 leading-snug">
-                          Tu prueba incluye el plan Estándar; las herramientas Plus se activan al contratar el plan Plus.
+                          {t('drawer_trial_2', 'Tu prueba incluye el plan Estándar; las herramientas Plus se activan al contratar el plan Plus.')}
                         </p>
 
                         {esContextoPlay ? (
-                          <p className="text-xs text-gray-600 text-center leading-snug font-medium mt-4">{AVISO_CONTEXTO_PLAY}</p>
+                          <p className="text-xs text-gray-600 text-center leading-snug font-medium mt-4">{t('aviso_play', 'En la aplicación las suscripciones estarán disponibles muy pronto. Gracias por tu paciencia.')}</p>
                         ) : (
                           <>
                         <div className="flex flex-col gap-2 mt-4">
@@ -7864,7 +7864,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                             rel="noopener noreferrer"
                             className="block text-center w-full bg-gray-50 text-gray-700 border border-gray-200 py-2.5 rounded-xl text-xs font-black hover:bg-gray-100 transition-colors uppercase"
                           >
-                            Plan Estándar ($399)
+                            {t('drawer_plan_estandar', 'Plan Estándar ($399)')}
                           </a>
 
                           <a
@@ -7873,12 +7873,12 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                             rel="noopener noreferrer"
                             className="block text-center w-full bg-emerald-600 text-white py-2.5 rounded-xl text-xs font-black hover:bg-emerald-700 transition-colors shadow-md border border-emerald-500 uppercase"
                           >
-                            Adquirir Plan Plus ($799)
+                            {t('drawer_plan_plus', 'Adquirir Plan Plus ($799)')}
                           </a>
                         </div>
 
                         <p className="text-xs text-gray-400 mt-3 text-center leading-tight">
-                          El acceso se desbloquea <br /> automáticamente al pagar.
+                          {t('drawer_acceso_1', 'El acceso se desbloquea')} <br /> {t('drawer_acceso_2', 'automáticamente al pagar.')}
                         </p>
                           </>
                         )}
@@ -7902,8 +7902,8 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
               <p>{biblioSync.estado === 'guardando' ? '☁️ ' : biblioSync.estado === 'conflicto' ? '⚠️ ' : '⏳ '}{biblioSync.mensaje}</p>
               {biblioSync.estado === 'conflicto' && (
                 <div className="flex gap-2 mt-2">
-                  <button onClick={() => resolverConflictoBiblioteca(false)} className="flex-1 px-2 py-1.5 bg-red-600 text-white rounded-lg text-[11px] font-black">Queda lo de este dispositivo</button>
-                  <button onClick={() => resolverConflictoBiblioteca(true)} className="flex-1 px-2 py-1.5 bg-white border border-red-300 text-red-700 rounded-lg text-[11px] font-black">Queda lo de la nube</button>
+                  <button onClick={() => resolverConflictoBiblioteca(false)} className="flex-1 px-2 py-1.5 bg-red-600 text-white rounded-lg text-[11px] font-black">{t('biblio_queda_dispositivo', 'Queda lo de este dispositivo')}</button>
+                  <button onClick={() => resolverConflictoBiblioteca(true)} className="flex-1 px-2 py-1.5 bg-white border border-red-300 text-red-700 rounded-lg text-[11px] font-black">{t('biblio_queda_nube', 'Queda lo de la nube')}</button>
                 </div>
               )}
             </div>
@@ -7915,7 +7915,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
             <div className="bg-white border border-gray-200 rounded-xl overflow-hidden shadow-sm">
               <button onClick={() => toggleTool('graficas')} className="w-full p-3 flex justify-between items-center hover:bg-gray-50 transition-colors">
                 <span className="font-bold text-sm text-gray-700 flex items-center">
-                  <LineChart className="w-4 h-4 mr-2 text-blue-500" /> Evolución
+                  <LineChart className="w-4 h-4 mr-2 text-blue-500" /> {t('tool_evolucion', 'Evolución')}
                   <span className="bg-gradient-to-r from-amber-400 to-orange-500 text-white text-[8px] font-black px-1.5 py-0.5 rounded-full uppercase tracking-widest shadow-sm flex items-center ml-2">Plus</span>
                 </span>
                 {!hasPlusPlan ? <Lock className="w-4 h-4 text-gray-400" /> : (expandedTool === 'graficas' ? <ChevronUp className="w-4 h-4 text-gray-400" /> : <ChevronDown className="w-4 h-4 text-gray-400" />)}
@@ -7924,7 +7924,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                 <div className="p-3 border-t border-gray-100 bg-gray-50/50 text-xs">
                   {historyData.filter(h => patient.nombre && ((pacienteUidActual && (h.pacienteUid || h.paciente_uid) === pacienteUidActual) || (h.Nombre || h.nombre || h.Name)?.toLowerCase() === patient.nombre?.toLowerCase())).length > 0 ? (
                     <div className="space-y-2">
-                      <p className="text-gray-500 mb-2">Pesos históricos registrados:</p>
+                      <p className="text-gray-500 mb-2">{t('tool_pesos', 'Pesos históricos registrados:')}</p>
                       {historyData.filter(h => patient.nombre && ((pacienteUidActual && (h.pacienteUid || h.paciente_uid) === pacienteUidActual) || (h.Nombre || h.nombre || h.Name)?.toLowerCase() === patient.nombre?.toLowerCase())).map((h, i) => (
                         <div key={i} className="flex justify-between items-center bg-white p-2 border border-gray-200 rounded-lg shadow-sm hover:border-blue-300">
                           <span className="font-medium text-gray-600 flex items-center"><CalendarDays className="w-3 h-3 mr-1.5 text-gray-400" /> {h.Fecha || h.fecha}</span>
@@ -7935,7 +7935,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                   ) : (
                     <div className="text-center py-5 text-gray-400 border border-dashed border-gray-300 rounded-lg bg-white">
                       <LineChart className="w-6 h-6 mx-auto mb-2 text-gray-300" />
-                      Sin historial de pesajes.<br />Guarda a este paciente primero.
+                      {t('tool_sin_pesos', 'Sin historial de pesajes.')}<br />{t('tool_guarda_primero', 'Guarda a este paciente primero.')}
                     </div>
                   )}
                 </div>
@@ -7946,7 +7946,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
             <div className="bg-white border border-gray-200 rounded-xl overflow-hidden shadow-sm">
               <button onClick={() => toggleTool('labs')} className="w-full p-3 flex justify-between items-center hover:bg-gray-50 transition-colors">
                 <span className="font-bold text-sm text-gray-700 flex items-center">
-                  <TestTube className="w-4 h-4 mr-2 text-red-500" /> Labs y OCR
+                  <TestTube className="w-4 h-4 mr-2 text-red-500" /> {t('tool_labs', 'Labs y OCR')}
                   <span className="bg-gradient-to-r from-amber-400 to-orange-500 text-white text-[8px] font-black px-1.5 py-0.5 rounded-full uppercase tracking-widest shadow-sm flex items-center ml-2">Plus</span>
                 </span>
                 {!hasPlusPlan ? <Lock className="w-4 h-4 text-gray-400" /> : (expandedTool === 'labs' ? <ChevronUp className="w-4 h-4 text-gray-400" /> : <ChevronDown className="w-4 h-4 text-gray-400" />)}
@@ -7956,34 +7956,34 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                   <div className="mb-3 flex gap-2">
                     <label className="flex-1 py-2 bg-red-100 text-red-700 rounded-md font-bold text-center cursor-pointer hover:bg-red-200 transition-colors text-xs flex justify-center items-center shadow-sm">
                       {isScanningOCR ? <Loader2 className="w-3 h-3 animate-spin mr-1.5" /> : <Scan className="w-3 h-3 mr-1.5" />}
-                      {isScanningOCR ? 'Escaneando...' : 'Subir PDF/Foto'}
+                      {isScanningOCR ? t('labs_escaneando', 'Escaneando...') : t('labs_subir', 'Subir PDF/Foto')}
                       <input type="file" accept="image/*,.pdf" className="hidden" onChange={handleFileUploadOCR} disabled={isScanningOCR} />
                     </label>
                   </div>
                   <div className="grid grid-cols-2 gap-2">
                     <div>
-                      <label className="text-[10px] font-bold text-gray-500">Glucosa (mg/dL)</label>
+                      <label className="text-[10px] font-bold text-gray-500">{t('labs_glucosa', 'Glucosa (mg/dL)')}</label>
                       <input type="number" placeholder="Ej. 95" value={extras.labs.glucosa} onChange={(e) => handleExtrasChange('glucosa', e.target.value, true)} className="mt-1 p-2 border rounded shadow-inner w-full bg-white" />
                     </div>
                     <div>
-                      <label className="text-[10px] font-bold text-gray-500">Colest. (mg/dL)</label>
+                      <label className="text-[10px] font-bold text-gray-500">{t('labs_colesterol', 'Colest. (mg/dL)')}</label>
                       <input type="number" placeholder="Ej. 180" value={extras.labs.colesterol} onChange={(e) => handleExtrasChange('colesterol', e.target.value, true)} className="mt-1 p-2 border rounded shadow-inner w-full bg-white" />
                     </div>
                   </div>
                   <div>
-                    <label className="text-[10px] font-bold text-gray-500">Triglicéridos (mg/dL)</label>
+                    <label className="text-[10px] font-bold text-gray-500">{t('labs_trigliceridos', 'Triglicéridos (mg/dL)')}</label>
                     <input type="number" placeholder="Ej. 120" value={extras.labs.trigliceridos} onChange={(e) => handleExtrasChange('trigliceridos', e.target.value, true)} className="mt-1 p-2 border rounded shadow-inner w-full bg-white" />
                   </div>
                   <div>
-                    <label className="text-[10px] font-bold text-gray-500">Otras notas</label>
-                    <textarea placeholder="Valores adicionales..." value={extras.labs.notas} onChange={(e) => handleExtrasChange('notas', e.target.value, true)} className="mt-1 p-2 border rounded shadow-inner w-full resize-none h-16 bg-white"></textarea>
+                    <label className="text-[10px] font-bold text-gray-500">{t('labs_otras', 'Otras notas')}</label>
+                    <textarea placeholder={t('labs_ph', 'Valores adicionales...')} value={extras.labs.notas} onChange={(e) => handleExtrasChange('notas', e.target.value, true)} className="mt-1 p-2 border rounded shadow-inner w-full resize-none h-16 bg-white"></textarea>
                   </div>
                   <button onClick={handleAnalyzeLabsAI} disabled={isAnalyzingLabs} className="w-full py-2 bg-red-600 text-white font-bold rounded border hover:bg-red-700 flex justify-center items-center transition-colors shadow-sm mt-2">
-                    {isAnalyzingLabs ? <Loader2 className="w-3 h-3 animate-spin mr-1.5" /> : <Sparkles className="w-3 h-3 mr-1.5" />} Asistente IA
+                    {isAnalyzingLabs ? <Loader2 className="w-3 h-3 animate-spin mr-1.5" /> : <Sparkles className="w-3 h-3 mr-1.5" />} {t('labs_asistente', 'Asistente IA')}
                   </button>
                   {extras.labsFeedback && (
                     <div className="mt-3 p-3 bg-white border border-red-100 rounded-lg text-gray-800 shadow-sm leading-relaxed border-l-2 border-l-red-500">
-                      <p className="font-bold text-red-800 mb-1 text-[10px] uppercase tracking-wider">Resultado Clínico:</p>
+                      <p className="font-bold text-red-800 mb-1 text-[10px] uppercase tracking-wider">{t('labs_resultado', 'Resultado Clínico:')}</p>
                       {extras.labsFeedback}
                     </div>
                   )}
@@ -7995,7 +7995,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
             <div className="bg-white border border-gray-200 rounded-xl overflow-hidden shadow-sm">
               <button onClick={() => toggleTool('agenda')} className="w-full p-3 flex justify-between items-center hover:bg-gray-50 transition-colors">
                 <span className="font-bold text-sm text-gray-700 flex items-center">
-                  <CalendarDays className="w-4 h-4 mr-2 text-purple-500" /> Agenda Rápida
+                  <CalendarDays className="w-4 h-4 mr-2 text-purple-500" /> {t('tool_agenda', 'Agenda Rápida')}
                 </span>
                 {expandedTool === 'agenda' ? <ChevronUp className="w-4 h-4 text-gray-400" /> : <ChevronDown className="w-4 h-4 text-gray-400" />}
               </button>
@@ -8003,7 +8003,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                 <div className="p-3 border-t border-gray-100 bg-purple-50/30 text-xs space-y-3">
                   <div className="grid grid-cols-2 gap-2">
                     <div>
-                      <label className="font-bold text-gray-600 text-[10px] uppercase tracking-wider">Próxima Cita</label>
+                      <label className="font-bold text-gray-600 text-[10px] uppercase tracking-wider">{t('agenda_proxima', 'Próxima Cita')}</label>
                       <input
                         type="date"
                         value={extras.agendaDate || ''}
@@ -8012,7 +8012,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                       />
                     </div>
                     <div>
-                      <label className="font-bold text-gray-600 text-[10px] uppercase tracking-wider">Hora</label>
+                      <label className="font-bold text-gray-600 text-[10px] uppercase tracking-wider">{t('agenda_hora', 'Hora')}</label>
                       <input
                         type="time"
                         value={extras.agendaTime || ''}
@@ -8021,7 +8021,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                       />
                     </div>
                   </div>
-                  <p className="text-[10px] text-gray-500 leading-tight text-center">Esta fecha se imprimirá en el PDF y se usará para el recordatorio.</p>
+                  <p className="text-[10px] text-gray-500 leading-tight text-center">{t('agenda_nota', 'Esta fecha se imprimirá en el PDF y se usará para el recordatorio.')}</p>
                 </div>
               )}
             </div>
@@ -8037,7 +8037,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
               </button>
               {expandedTool === 'wa' && (
                 <div className="p-3 border-t border-gray-100 bg-gray-50/50 text-xs space-y-2">
-                  <label className="font-bold text-gray-600 text-[10px] uppercase tracking-wider">Número de Celular</label>
+                  <label className="font-bold text-gray-600 text-[10px] uppercase tracking-wider">{t('wa_celular', 'Número de Celular')}</label>
                   <div className="flex space-x-2">
                     <select
                       value={extras.countryCode}
@@ -8056,7 +8056,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                     </select>
                     <input
                       type="tel"
-                      placeholder="Número (Ej. 331...)"
+                      placeholder={t('wa_ph', 'Número (Ej. 331...)')}
                       value={extras.phone}
                       onChange={(e) => handleExtrasChange('phone', e.target.value)}
                       className="p-2 border border-gray-300 rounded shadow-inner w-full text-sm font-bold tracking-widest text-gray-700 focus:ring-green-500 focus:border-green-500 bg-white"
@@ -8066,10 +8066,10 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                     onClick={() => sendWhatsAppReminder(patient.nombre, extras.phone, extras.agendaDate, extras.agendaTime)}
                     className="w-full py-2 bg-[#25D366] text-white font-bold rounded hover:bg-[#1ebd5a] flex justify-center items-center shadow-sm transition-colors mt-2"
                   >
-                    <CalendarDays className="w-4 h-4 mr-2" /> Enviar Recordatorio
+                    <CalendarDays className="w-4 h-4 mr-2" /> {t('wa_recordatorio', 'Enviar Recordatorio')}
                   </button>
                   <button onClick={handleWhatsApp} className="w-full py-2 bg-white border border-gray-300 text-gray-700 hover:bg-gray-50 rounded font-bold flex justify-center items-center shadow-sm transition-colors mt-2">
-                    <FileText className="w-4 h-4 mr-2" /> Enviar Plan / PDF
+                    <FileText className="w-4 h-4 mr-2" /> {t('wa_plan', 'Enviar Plan / PDF')}
                   </button>
                 </div>
               )}
@@ -8086,10 +8086,10 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
               </button>
               {expandedTool === 'recall' && (
                 <div className="p-3 border-t border-gray-100 bg-amber-50/30 text-xs space-y-2">
-                  <label className="font-bold text-gray-600 text-[10px] uppercase tracking-wider">Estilo de vida alimenticio</label>
-                  <textarea placeholder="¿Qué comió ayer? Gustos y horarios..." value={extras.recall} onChange={(e) => handleExtrasChange('recall', e.target.value)} className="p-2 border rounded shadow-inner w-full resize-none h-24 bg-white"></textarea>
+                  <label className="font-bold text-gray-600 text-[10px] uppercase tracking-wider">{t('recall_estilo', 'Estilo de vida alimenticio')}</label>
+                  <textarea placeholder={t('recall_ph', '¿Qué comió ayer? Gustos y horarios...')} value={extras.recall} onChange={(e) => handleExtrasChange('recall', e.target.value)} className="p-2 border rounded shadow-inner w-full resize-none h-24 bg-white"></textarea>
                   <button onClick={applyRecallToMenu} className="w-full py-2 bg-amber-500 text-white font-bold rounded hover:bg-amber-600 flex justify-center items-center transition-colors shadow-sm">
-                    <Utensils className="w-3 h-3 mr-1.5" /> Forzar Menú a este estilo
+                    <Utensils className="w-3 h-3 mr-1.5" /> {t('recall_forzar', 'Forzar Menú a este estilo')}
                   </button>
                 </div>
               )}
@@ -8109,7 +8109,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                 className="w-full p-3 flex justify-between items-center hover:bg-slate-50 transition-colors group"
               >
                 <span className="font-bold text-sm text-gray-700 flex items-center">
-                  <Dumbbell className="w-4 h-4 mr-2 text-emerald-950" /> Entrenamiento
+                  <Dumbbell className="w-4 h-4 mr-2 text-emerald-950" /> {t('tool_entrenamiento', 'Entrenamiento')}
                   <span className="bg-gradient-to-r from-amber-400 to-orange-500 text-white text-[8px] font-black px-1.5 py-0.5 rounded-full uppercase tracking-widest shadow-sm flex items-center ml-2">Plus</span>
                 </span>
                 {!hasPlusPlan ? <Lock className="w-4 h-4 text-gray-400" /> : <Maximize className="w-4 h-4 text-gray-400 group-hover:text-emerald-950 transition-colors" />}
@@ -8120,18 +8120,18 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
             <div className="bg-white border border-gray-200 rounded-xl overflow-hidden shadow-sm">
               <button onClick={() => toggleTool('onboarding')} className="w-full p-3 flex justify-between items-center hover:bg-gray-50 transition-colors">
                 <span className="font-bold text-sm text-gray-700 flex items-center">
-                  <FileText className="w-4 h-4 mr-2 text-indigo-500" /> Pre-Consulta
+                  <FileText className="w-4 h-4 mr-2 text-indigo-500" /> {t('tool_preconsulta', 'Pre-Consulta')}
                   <span className="bg-gradient-to-r from-amber-400 to-orange-500 text-white text-[8px] font-black px-1.5 py-0.5 rounded-full uppercase tracking-widest shadow-sm flex items-center ml-2">Plus</span>
                 </span>
                 {!hasPlusPlan ? <Lock className="w-4 h-4 text-gray-400" /> : (expandedTool === 'onboarding' ? <ChevronUp className="w-4 h-4 text-gray-400" /> : <ChevronDown className="w-4 h-4 text-gray-400" />)}
               </button>
               {expandedTool === 'onboarding' && (
                 <div className="p-3 border-t border-gray-100 bg-indigo-50/30 text-xs space-y-2">
-                  <p className="text-[10px] text-gray-600 mb-2 leading-tight text-center">Envía un formulario para antecedentes.</p>
+                  <p className="text-[10px] text-gray-600 mb-2 leading-tight text-center">{t('pre_texto', 'Envía un formulario para antecedentes.')}</p>
                   {!onboardingUrl ? (
                     <div className="bg-yellow-50 border border-yellow-200 p-3 rounded-lg text-yellow-800 text-center">
-                      <p className="mb-2 text-[10px] font-medium">Aún no has configurado tu enlace de Google Forms.</p>
-                      <button onClick={openSettings} className="px-3 py-1.5 bg-yellow-600 text-white rounded font-bold shadow-sm transition-colors hover:bg-yellow-700">Configurar Link</button>
+                      <p className="mb-2 text-[10px] font-medium">{t('pre_sin_link', 'Aún no has configurado tu enlace de Google Forms.')}</p>
+                      <button onClick={openSettings} className="px-3 py-1.5 bg-yellow-600 text-white rounded font-bold shadow-sm transition-colors hover:bg-yellow-700">{t('pre_configurar', 'Configurar Link')}</button>
                     </div>
                   ) : (
                     <>
@@ -8140,11 +8140,11 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                           <option value="+52">🇲🇽 +52</option>
                           <option value="+1">🇺🇸/🇨🇦 +1</option>
                         </select>
-                        <input type="tel" placeholder="Celular" value={extras.phone} onChange={(e) => handleExtrasChange('phone', e.target.value)} className="p-2 border border-gray-300 rounded shadow-inner w-full text-sm font-bold tracking-widest text-gray-700 bg-white" />
+                        <input type="tel" placeholder={t('pre_ph_celular', 'Celular')} value={extras.phone} onChange={(e) => handleExtrasChange('phone', e.target.value)} className="p-2 border border-gray-300 rounded shadow-inner w-full text-sm font-bold tracking-widest text-gray-700 bg-white" />
                       </div>
                       <button
                         onClick={() => {
-                          if (!extras.phone) { setAlertMessage("Ingresa el número celular."); return; }
+                          if (!extras.phone) { setAlertMessage(t('wa_ingresa_celular', 'Ingresa el número celular.')); return; }
                           const msg = `Hola ${patient.nombre || ''}, para optimizar tiempo, por favor llena este formulario: ${onboardingUrl}`;
                           const cleanPhone = extras.phone.replace(/\D/g, '');
                           const cleanCode = extras.countryCode.replace(/\D/g, '');
@@ -8152,7 +8152,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                         }}
                         className="w-full py-2 bg-indigo-600 text-white font-bold rounded hover:bg-indigo-700 flex justify-center items-center transition-colors shadow-sm mt-2"
                       >
-                        <MessageCircle className="w-3.5 h-3.5 mr-1.5" /> Enviar Formulario
+                        <MessageCircle className="w-3.5 h-3.5 mr-1.5" /> {t('pre_enviar', 'Enviar Formulario')}
                       </button>
                     </>
                   )}
@@ -8164,14 +8164,14 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
             <div className="bg-white border border-gray-200 rounded-xl overflow-hidden shadow-sm">
               <button onClick={() => toggleTool('brands')} className="w-full p-3 flex justify-between items-center hover:bg-gray-50 transition-colors">
                 <span className="font-bold text-sm text-gray-700 flex items-center">
-                  <Tag className="w-4 h-4 mr-2 text-pink-500" /> Marcas Comerciales
+                  <Tag className="w-4 h-4 mr-2 text-pink-500" /> {t('tool_marcas', 'Marcas Comerciales')}
                   <span className="bg-gradient-to-r from-amber-400 to-orange-500 text-white text-[8px] font-black px-1.5 py-0.5 rounded-full uppercase tracking-widest shadow-sm flex items-center ml-2">Plus</span>
                 </span>
                 {!hasPlusPlan ? <Lock className="w-4 h-4 text-gray-400" /> : (expandedTool === 'brands' ? <ChevronUp className="w-4 h-4 text-gray-400" /> : <ChevronDown className="w-4 h-4 text-gray-400" />)}
               </button>
               {expandedTool === 'brands' && (
                 <div className="p-3 border-t border-gray-100 bg-pink-50/30 text-xs space-y-2">
-                  <p className="text-[10px] text-gray-600 mb-2 leading-tight text-center">Selecciona marcas específicas para la IA.</p>
+                  <p className="text-[10px] text-gray-600 mb-2 leading-tight text-center">{t('marcas_texto', 'Selecciona marcas específicas para la IA.')}</p>
                   <div className="flex flex-wrap gap-1.5">
                     {COMMON_BRANDS.map(brand => {
                       const isSelected = extras.brands?.includes(brand);
@@ -8192,7 +8192,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                   <div className="mt-2">
                     <input
                       type="text"
-                      placeholder="Escribir otra marca y dar Enter..."
+                      placeholder={t('marcas_ph', 'Escribir otra marca y dar Enter...')}
                       onKeyDown={(e) => {
                         if (e.key === 'Enter' && e.target.value.trim()) {
                           const val = e.target.value.trim();
@@ -8211,14 +8211,14 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
             <div className="bg-white border border-gray-200 rounded-xl overflow-hidden shadow-sm">
               <button onClick={() => toggleTool('recipes')} className="w-full p-3 flex justify-between items-center hover:bg-gray-50 transition-colors">
                 <span className="font-bold text-sm text-gray-700 flex items-center">
-                  <Bookmark className="w-4 h-4 mr-2 text-rose-500" /> Mi Recetario
+                  <Bookmark className="w-4 h-4 mr-2 text-rose-500" /> {t('tool_recetario', 'Mi Recetario')}
                   <span className="bg-gradient-to-r from-amber-400 to-orange-500 text-white text-[8px] font-black px-1.5 py-0.5 rounded-full uppercase tracking-widest shadow-sm flex items-center ml-2">Plus</span>
                 </span>
                 {!hasPlusPlan ? <Lock className="w-4 h-4 text-gray-400" /> : (expandedTool === 'recipes' ? <ChevronUp className="w-4 h-4 text-gray-400" /> : <ChevronDown className="w-4 h-4 text-gray-400" />)}
               </button>
               {expandedTool === 'recipes' && (
                 <div className="p-3 border-t border-gray-100 bg-rose-50/30 text-xs space-y-3">
-                  <p className="text-[10px] text-gray-600 leading-tight text-center">Guarda tus recetas favoritas y obliga a la IA a usarlas.</p>
+                  <p className="text-[10px] text-gray-600 leading-tight text-center">{t('recetario_texto', 'Guarda tus recetas favoritas y obliga a la IA a usarlas.')}</p>
                   {globalRecipes.length > 0 && (
                     <div className="space-y-2 max-h-40 overflow-y-auto pr-1">
                       {globalRecipes.map(recipe => {
@@ -8243,10 +8243,10 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                     </div>
                   )}
                   <div className="bg-white p-2 border border-gray-200 rounded-lg shadow-sm mt-2">
-                    <input type="text" value={newRecipeTitle} onChange={(e) => setNewRecipeTitle(e.target.value)} placeholder="Título (Ej. Pancakes)" className="w-full p-1.5 text-[11px] font-bold border-b border-gray-100 mb-1 focus:outline-none" />
-                    <textarea value={newRecipeContent} onChange={(e) => setNewRecipeContent(e.target.value)} placeholder="Ingredientes y preparación..." className="w-full p-1.5 text-[10px] resize-none h-16 focus:outline-none"></textarea>
+                    <input type="text" value={newRecipeTitle} onChange={(e) => setNewRecipeTitle(e.target.value)} placeholder={t('rec_ph_titulo', 'Título (Ej. Pancakes)')} className="w-full p-1.5 text-[11px] font-bold border-b border-gray-100 mb-1 focus:outline-none" />
+                    <textarea value={newRecipeContent} onChange={(e) => setNewRecipeContent(e.target.value)} placeholder={t('rec_ph_contenido', 'Ingredientes y preparación...')} className="w-full p-1.5 text-[10px] resize-none h-16 focus:outline-none"></textarea>
                     <button onClick={saveNewRecipe} disabled={!newRecipeTitle.trim() || !newRecipeContent.trim()} className="w-full mt-1 py-1.5 bg-rose-600 text-white font-bold rounded hover:bg-rose-700 disabled:bg-rose-300 transition-colors text-[10px]">
-                      + Guardar en Catálogo
+                      {t('rec_guardar', '+ Guardar en Catálogo')}
                     </button>
                   </div>
                 </div>
@@ -8263,6 +8263,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
 // --- COMPONENTE RAÍZ ---
 // --- AL FINAL DEL ARCHIVO ---
 export default function App() {
+  const { t } = useTranslation();
   const [sessionUser, setSessionUser] = useState(null);
   // 'landing' = portada pública | 'login' = pantalla de acceso/registro
   const [authView, setAuthView] = useState('landing');
@@ -8316,7 +8317,7 @@ export default function App() {
     return (
       <div className="min-h-screen bg-[#006045] flex flex-col items-center justify-center gap-5 p-6">
         <img src="/icon-512.png" alt="Nutri Health" className="w-20 h-20 rounded-[1.4rem] shadow-2xl" />
-        <p className="text-emerald-100 font-black uppercase tracking-[0.25em] text-xs animate-pulse">Cargando Nutri Health…</p>
+        <p className="text-emerald-100 font-black uppercase tracking-[0.25em] text-xs animate-pulse">{t('app_cargando', 'Cargando Nutri Health…')}</p>
       </div>
     );
   }
