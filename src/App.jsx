@@ -3229,7 +3229,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
 
         {/* 6. BOTONES FINALES (GUARDAR/PDF) */}
         <div className="mt-4 flex flex-col md:flex-row justify-end space-y-2 md:space-y-0 md:space-x-3 border-t pt-4">
-          <button onClick={() => window.open(sheetsUrl, '_blank')} className="flex items-center justify-center px-4 py-2 bg-gray-100 text-gray-800 rounded-lg text-sm font-bold border border-gray-300 shadow-sm"><ExternalLink className="w-4 h-4 mr-2" /> Abrir Tabla</button>
+          <button onClick={() => setShowExportModal(true)} className="flex items-center justify-center px-4 py-2 bg-gray-100 text-gray-800 rounded-lg text-sm font-bold border border-gray-300 shadow-sm"><Download className="w-4 h-4 mr-2" /> Exportar registros</button>
           <button onClick={handleDownloadPDF} disabled={isGeneratingPDF} className="flex items-center justify-center px-4 py-2 bg-emerald-100 text-emerald-800 rounded-lg text-sm font-bold border border-emerald-300 shadow-sm">{isGeneratingPDF ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Download className="w-4 h-4 mr-2" />} Descargar PDF</button>
           <button onClick={handleSave} disabled={isSaving} className="flex items-center justify-center px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-bold shadow-sm">{isSaving ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Save className="w-4 h-4 mr-2" />} Guardar Paciente</button>
         </div>
