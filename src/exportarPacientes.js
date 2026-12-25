@@ -134,8 +134,10 @@ export function construirFilasPacientes(pacientes) {
       'Talla (cm)': campo(p, 'talla', 'Talla'),
       'Motivo de consulta': campo(p, 'motivoConsulta', 'Motivo', 'Motivo de Consulta'),
       'Suplementos': campo(p, 'suplementos', 'Suplementos'),
-      '% Grasa corporal': campo(p, 'porcentajeGrasa'),
-      'GET objetivo (kcal)': campo(p, 'getObjetivo'),
+      // Ronda 2 (N1): un null guardado a propósito significa «sin
+      // capturar» (antes un registro incompleto exportaba un 0.0 falso).
+      '% Grasa corporal': p?.porcentajeGrasa === null ? 'Sin capturar' : campo(p, 'porcentajeGrasa'),
+      'GET objetivo (kcal)': p?.getObjetivo === null ? 'Sin capturar' : campo(p, 'getObjetivo'),
       'Pliegue tricipital (mm)': campo(p, 'pliegueTri', 'PliegueTri'),
       'Pliegue bicipital (mm)': campo(p, 'pliegueBici', 'PliegueBici'),
       'Pliegue subescapular (mm)': campo(p, 'pliegueSub', 'PliegueSub'),
