@@ -524,6 +524,10 @@ function MuroDePago({ children, accesoReal, correoUsuario, infoAcceso, onReverif
   } else if (caso === 'plan_vencido') {
     tituloMuro = 'Tu plan venció';
     mensajeMuro = `Tu plan venció el ${infoAcceso?.fechaVencimiento ? new Date(infoAcceso.fechaVencimiento).toLocaleDateString('es-MX', { day: 'numeric', month: 'long', year: 'numeric' }) : '—'}. Renueva para seguir entrando: tus pacientes y tu información siguen guardados.`;
+  } else if (caso === 'pago_en_proceso') {
+    // Ronda 2 (N10): estado propio para pagos pendientes de confirmación.
+    tituloMuro = 'Tu pago se está procesando';
+    mensajeMuro = 'Mercado Pago todavía está confirmando tu pago. En cuanto lo apruebe, esta pantalla se desbloquea sola (se revisa automáticamente cada 20 segundos y al volver a esta pestaña): no tienes que hacer nada más, y tus pacientes y tu información siguen guardados.';
   }
 
   // Ronda 2 (N12): el muro también dice la verdad sobre el trabajo en
@@ -662,16 +666,23 @@ const LoginNutriHealth = ({ onComplete, isDarkMode, initialUser, initialMode, on
         setAuthMode('login');
       }
     } catch (err) {
-      // Arreglo #10: TODOS los errores en español claro y accionable,
-      // nunca el mensaje crudo en inglés de Supabase.
-      let msg = err.message || 'Ocurrió un error inesperado.';
-      if (msg.includes("Invalid login")) msg = "Correo o contraseña incorrectos. Revisa que estén bien escritos e inténtalo de nuevo.";
-      else if (msg.includes("Email not confirmed")) msg = "Tu correo aún no está confirmado. Revisa tu bandeja de entrada (y el spam) y toca el enlace de confirmación que te enviamos al registrarte.";
-      else if (msg.includes("User already registered")) msg = "Este correo ya tiene una cuenta. Inicia sesión o usa «¿Olvidaste tu contraseña?» si no la recuerdas.";
-      else if (msg.includes("Password should be")) msg = "La contraseña debe tener al menos 6 caracteres.";
-      else if (msg.includes("Unable to validate email") || msg.includes("invalid format")) msg = "Ese correo no se ve válido. Revisa que tenga la forma nombre@correo.com.";
-      else if (msg.includes("rate limit") || msg.includes("Rate limit")) msg = "Hiciste demasiados intentos seguidos. Espera unos minutos e inténtalo de nuevo.";
-      else if (msg.includes("Failed to fetch") || msg.includes("NetworkError") || msg.includes("fetch failed")) msg = "Sin conexión: revisa tu internet e inténtalo de nuevo. No se perdió nada.";
+      // Arreglo #10 + ronda 2 (#10): TODOS los errores en español claro
+      // y accionable, nunca el mensaje crudo en inglés de Supabase. La
+      // lista es finita, así que al final hay un RESPALDO genérico: si
+      // ningún patrón coincide, jamás se muestra el texto crudo.
+      const crudo = err.message || '';
+      let msg = null;
+      if (crudo.includes("Invalid login")) msg = "Correo o contraseña incorrectos. Revisa que estén bien escritos e inténtalo de nuevo.";
+      else if (crudo.includes("Email not confirmed")) msg = "Tu correo aún no está confirmado. Revisa tu bandeja de entrada (y el spam) y toca el enlace de confirmación que te enviamos al registrarte.";
+      else if (crudo.includes("User already registered")) msg = "Este correo ya tiene una cuenta. Inicia sesión o usa «¿Olvidaste tu contraseña?» si no la recuerdas.";
+      else if (crudo.includes("Password should be")) msg = "La contraseña debe tener al menos 6 caracteres.";
+      else if (crudo.includes("Unable to validate email") || crudo.includes("invalid format")) msg = "Ese correo no se ve válido. Revisa que tenga la forma nombre@correo.com.";
+      else if (crudo.includes("rate limit") || crudo.includes("Rate limit") || crudo.includes("over_email_send_rate_limit") || crudo.includes("email rate limit")) msg = "Hiciste demasiados intentos seguidos o pediste demasiados correos. Espera unos minutos e inténtalo de nuevo.";
+      else if (crudo.includes("Failed to fetch") || crudo.includes("NetworkError") || crudo.includes("fetch failed")) msg = "Sin conexión: revisa tu internet e inténtalo de nuevo. No se perdió nada.";
+      else if (crudo.includes("JWT expired") || crudo.includes("Token has expired") || crudo.includes("token is expired")) msg = "Tu sesión venció. Vuelve a iniciar sesión para continuar.";
+      else if (crudo.includes("User not found")) msg = "No existe una cuenta con ese correo. Revisa que esté bien escrito o regístrate primero.";
+      else if (crudo && /[áéíóúñ¿¡]/i.test(crudo)) msg = crudo; // ya viene en español (errores propios de la app, p. ej. «Las contraseñas no coinciden»)
+      if (!msg) msg = "Algo salió mal y no pudimos completar la acción. Revisa tu conexión e inténtalo de nuevo; si sigue pasando, cierra sesión y vuelve a entrar.";
       setError(msg);
     } finally {
       setIsLoading(false);
@@ -893,7 +904,7 @@ const PantallaBloqueo = ({ email, userId, onUnlock, onUsePassword, onSignOut }) 
             onChange={e => setNip(e.target.value.replace(/\D/g, '').slice(0, 4))}
             autoFocus
           />
-          {error && <p className="text-red-500 text-[10px] font-bold text-center uppercase">{error}</p>}
+          {error && <p className="text-red-500 text-xs font-bold text-center">{error}</p>}
           <button type="submit" disabled={verificando || nip.length !== 4} className="w-full py-4 bg-emerald-600 text-white font-black rounded-xl shadow-lg hover:bg-emerald-700 transition-all disabled:opacity-50">
             {verificando ? '...' : 'DESBLOQUEAR'}
           </button>
@@ -1433,6 +1444,23 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
         // (arreglo #5: mensaje por caso, no un genérico que asusta).
         const planVencido = !!data && !!data.fecha_vencimiento;
 
+        // Ronda 2 (N10): ¿hay un pago EN PROCESO? La verificación solo
+        // reconocía approved/authorized: un pago que Mercado Pago aún
+        // está confirmando caía al mensaje de prueba terminada. Ahora
+        // se revisa la suscripción más reciente SIN filtro de estado.
+        let pagoEnProceso = false;
+        try {
+          const { data: ultimaSub } = await supabase
+            .from('suscripciones')
+            .select('estado_pago')
+            .eq('correo_nutriologo', correoLimpio)
+            .order('id', { ascending: false })
+            .limit(1)
+            .maybeSingle();
+          const estadoNorm = String(ultimaSub?.estado_pago || '').trim().toLowerCase();
+          pagoEnProceso = ['pending', 'in_process', 'in process', 'pendiente', 'processing', 'en proceso', 'authorized_pending'].includes(estadoNorm);
+        } catch (e) { console.warn('No se pudo revisar si hay un pago en proceso.', e); }
+
         // --- AQUÍ SIGUE TU LÓGICA DE TRIAL (14 DÍAS) ---
 
         // ⏳ 4. LÓGICA DE TRIAL DE 14 DÍAS — ANCLADA A LA CUENTA (arreglo #14)
@@ -1478,9 +1506,11 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
         setInfoAcceso(
           esValidoTrial
             ? { tipo: 'trial', diasRestantes }
-            : planVencido
-              ? { tipo: 'plan_vencido', fechaVencimiento: data.fecha_vencimiento }
-              : { tipo: 'trial_terminado', diasRestantes: 0 }
+            : pagoEnProceso
+              ? { tipo: 'pago_en_proceso' }
+              : planVencido
+                ? { tipo: 'plan_vencido', fechaVencimiento: data.fecha_vencimiento }
+                : { tipo: 'trial_terminado', diasRestantes: 0 }
         );
       }
     } catch (err) {
@@ -1564,19 +1594,46 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
   const [showLibSaveForm, setShowLibSaveForm] = useState(false);
 
   // Guardar configuración y cerrar modal
-  const saveSettings = () => {
-    // Arreglo #13: validación básica de los enlaces técnicos — si un campo
-    // trae texto que no es un enlace web, no se guarda y se explica por qué.
+  const saveSettings = async () => {
+    // Ronda 2 (N14): validación REAL de los enlaces técnicos. Antes
+    // bastaba que el texto empezara con «https://» (pasaba cualquier
+    // cosa, p. ej. «https://cualquier texto»). Ahora cada enlace debe
+    // ser una URL bien formada con un anfitrión plausible; la de Apps
+    // Script además debe ser de script.google.com y se PRUEBA
+    // (getHistory) antes de confirmar: si la prueba falla, se dice en
+    // pantalla y NO se guarda nada.
     const enlaces = [
-      ['URL de Google Apps Script', tempScriptUrl],
-      ['URL de Google Sheets', tempSheetsUrl],
-      ['URL del Formulario Pre-Consulta', tempOnboardingUrl]
+      ['URL de Google Apps Script', tempScriptUrl, 'script'],
+      ['URL de Google Sheets', tempSheetsUrl, 'generico'],
+      ['URL del Formulario Pre-Consulta', tempOnboardingUrl, 'generico']
     ];
-    for (const [nombreCampo, valor] of enlaces) {
+    for (const [nombreCampo, valor, tipo] of enlaces) {
       const limpio = (valor || '').trim();
-      if (limpio && !/^https?:\/\//i.test(limpio)) {
+      if (!limpio) continue;
+      let urlObj = null;
+      try { urlObj = new URL(limpio); } catch (e) { /* no es una URL */ }
+      if (!urlObj || !/^https?:$/.test(urlObj.protocol) || !urlObj.hostname.includes('.')) {
         setShowAjustesAvanzados(true);
-        setAlertMessage(`El campo «${nombreCampo}» no es un enlace válido: debe empezar con https:// (o déjalo vacío). No se guardaron los cambios.`);
+        setAlertMessage(`El campo «${nombreCampo}» no es un enlace válido: debe ser una dirección web completa, por ejemplo https://… (o déjalo vacío). No se guardaron los cambios.`);
+        return;
+      }
+      if (tipo === 'script' && urlObj.hostname !== 'script.google.com') {
+        setShowAjustesAvanzados(true);
+        setAlertMessage('La «URL de Google Apps Script» debe ser un enlace de script.google.com (así empiezan las direcciones de Apps Script). No se guardaron los cambios.');
+        return;
+      }
+    }
+    const scriptLimpio = (tempScriptUrl || '').trim();
+    if (scriptLimpio) {
+      try {
+        const ctrl = new AbortController();
+        const temporizador = setTimeout(() => ctrl.abort(), 6000);
+        const resp = await fetch(`${scriptLimpio}?action=getHistory`, { signal: ctrl.signal });
+        clearTimeout(temporizador);
+        if (!resp.ok) throw new Error('sin respuesta válida');
+      } catch (e) {
+        setShowAjustesAvanzados(true);
+        setAlertMessage('No se pudo comprobar tu enlace de Google Apps Script: no respondió como se esperaba. Revisa que la dirección esté completa y que el script esté publicado; no se guardaron los cambios. Si quieres guardar sin ese enlace, déjalo vacío.');
         return;
       }
     }
@@ -1824,7 +1881,19 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
     // registros viejos conservan su uid de nombre normalizado); un paciente
     // realmente nuevo recibe un uid propio, no derivado del nombre.
     const esEdicion = !!currentRecordId;
-    const folio = folioActual || siguienteFolio;
+    // Ronda 2 (N11): el folio de un registro NUEVO lo asigna el SERVIDOR
+    // (función asignar_folio con contador por cuenta en Supabase): dos
+    // sesiones a la vez ya no pueden recibir el mismo folio, y borrar
+    // el registro más alto ya no reusa su número. Si la función no
+    // responde, se usa el cálculo local de siempre (nunca bloquea).
+    let folioServidor = null;
+    if (!esEdicion && !folioActual) {
+      try {
+        const { data: fRpc, error: errFolio } = await supabase.rpc('asignar_folio', { p_minimo: Math.max(0, siguienteFolio - 1) });
+        if (!errFolio && Number.isFinite(Number(fRpc))) folioServidor = Number(fRpc);
+      } catch (e) { /* respaldo local abajo */ }
+    }
+    const folio = folioActual || folioServidor || siguienteFolio;
     const idPaciente = formatExpedienteId(folio);
     const pacienteUID = pacienteUidActual || generarPacienteUid();
     // Fecha ISO inmutable (arreglo #3): al editar se conserva la fecha
@@ -2317,21 +2386,95 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
     ejecutarCargaPaciente(pendiente.p, pendiente.isNew, pendiente.despues);
   };
 
-  // Arreglo #9: reagendar a un toque desde el Historial (abre la Agenda
-  // Rápida del paciente, ya sin candado Plus).
-  const reagendarPaciente = (p) => {
-    solicitarCargaPaciente(p, false, () => {
-      setIsRightDrawerOpen(true);
-      setExpandedTool('agenda');
+  // --- AGENDA POR CITA VIGENTE (ronda 2, N6) ---
+  // La agenda se deriva de la cita VIGENTE de cada paciente: de todos
+  // sus registros se toma el más reciente y SOLO su próxima cita
+  // cuenta. «Citas de hoy» y el Mini Calendario ya no muestran la
+  // misma cita dos veces ni citas viejas de consultas anteriores.
+  const citasVigentes = (() => {
+    const porPaciente = new Map();
+    historyData.forEach((h) => {
+      const clave = h.pacienteUid || h.paciente_uid || uidDesdeNombre(h.Nombre || h.nombre || h.Name || '');
+      if (!clave) return;
+      const actual = porPaciente.get(clave);
+      const idH = Number(h.dbId) || 0;
+      const idA = actual ? (Number(actual.dbId) || 0) : -1;
+      let gana = !actual || idH > idA;
+      if (actual && idH === idA) {
+        const fH = Date.parse(h.fecha || h.Fecha || '') || 0;
+        const fA = Date.parse(actual.fecha || actual.Fecha || '') || 0;
+        gana = fH >= fA;
+      }
+      if (gana) porPaciente.set(clave, h);
     });
-  };
+    return Array.from(porPaciente.values())
+      .map((registro) => ({ registro, extras: getRecordExtras(registro) }))
+      .filter((x) => x.extras && x.extras.agendaDate);
+  })();
 
-  // Citas del día (arreglo #9): visibles para todos los planes.
+  // Citas del día: visibles para todos los planes.
   const hoyISOValor = hoyISO();
-  const citasDeHoy = historyData
-    .map((h) => ({ registro: h, extras: getRecordExtras(h) }))
-    .filter((x) => x.extras && x.extras.agendaDate === hoyISOValor)
+  const citasDeHoy = citasVigentes
+    .filter((x) => x.extras.agendaDate === hoyISOValor)
     .sort((a, b) => String(a.extras.agendaTime || '').localeCompare(String(b.extras.agendaTime || '')));
+
+  // Reagendar DE VERDAD (ronda 2, #9): modal rápido de fecha y hora que
+  // actualiza la cita en la nube sin obligar a abrir todo el expediente
+  // (antes solo cargaba el expediente y aún había que cambiar la fecha
+  // a mano y guardar).
+  const [reagendarTarget, setReagendarTarget] = useState(null);
+  const [reagFecha, setReagFecha] = useState('');
+  const [reagHora, setReagHora] = useState('');
+  const [isReagendando, setIsReagendando] = useState(false);
+  const reagendarPaciente = (p) => {
+    if (!p?.dbId) {
+      // Registro de solo lectura (Sheets): se conserva la ruta anterior.
+      solicitarCargaPaciente(p, false, () => {
+        setIsRightDrawerOpen(true);
+        setExpandedTool('agenda');
+      });
+      return;
+    }
+    const ex = getRecordExtras(p) || {};
+    setReagendarTarget(p);
+    setReagFecha(ex.agendaDate || hoyISO());
+    setReagHora(ex.agendaTime || '');
+  };
+  const confirmarReagendar = async () => {
+    const p = reagendarTarget;
+    if (!p) return;
+    if (!reagFecha) { setAlertMessage('Elige la nueva fecha de la cita.'); return; }
+    // Si el registro abierto en el formulario es este mismo, la cita se
+    // mueve en el formulario y se confirma al guardar el paciente.
+    if (currentRecordId && Number(p.dbId) === Number(currentRecordId)) {
+      handleExtrasChange('agendaDate', reagFecha);
+      handleExtrasChange('agendaTime', reagHora);
+      setReagendarTarget(null);
+      setAlertMessage(`Cita movida al ${reagFecha}${reagHora ? ` a las ${reagHora}` : ''} en el formulario: guarda el paciente para confirmarla.`);
+      return;
+    }
+    setIsReagendando(true);
+    try {
+      // historyData ya trae el `datos` aplanado + dbId: se reconstruye el
+      // registro completo actualizando SOLO la agenda dentro de portionsJSON.
+      const { dbId, ...base } = p;
+      let portions = {};
+      try { portions = base.portionsJSON ? JSON.parse(base.portionsJSON) : {}; } catch (e) { portions = {}; }
+      portions.extras = { ...(portions.extras || {}), agendaDate: reagFecha, agendaTime: reagHora };
+      base.portionsJSON = JSON.stringify(portions);
+      if (base.extras) base.extras = { ...base.extras, agendaDate: reagFecha, agendaTime: reagHora };
+      const { error } = await supabase.from('pacientes').update({ datos: base }).eq('id', p.dbId);
+      if (error) throw error;
+      setReagendarTarget(null);
+      setAlertMessage(`✅ Cita de ${p.Nombre || p.nombre || 'el paciente'} movida al ${reagFecha}${reagHora ? ` a las ${reagHora}` : ''}.`);
+      fetchHistory(true);
+    } catch (e) {
+      console.error('Error al reagendar:', e);
+      setAlertMessage('No se pudo reagendar la cita (revisa tu conexión). El cambio no se guardó.');
+    } finally {
+      setIsReagendando(false);
+    }
+  };
 
   const handleDownloadPDF = () => {
     setShowPdfConfirm(true);
@@ -2550,11 +2693,19 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
 
   const handlePhotoUpload = (e) => {
     const file = e.target.files[0];
+    // Ronda 2 (N13): se limpia el valor del input al momento — si no,
+    // volver a elegir EL MISMO archivo (tras quitar la foto) no dispara
+    // onChange y parece que el botón no responde.
+    e.target.value = '';
     if (!file) return;
 
     const reader = new FileReader();
+    // Ronda 2 (N13): si la imagen no se puede leer, se avisa (antes el
+    // fallo era silencioso).
+    reader.onerror = () => setAlertMessage('No se pudo leer esa imagen. Prueba con otra foto.');
     reader.onload = (event) => {
       const img = new Image();
+      img.onerror = () => setAlertMessage('No se pudo leer esa imagen. Prueba con otra foto.');
       img.onload = () => {
         const canvas = document.createElement('canvas');
         let width = img.width;
@@ -4510,6 +4661,35 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
           </div>
         )}
 
+        {/* MODAL REAGENDAR CITA (ronda 2, #9): cambio rápido de fecha y
+            hora que actualiza la cita en la nube en un solo toque. */}
+        {reagendarTarget && (
+          <div className="fixed inset-0 bg-black/50 z-[75] flex items-center justify-center animate-in fade-in px-4">
+            <div className="bg-white rounded-xl p-5 max-w-sm w-full shadow-xl">
+              <h3 className="text-lg font-bold text-gray-800 mb-1">Reagendar cita</h3>
+              <p className="text-sm text-gray-600 mb-4">
+                Paciente: <strong>{reagendarTarget.Nombre || reagendarTarget.nombre || 'Paciente'}</strong> · {formatExpedienteId(folioDeRegistro(reagendarTarget))}
+              </p>
+              <div className="grid grid-cols-2 gap-3 mb-4">
+                <div>
+                  <label className="block text-xs font-bold text-gray-500 mb-1">Nueva fecha</label>
+                  <input type="date" value={reagFecha} onChange={(e) => setReagFecha(e.target.value)} className="w-full p-2.5 border border-gray-300 rounded-lg text-sm" />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-gray-500 mb-1">Nueva hora</label>
+                  <input type="time" value={reagHora} onChange={(e) => setReagHora(e.target.value)} className="w-full p-2.5 border border-gray-300 rounded-lg text-sm" />
+                </div>
+              </div>
+              <div className="flex flex-col gap-2">
+                <button onClick={confirmarReagendar} disabled={isReagendando} className="w-full px-4 py-2.5 bg-purple-600 text-white rounded-lg text-sm font-bold disabled:opacity-60">
+                  {isReagendando ? 'Guardando…' : 'Guardar nueva cita'}
+                </button>
+                <button onClick={() => setReagendarTarget(null)} className="w-full px-4 py-2.5 bg-white border border-gray-300 text-gray-700 rounded-lg text-sm font-bold">Cancelar</button>
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* MODAL FINANZAS Y COBRANZA */}
         {showFinanceModal && (
           <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center animate-in fade-in px-4 py-4">
@@ -5718,25 +5898,18 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
               {/* LISTA DE CITAS EXTRAÍDA DEL HISTORIAL */}
               <div className="flex-1 overflow-y-auto pr-2 space-y-3 mb-4">
                 {(() => {
-                  const citas = [];
-                  historyData.forEach(p => {
-                    try {
-                      const jsonKey = Object.keys(p).find(k => k.toLowerCase().replace(/[^a-z0-9]/g, '').includes('portionsjson'));
-                      if (jsonKey && p[jsonKey]) {
-                        const parsed = JSON.parse(p[jsonKey]);
-                        if (parsed.extras && parsed.extras.agendaDate) {
-                          citas.push({
-                            nombre: p.Nombre || p.nombre || p.Name || 'Paciente',
-                            fecha: parsed.extras.agendaDate,
-                            hora: parsed.extras.agendaTime || 'Por definir',
-                            id: p.ID || p.id || p.registroId
-                          });
-                        }
-                      }
-                    } catch (e) { }
-                  });
-
-                  citas.sort((a, b) => new Date(a.fecha) - new Date(b.fecha));
+                  // Ronda 2 (N6): solo la cita VIGENTE de cada paciente
+                  // (la de su registro más reciente) y solo de hoy en
+                  // adelante: nada de duplicadas ni citas viejas.
+                  const citas = citasVigentes
+                    .filter(x => x.extras.agendaDate >= hoyISOValor)
+                    .map(x => ({
+                      nombre: x.registro.Nombre || x.registro.nombre || x.registro.Name || 'Paciente',
+                      fecha: x.extras.agendaDate,
+                      hora: x.extras.agendaTime || 'Por definir',
+                      id: folioDeRegistro(x.registro)
+                    }))
+                    .sort((a, b) => (a.fecha === b.fecha ? String(a.hora).localeCompare(String(b.hora)) : (a.fecha < b.fecha ? -1 : 1)));
 
                   if (citas.length === 0) {
                     return (
@@ -6288,18 +6461,18 @@ function doGet(e) {
               <Sparkles className="w-4 h-4 mr-2 text-emerald-600" />
               {/* 👇 BLOQUE DINÁMICO: GESTIÓN DE SUSCRIPCIÓN 👇 */}
               <div className="relative ml-3">
-                {/* Botón redondo "S" (Siempre visible para gestión) */}
+                {/* Botón «Mi plan» (ronda 2, N15: antes un círculo «S» sin explicación) */}
                 <button
                   onClick={() => setMostrarInfoTrial(!mostrarInfoTrial)}
-                  className="w-6 h-6 rounded-full bg-gradient-to-r from-emerald-500 to-teal-600 text-white font-black text-[12px] flex items-center justify-center shadow-md hover:scale-110 transition-transform"
+                  className="px-3 py-1.5 rounded-full bg-gradient-to-r from-emerald-500 to-teal-600 text-white font-black text-xs whitespace-nowrap shadow-md hover:scale-105 transition-transform"
                 >
-                  S
+                  Mi plan
                 </button>
 
                 {/* Ventana de información / selección */}
                 {mostrarInfoTrial && (
-                  <div className="absolute top-8 right-0 w-56 bg-white border border-emerald-200 rounded-2xl shadow-2xl p-5 z-50 animate-in fade-in zoom-in-95">
-                    <p className="text-[10px] font-black text-emerald-900 uppercase tracking-widest mb-2 border-b border-emerald-100 pb-1 text-center">
+                  <div className="absolute top-8 right-0 w-64 bg-white border border-emerald-200 rounded-2xl shadow-2xl p-5 z-50 animate-in fade-in zoom-in-95">
+                    <p className="text-xs font-black text-emerald-900 uppercase tracking-widest mb-2 border-b border-emerald-100 pb-1 text-center">
                       Tu Suscripción
                     </p>
 
@@ -6307,31 +6480,31 @@ function doGet(e) {
                       /* --- VISTA: USUARIO PRO (PAGADO) --- */
                       <div className="flex flex-col animate-in fade-in duration-300">
                         <div className="bg-emerald-50 rounded-xl p-3 text-center mb-3 border border-emerald-100">
-                          <p className="text-[8px] font-black text-emerald-600 uppercase tracking-tighter">Plan Activo</p>
-                          <p className="text-[10px] font-black text-gray-800 uppercase line-clamp-1">{nombrePlanVisible(planActual, infoAcceso)}</p>
+                          <p className="text-xs font-black text-emerald-600 uppercase tracking-tighter">Plan Activo</p>
+                          <p className="text-xs font-black text-gray-800 uppercase line-clamp-1">{nombrePlanVisible(planActual, infoAcceso)}</p>
                         </div>
 
                         {esContextoPlay ? (
-                          <p className="text-[10px] text-gray-600 text-center leading-snug font-medium">{AVISO_CONTEXTO_PLAY}</p>
+                          <p className="text-xs text-gray-600 text-center leading-snug font-medium">{AVISO_CONTEXTO_PLAY}</p>
                         ) : (
                           <>
                         <div className="flex flex-col gap-2">
                           <button
                             onClick={() => window.open('https://www.mercadopago.com.mx/subscriptions', '_blank')}
-                            className="w-full bg-gray-900 text-white py-2.5 rounded-xl text-[9px] font-black hover:bg-gray-800 transition-colors uppercase"
+                            className="w-full bg-gray-900 text-white py-2.5 rounded-xl text-xs font-black hover:bg-gray-800 transition-colors uppercase"
                           >
                             Cambiar Plan
                           </button>
 
                           <button
                             onClick={() => window.open('https://www.mercadopago.com.mx/subscriptions', '_blank')}
-                            className="w-full bg-white text-red-500 border border-red-100 py-2.5 rounded-xl text-[9px] font-black hover:bg-red-50 transition-colors uppercase"
+                            className="w-full bg-white text-red-500 border border-red-100 py-2.5 rounded-xl text-xs font-black hover:bg-red-50 transition-colors uppercase"
                           >
                             Cancelar Suscripción
                           </button>
                         </div>
 
-                        <p className="text-[7px] text-gray-400 mt-3 text-center leading-tight uppercase font-bold">
+                        <p className="text-xs text-gray-400 mt-3 text-center leading-tight uppercase font-bold">
                           Gestiona tus pagos en <br /> el portal de Mercado Pago
                         </p>
                           </>
@@ -6345,7 +6518,7 @@ function doGet(e) {
                         </p>
 
                         {esContextoPlay ? (
-                          <p className="text-[10px] text-gray-600 text-center leading-snug font-medium mt-4">{AVISO_CONTEXTO_PLAY}</p>
+                          <p className="text-xs text-gray-600 text-center leading-snug font-medium mt-4">{AVISO_CONTEXTO_PLAY}</p>
                         ) : (
                           <>
                         <div className="flex flex-col gap-2 mt-4">
@@ -6353,7 +6526,7 @@ function doGet(e) {
                             href={usuarioEmail ? `https://www.mercadopago.com.mx/subscriptions/checkout?preapproval_plan_id=f79c4a0f10094a1599596b6881167b68&payer_email=${encodeURIComponent(usuarioEmail)}` : "https://www.mercadopago.com.mx/subscriptions/checkout?preapproval_plan_id=f79c4a0f10094a1599596b6881167b68"}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="block text-center w-full bg-gray-50 text-gray-700 border border-gray-200 py-2.5 rounded-xl text-[9px] font-black hover:bg-gray-100 transition-colors uppercase"
+                            className="block text-center w-full bg-gray-50 text-gray-700 border border-gray-200 py-2.5 rounded-xl text-xs font-black hover:bg-gray-100 transition-colors uppercase"
                           >
                             Plan Estándar ($399)
                           </a>
@@ -6362,13 +6535,13 @@ function doGet(e) {
                             href={usuarioEmail ? `https://www.mercadopago.com.mx/subscriptions/checkout?preapproval_plan_id=2d6a32fbd9fb4af180556bec8af93e60&payer_email=${encodeURIComponent(usuarioEmail)}` : "https://www.mercadopago.com.mx/subscriptions/checkout?preapproval_plan_id=2d6a32fbd9fb4af180556bec8af93e60"}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="block text-center w-full bg-emerald-600 text-white py-2.5 rounded-xl text-[9px] font-black hover:bg-emerald-700 transition-colors shadow-md border border-emerald-500 uppercase"
+                            className="block text-center w-full bg-emerald-600 text-white py-2.5 rounded-xl text-xs font-black hover:bg-emerald-700 transition-colors shadow-md border border-emerald-500 uppercase"
                           >
                             Adquirir Plan Plus ($799)
                           </a>
                         </div>
 
-                        <p className="text-[8px] text-gray-400 mt-3 text-center leading-tight">
+                        <p className="text-xs text-gray-400 mt-3 text-center leading-tight">
                           El acceso se desbloquea <br /> automáticamente al pagar.
                         </p>
                           </>
