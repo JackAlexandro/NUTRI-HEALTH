@@ -760,7 +760,13 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
   const [isRedirectingToPay, setIsRedirectingToPay] = useState(false);
 
   // --- 2. HISTORIAL Y BUSCADOR INTELIGENTE ---
-  const [historyData, setHistoryData] = useState(() => JSON.parse(localStorage.getItem('nutri_history_cache')) || []);
+  const [historyData, setHistoryData] = useState(() => {
+    // Caché del historial POR CUENTA: en un mismo dispositivo, cada nutriólogo
+    // solo puede ver los pacientes de su propia cuenta (antes la clave era
+    // compartida y otra cuenta veía el caché de la anterior).
+    try { localStorage.removeItem('nutri_history_cache'); } catch (e) {}
+    try { return JSON.parse(localStorage.getItem(`nutri_history_cache_${userId}`)) || []; } catch (e) { return []; }
+  });
   const [isLoadingHistory, setIsLoadingHistory] = useState(false);
   const [historySearchTerm, setHistorySearchTerm] = useState('');
   const [historyViewMode, setHistoryViewMode] = useState('pacientes');
@@ -1375,7 +1381,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
       });
 
       setHistoryData(sorted);
-      localStorage.setItem('nutri_history_cache', JSON.stringify(sorted.slice(0, 30)));
+      localStorage.setItem(`nutri_history_cache_${userId}`, JSON.stringify(sorted.slice(0, 30)));
     } catch (e) {
       console.error("Error historial:", e);
     } finally {
