@@ -3,6 +3,7 @@ import {
   User, Key, CheckCircle, Mail, Activity, Calculator, PieChart, Utensils, Save, Menu, ChevronRight, ChevronLeft,
   UserCircle2, ArrowRight, PlusCircle, ShieldQuestion, X, Zap, BookOpen, Loader2, Printer, Download, FileText, Maximize, Minimize, Lock,
   Database, ExternalLink, Settings, UserSearch, Search, Edit, Camera, Trash2, Upload, RefreshCcw, RefreshCw, Eye, MapPin, LineChart, LogOut,
+  FileSpreadsheet, FileCode,
   TestTube, MessageCircle, Clock, CalendarDays, Calendar, Dumbbell, ChevronDown, ChevronUp, DollarSign, ShoppingCart, Hash, BarChart, ShoppingBag,
   Scan, Tag, Bookmark, FolderOpen, PanelRightOpen, PanelRightClose, Sparkles
 } from 'lucide-react';
@@ -24,6 +25,9 @@ export const supabase = createClient(supabaseUrl, supabaseKey);
 
 // Portada pública (landing) para visitantes sin sesión
 import Landing from './Landing.jsx';
+
+// Exportador de registros de pacientes (hoja de cálculo / XML), descarga local
+import { construirFilasPacientes, construirXmlPacientes, descargarArchivo } from './exportarPacientes.js';
 
 // 👇 CEREBRO DE IA ADAPTABLE PRO (EDICIÓN LANZAMIENTO) 👇
 const geminiApiKey = import.meta.env.VITE_GEMINI_API_KEY;
@@ -842,6 +846,8 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
   const [expandedTool, setExpandedTool] = useState(null);
   const [showWorkoutModal, setShowWorkoutModal] = useState(false);
   const [showHistoryModal, setShowHistoryModal] = useState(false);
+  const [showExportModal, setShowExportModal] = useState(false);
+  const [isExporting, setIsExporting] = useState(false);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [showFinanceModal, setShowFinanceModal] = useState(false);
   const [showTemplatesModal, setShowTemplatesModal] = useState(false);
@@ -1386,6 +1392,41 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
       console.error("Error historial:", e);
     } finally {
       if (!silent) setIsLoadingHistory(false);
+    }
+  };
+
+  // --- 📤 EXPORTAR REGISTROS DE PACIENTES (BD) ---
+  // Descarga local de TODOS los registros de la cuenta en sesión (los que ya
+  // trajo fetchHistory, aislados por nutriologo_id). No envía datos a terceros.
+  const handleExportarPacientes = async (formato) => {
+    if (!historyData || historyData.length === 0) {
+      setAlertMessage("No tienes registros de pacientes para exportar todavía.");
+      return;
+    }
+    setIsExporting(true);
+    const fecha = new Date().toISOString().slice(0, 10);
+    try {
+      if (formato === 'xml') {
+        const xml = construirXmlPacientes(historyData, usuarioEmail);
+        descargarArchivo(xml, `pacientes-nutri-health-${fecha}.xml`, 'application/xml;charset=utf-8');
+      } else {
+        const XLSX = await import('xlsx');
+        const filas = construirFilasPacientes(historyData);
+        const hoja = XLSX.utils.json_to_sheet(filas);
+        hoja['!cols'] = Object.keys(filas[0] || {}).map((k) => ({
+          wch: Math.min(48, Math.max(13, k.length + 3))
+        }));
+        const libro = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(libro, hoja, 'Pacientes');
+        XLSX.writeFile(libro, `pacientes-nutri-health-${fecha}.xlsx`);
+      }
+      setShowExportModal(false);
+      setAlertMessage(`✅ Se exportaron ${historyData.length} registros de pacientes.`);
+    } catch (e) {
+      console.error("Error al exportar pacientes:", e);
+      setAlertMessage("❌ No se pudo generar el archivo de exportación. Inténtalo de nuevo.");
+    } finally {
+      setIsExporting(false);
     }
   };
 
@@ -3564,8 +3605,8 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
               <button onClick={() => { setShowHelpModal(true); setHelpView('selection'); setIsMobileMenuOpen(false); }} title="Ayuda y Guías" className="flex flex-col items-center justify-center p-2 bg-emerald-800 hover:bg-emerald-700 border border-emerald-600/50 rounded-lg transition-colors text-[10px] font-medium text-emerald-100">
                 <ShieldQuestion className="w-4 h-4 mb-1 text-emerald-300" fill="rgba(16, 185, 129, 0.2)" /> Ayuda
               </button>
-              <button onClick={() => window.open(sheetsUrl, '_blank')} title="Base de Datos" className="flex flex-col items-center justify-center p-2 bg-teal-800 hover:bg-teal-700 border border-teal-600/50 rounded-lg transition-colors text-[10px] font-medium text-teal-100">
-                <Database className="w-4 h-4 mb-1 text-teal-300" /> BD
+              <button onClick={() => { setShowExportModal(true); setIsMobileMenuOpen(false); }} title="Exportar registros de pacientes" className="flex flex-col items-center justify-center p-2 bg-teal-800 hover:bg-teal-700 border border-teal-600/50 rounded-lg transition-colors text-[10px] font-medium text-teal-100">
+                <Database className="w-4 h-4 mb-1 text-teal-300" /> Exportar
               </button>
               <button onClick={handleDownloadPDF} disabled={isGeneratingPDF} title="Descargar PDF" className="flex flex-col items-center justify-center p-2 bg-emerald-100 text-emerald-800 hover:bg-emerald-200 disabled:bg-emerald-50 rounded-lg transition-colors text-[10px] font-bold">
                 {isGeneratingPDF ? <Loader2 className="w-4 h-4 mb-1 animate-spin" /> : <Download className="w-4 h-4 mb-1" />} PDF
@@ -3832,6 +3873,43 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
           </div>
         )}
 
+        {/* MODAL EXPORTAR REGISTROS DE PACIENTES (BD) */}
+        {showExportModal && (
+          <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center animate-in fade-in px-4">
+            <div className="bg-white rounded-xl p-5 max-w-sm w-full shadow-xl">
+              <h3 className="text-lg font-bold text-gray-800 mb-2 flex items-center">
+                <Database className="w-5 h-5 mr-2 text-teal-600" /> Exportar registros
+              </h3>
+              <p className="text-sm text-gray-600 mb-5">
+                Se descargarán <strong>todos los registros de pacientes de tu cuenta</strong> ({historyData.length} {historyData.length === 1 ? 'registro' : 'registros'}).
+                El archivo se genera en tu dispositivo; no se envía a ningún servicio externo. Elige el formato:
+              </p>
+              <div className="flex flex-col space-y-2">
+                <button
+                  onClick={() => handleExportarPacientes('xlsx')}
+                  disabled={isExporting || historyData.length === 0}
+                  className="w-full px-3 py-3 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 disabled:bg-emerald-300 text-sm font-bold flex items-center justify-center shadow-sm transition-colors"
+                >
+                  {isExporting ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <FileSpreadsheet className="w-4 h-4 mr-2" />} Hoja de cálculo
+                </button>
+                <button
+                  onClick={() => handleExportarPacientes('xml')}
+                  disabled={isExporting || historyData.length === 0}
+                  className="w-full px-3 py-3 bg-teal-700 text-white rounded-lg hover:bg-teal-800 disabled:bg-teal-300 text-sm font-bold flex items-center justify-center shadow-sm transition-colors"
+                >
+                  {isExporting ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <FileCode className="w-4 h-4 mr-2" />} Archivo XML
+                </button>
+                {historyData.length === 0 && (
+                  <p className="text-xs text-gray-400 text-center">Todavía no tienes registros para exportar.</p>
+                )}
+                <button onClick={() => setShowExportModal(false)} className="w-full px-3 py-2 text-gray-500 hover:text-gray-700 text-sm font-medium transition-colors mt-1">
+                  Cancelar
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* MODAL DE HISTORIAL: EXPEDIENTE ÚNICO E HISTORIAL CRONOLÓGICO */}
         {showHistoryModal && (
           <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center animate-in fade-in px-2 sm:px-4 backdrop-blur-sm">
@@ -3991,10 +4069,10 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
               {/* PIE DE PÁGINA */}
               <div className="flex justify-between items-center pt-4 border-t mt-4 shrink-0">
                 <button
-                  onClick={() => window.open(sheetsUrl, '_blank')}
+                  onClick={() => setShowExportModal(true)}
                   className="px-4 py-2 bg-white border-2 border-gray-100 text-gray-600 rounded-xl hover:bg-gray-50 text-[10px] font-black flex items-center transition-all shadow-sm"
                 >
-                  <ExternalLink className="w-4 h-4 mr-2 text-emerald-500" /> EXPORTAR EXCEL
+                  <Download className="w-4 h-4 mr-2 text-emerald-500" /> EXPORTAR REGISTROS
                 </button>
                 <button
                   onClick={() => setShowHistoryModal(false)}
