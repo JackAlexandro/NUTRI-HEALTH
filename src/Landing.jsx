@@ -67,7 +67,7 @@ export default function Landing({ onLogin, onRegister }) {
 
       {/* ---------- BARRA SUPERIOR FIJA ---------- */}
       <header className="fixed top-0 inset-x-0 z-50 bg-white/92 backdrop-blur border-b border-emerald-900/10 shadow-[0_1px_12px_rgba(0,96,69,0.06)]">
-        <div className="max-w-6xl mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-2 sm:gap-3">
+        <div className="max-w-[1200px] mx-auto nh-px h-16 flex items-center justify-between gap-2 sm:gap-3">
           <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
             <img src="/icon-512.png" alt="Nutri Health" className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl shadow-sm shrink-0" />
             <span className="hidden min-[480px]:block font-black text-base sm:text-lg tracking-tight text-slate-800 whitespace-nowrap">
@@ -92,8 +92,8 @@ export default function Landing({ onLogin, onRegister }) {
       </header>
 
       {/* ---------- HÉROE ---------- */}
-      <section className="pt-32 sm:pt-36 pb-16 sm:pb-20 px-4 sm:px-6 bg-gradient-to-b from-emerald-50 via-white to-white">
-        <div className="max-w-3xl mx-auto text-center">
+      <section className="pt-32 sm:pt-36 pb-16 sm:pb-20 bg-gradient-to-b from-emerald-50 via-white to-white">
+        <div className="max-w-3xl mx-auto text-center nh-px">
           <img
             src="/icon-512.png"
             alt="Logo de Nutri Health"
@@ -132,8 +132,8 @@ export default function Landing({ onLogin, onRegister }) {
       </section>
 
       {/* ---------- QUÉ RECIBES ---------- */}
-      <section className="py-16 sm:py-20 px-4 sm:px-6">
-        <div className="max-w-6xl mx-auto">
+      <section className="py-16 sm:py-20">
+        <div className="max-w-[1200px] mx-auto nh-px">
           <div className="text-center max-w-2xl mx-auto mb-12">
             <h2 className="text-3xl sm:text-4xl font-black tracking-tight text-slate-900 mb-3">
               Todo lo que recibes
@@ -160,8 +160,8 @@ export default function Landing({ onLogin, onRegister }) {
       </section>
 
       {/* ---------- PLANES ---------- */}
-      <section className="py-16 sm:py-20 px-4 sm:px-6 bg-emerald-50/70">
-        <div className="max-w-5xl mx-auto">
+      <section className="py-16 sm:py-20 bg-emerald-50/70">
+        <div className="max-w-5xl mx-auto nh-px">
           <div className="text-center max-w-2xl mx-auto mb-12">
             <h2 className="text-3xl sm:text-4xl font-black tracking-tight text-slate-900 mb-3">
               Planes claros, sin sorpresas
@@ -226,8 +226,8 @@ export default function Landing({ onLogin, onRegister }) {
       </section>
 
       {/* ---------- WEB Y APP ---------- */}
-      <section className="py-16 sm:py-20 px-4 sm:px-6">
-        <div className="max-w-4xl mx-auto text-center">
+      <section className="py-16 sm:py-20">
+        <div className="max-w-4xl mx-auto text-center nh-px">
           <div className="w-14 h-14 rounded-2xl bg-emerald-100 text-[#006045] flex items-center justify-center mx-auto mb-5">
             <MonitorSmartphone size={28} />
           </div>
@@ -250,7 +250,7 @@ export default function Landing({ onLogin, onRegister }) {
       </section>
 
       {/* ---------- CTA FINAL ---------- */}
-      <section className="px-4 sm:px-6 pb-16 sm:pb-20">
+      <section className="nh-px pb-16 sm:pb-20">
         <div className="max-w-5xl mx-auto bg-emerald-900 rounded-[2.5rem] px-6 py-14 sm:p-16 text-center text-white relative overflow-hidden">
           <HeartPulse className="absolute -right-8 -bottom-8 w-48 h-48 text-emerald-800/60" />
           <h2 className="relative text-3xl sm:text-4xl font-black tracking-tight mb-4">
@@ -269,8 +269,8 @@ export default function Landing({ onLogin, onRegister }) {
       </section>
 
       {/* ---------- PIE ---------- */}
-      <footer className="bg-emerald-950 text-emerald-200/80 px-4 sm:px-6 py-10">
-        <div className="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-5">
+      <footer className="bg-emerald-950 text-emerald-200/80 py-10">
+        <div className="max-w-[1200px] mx-auto nh-px flex flex-col sm:flex-row items-center justify-between gap-5">
           <div className="flex items-center gap-2.5">
             <img src="/icon-512.png" alt="Nutri Health" className="w-8 h-8 rounded-lg" />
             <div className="leading-tight">
@@ -283,7 +283,7 @@ export default function Landing({ onLogin, onRegister }) {
             <a href="/eliminar-cuenta.html" className="hover:text-white transition-colors">Eliminar mi cuenta</a>
           </nav>
         </div>
-        <p className="text-center text-[11px] font-medium text-emerald-200/50 mt-7">
+        <p className="text-center text-[11px] font-medium text-emerald-200/50 mt-7 nh-px">
           © {new Date().getFullYear()} Nutri Health. Todos los derechos reservados.
         </p>
       </footer>

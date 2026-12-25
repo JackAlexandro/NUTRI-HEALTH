@@ -360,7 +360,7 @@ function MuroDePago({ children, accesoReal, correoUsuario }) {
   // 3. Si no hay pago o el correo no existe en suscripciones, mostramos el muro
   return (
     <div className="flex flex-col items-center justify-center min-h-screen bg-gray-100 p-4 relative z-[9999]">
-      <div className="bg-white p-8 rounded-[2.5rem] shadow-2xl max-w-lg text-center border-t-8 border-blue-600">
+      <div className="bg-white p-6 sm:p-8 rounded-[2.5rem] shadow-2xl w-full max-w-lg text-center border-t-8 border-blue-600">
         <div className="w-20 h-20 bg-blue-100 rounded-full flex items-center justify-center mx-auto mb-6">
           <Lock className="w-10 h-10 text-blue-600" />
         </div>
@@ -478,7 +478,7 @@ const LoginNutriHealth = ({ onComplete, isDarkMode, initialUser, initialMode, on
 
   return (
     <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-emerald-900/95 overflow-hidden">
-      <div className="w-full max-w-sm bg-white rounded-[3rem] shadow-2xl p-10 relative z-10">
+      <div className="w-full max-w-sm bg-white rounded-[3rem] shadow-2xl p-6 sm:p-10 relative z-10">
 
         <div className="text-center mb-8">
           <div className="w-16 h-16 bg-emerald-100 rounded-full flex items-center justify-center mx-auto mb-4 text-emerald-600 shadow-inner">
@@ -643,7 +643,7 @@ const PantallaBloqueo = ({ email, userId, onUnlock, onUsePassword, onSignOut }) 
 
   return (
     <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-emerald-900/95 overflow-hidden">
-      <div className="w-full max-w-sm bg-white rounded-[3rem] shadow-2xl p-10 relative z-10">
+      <div className="w-full max-w-sm bg-white rounded-[3rem] shadow-2xl p-6 sm:p-10 relative z-10">
         <div className="text-center mb-8">
           <div className="w-16 h-16 bg-emerald-100 rounded-full flex items-center justify-center mx-auto mb-4 text-emerald-600 shadow-inner">
             <Lock size={28} />
@@ -2396,7 +2396,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                 </div>
               </div>
 
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                 <div>
                   <label className="block text-xs font-medium text-gray-600">Peso Actual (kg)</label>
                   <input type="number" name="peso" value={patient.peso} onChange={handlePatientChange} className="mt-1 w-full px-2 py-1.5 text-sm border rounded-md" />
@@ -3593,14 +3593,14 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
         )}
 
         {showSaveMessage && (
-          <div className="fixed top-6 right-6 z-50 bg-emerald-100 border border-emerald-400 text-emerald-800 px-6 py-4 rounded-xl shadow-lg flex items-center animate-in fade-in slide-in-from-top-5">
+          <div className="fixed top-4 right-4 sm:top-6 sm:right-6 z-50 bg-emerald-100 border border-emerald-400 text-emerald-800 px-6 py-4 rounded-xl shadow-lg flex items-center animate-in fade-in slide-in-from-top-5 max-w-[calc(100vw-2rem)]">
             <CheckCircle className="w-6 h-6 mr-3 text-emerald-600" />
             <span className="font-medium text-lg">¡Guardado exitosamente!</span>
           </div>
         )}
 
         {showFullscreenWarning && (
-          <div className="fixed top-6 right-6 z-[99999] bg-blue-100 border border-blue-400 text-blue-800 px-4 py-3 rounded-xl shadow-lg flex items-center animate-in fade-in slide-in-from-top-5 max-w-sm">
+          <div className="fixed top-4 right-4 sm:top-6 sm:right-6 z-[99999] bg-blue-100 border border-blue-400 text-blue-800 px-4 py-3 rounded-xl shadow-lg flex items-center animate-in fade-in slide-in-from-top-5 max-w-[min(24rem,calc(100vw-2rem))]">
             <Maximize className="w-6 h-6 mr-3 text-blue-600 shrink-0" />
             <span className="font-medium text-xs">
               <strong>Modo expandido.</strong><br />
@@ -3611,8 +3611,8 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
 
         {/* MODAL FINANZAS Y COBRANZA */}
         {showFinanceModal && (
-          <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center animate-in fade-in px-4">
-            <div className="bg-white rounded-xl p-5 max-w-sm w-full shadow-xl">
+          <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center animate-in fade-in px-4 py-4">
+            <div className="bg-white rounded-xl p-5 max-w-sm w-full shadow-xl max-h-[92vh] overflow-y-auto">
               <div className="flex justify-between items-center mb-3 border-b pb-2">
                 <h3 className="text-lg font-bold text-gray-800 flex items-center">
                   <DollarSign className="w-5 h-5 mr-2 text-green-600" /> Finanzas y Cobranza
@@ -3748,7 +3748,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
         {/* MODAL DE CONFIGURACIÓN */}
         {showSettingsModal && (
           <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center animate-in fade-in px-4">
-            <div className="bg-white rounded-xl p-5 max-w-lg w-full shadow-xl">
+            <div className="bg-white rounded-xl p-5 max-w-lg w-full shadow-xl max-h-[92vh] overflow-y-auto">
               <div className="flex justify-between items-center mb-3 border-b pb-2">
                 <h3 className="text-lg font-bold text-gray-800 flex items-center"><Settings className="w-5 h-5 mr-2 text-emerald-600" /> Configuración del Sistema</h3>
                 <button onClick={() => setShowSettingsModal(false)} className="text-gray-400 hover:text-gray-600 transition-colors"><X className="w-5 h-5" /></button>
@@ -4183,7 +4183,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
             <div className="bg-white rounded-[2.5rem] w-full max-w-6xl h-[85vh] shadow-2xl flex flex-col overflow-hidden border border-slate-100">
 
               {/* Header Modal */}
-              <div className="px-8 py-4 border-b border-gray-100 flex justify-between items-center shrink-0 bg-white">
+              <div className="px-4 sm:px-8 py-4 border-b border-gray-100 flex justify-between items-center shrink-0 bg-white">
                 <div className="flex items-center gap-3">
                   <div className="bg-emerald-600 p-2 rounded-xl text-white shadow-md"><Dumbbell size={20} /></div>
                   <div>
@@ -4215,10 +4215,10 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
 
               </div>
 
-              <div className="flex-1 flex overflow-hidden">
+              <div className="flex-1 flex flex-col md:flex-row overflow-hidden">
 
                 {/* PANEL IZQUIERDO: EXCLUSIVO PARA GENERADOR IA */}
-                <aside className="w-72 bg-emerald-50/30 border-r border-emerald-100 flex flex-col overflow-y-auto shrink-0 p-6">
+                <aside className="w-full md:w-72 bg-emerald-50/30 border-b md:border-b-0 md:border-r border-emerald-100 flex flex-col overflow-y-auto shrink-0 p-4 sm:p-6 max-h-60 md:max-h-none">
                   <div className="mb-6">
                     <h4 className="text-xs font-black text-emerald-600 uppercase tracking-widest mb-4 flex items-center gap-2"><Sparkles size={16} /> Generador IA</h4>
 
@@ -4274,7 +4274,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
 
                 {/* PANEL DERECHO: EDITOR, CARPETAS Y PLANTILLAS */}
                 <div className="flex-1 flex flex-col overflow-hidden bg-white">
-                  <div className="flex-1 p-8 overflow-y-auto flex flex-col gap-6">
+                  <div className="flex-1 p-4 sm:p-6 lg:p-8 overflow-y-auto flex flex-col gap-6">
 
                     {/* CAMPO GRANDE PARA TEXTO LIBRE / IA */}
                     <div className="bg-white border border-emerald-100 rounded-[2rem] p-6 shadow-sm relative focus-within:border-emerald-400 transition-colors flex flex-col min-h-[250px] shrink-0">
@@ -4463,7 +4463,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
             <div className="fixed inset-0 bg-black/50 z-[100] flex items-center justify-center p-4 animate-in fade-in duration-200">
               <div className="bg-white rounded-[2rem] w-full max-w-4xl h-[80vh] shadow-2xl flex flex-col overflow-hidden">
 
-                <div className={`px-6 py-4 border-b flex justify-between items-center shrink-0 bg-${themeColor}-50`}>
+                <div className={`px-4 sm:px-6 py-4 border-b flex justify-between items-center shrink-0 bg-${themeColor}-50`}>
                   <div className="flex items-center gap-3">
                     <div className={`bg-${themeColor}-600 p-2 rounded-xl text-white shadow-md`}><Icon size={20} /></div>
                     <div>
@@ -4476,7 +4476,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                   <button onClick={() => setShowLibModal(false)} className="p-2 hover:bg-white text-gray-400 hover:text-red-500 rounded-xl transition-all"><X size={24} /></button>
                 </div>
 
-                <div className="flex-1 flex flex-col overflow-hidden bg-white p-6">
+                <div className="flex-1 flex flex-col overflow-hidden bg-white p-4 sm:p-6">
 
                   <div className="flex justify-between items-center mb-4">
                     <div className="flex overflow-x-auto gap-2 pb-2">
@@ -4684,7 +4684,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
               </div>
 
               {/* Cuerpo del Manual */}
-              <div className="flex-1 overflow-y-auto p-8 bg-white">
+              <div className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8 bg-white">
 
                 {helpView !== 'selection' && (
                   <button onClick={() => setHelpView('selection')} className="mb-6 text-emerald-700 text-xs font-black hover:bg-emerald-50 px-4 py-2 rounded-xl flex items-center transition-all border border-emerald-100 shadow-sm bg-white active:scale-95">
@@ -5113,8 +5113,8 @@ function doGet(e) {
           </div>
 
           {/* DYNAMIC CONTENT AREA */}
-          <div id="main-scroll-area" className="flex-1 overflow-auto p-2 sm:p-4 lg:p-4 scroll-smooth w-full">
-            <div className="max-w-6xl mx-auto w-full transition-all duration-300">
+          <div id="main-scroll-area" className="flex-1 overflow-auto scroll-smooth w-full">
+            <div className="max-w-[1200px] mx-auto w-full transition-all duration-300 nh-px nh-py">
               {activeTab === 'historia' && renderHistoria()}
               {activeTab === 'antropo' && renderAntropometria()}
               {activeTab === 'get' && renderGET()}
@@ -5131,7 +5131,7 @@ function doGet(e) {
         )}
 
         {/* SIDEBAR DERECHO (HERRAMIENTAS EXTRA INYECTADAS) */}
-        <aside className={`fixed inset-y-0 right-0 w-80 bg-white shadow-2xl border-l border-gray-200 transform transition-transform duration-300 ease-in-out z-40 flex flex-col ${isRightDrawerOpen ? 'translate-x-0' : 'translate-x-full'}`}>
+        <aside className={`fixed inset-y-0 right-0 w-80 max-w-[88vw] bg-white shadow-2xl border-l border-gray-200 transform transition-transform duration-300 ease-in-out z-40 flex flex-col ${isRightDrawerOpen ? 'translate-x-0' : 'translate-x-full'}`}>
           <div className="p-4 border-b border-gray-100 flex justify-between items-center bg-gray-50/80 shrink-0">
             <div className="flex items-center text-gray-800 font-black tracking-wide text-sm">
               <Sparkles className="w-4 h-4 mr-2 text-emerald-600" />

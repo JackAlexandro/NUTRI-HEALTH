@@ -1,1 +1,34 @@
 @import "tailwindcss";
+
+/* ==========================================================================
+   Nutri Health — base responsiva
+   Margen dinámico para que la app se vea bien en celular, tablet y
+   computadora: el contenido nunca se pega a los bordes y en pantallas
+   grandes no se estira de borde a borde (los contenedores combinan estas
+   clases con los topes max-w-* de Tailwind).
+   ========================================================================== */
+
+/* Ningún elemento debe provocar scroll horizontal de la página completa;
+   las tablas anchas se desplazan solo dentro de su propia tarjeta. */
+html,
+body {
+  overflow-x: clip;
+}
+
+@supports not (overflow: clip) {
+  html,
+  body {
+    overflow-x: hidden;
+  }
+}
+
+/* Margen lateral dinámico: 16px en celular, crece con el ancho de la
+   pantalla y llega hasta 40px en escritorio. */
+.nh-px {
+  padding-inline: clamp(16px, 4vw, 40px);
+}
+
+/* Ritmo vertical acorde al margen dinámico. */
+.nh-py {
+  padding-block: clamp(12px, 2.5vw, 24px);
+}
