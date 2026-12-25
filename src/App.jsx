@@ -27,7 +27,7 @@ export const supabase = createClient(supabaseUrl, supabaseKey);
 import Landing from './Landing.jsx';
 
 // Exportador de registros de pacientes (hoja de cálculo / XML), descarga local
-import { construirFilasPacientes, construirXmlPacientes, descargarArchivo } from './exportarPacientes.js';
+import { construirFilasPacientes, construirResumenPacientes, construirXmlPacientes, descargarArchivo } from './exportarPacientes.js';
 
 // 👇 CEREBRO DE IA ADAPTABLE PRO (EDICIÓN LANZAMIENTO) 👇
 const geminiApiKey = import.meta.env.VITE_GEMINI_API_KEY;
@@ -1804,6 +1804,9 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
       if (formato === 'xml') {
         const xml = construirXmlPacientes(historyData, usuarioEmail);
         descargarArchivo(xml, `pacientes-nutri-health-${fecha}.xml`, 'application/xml;charset=utf-8');
+      } else if (formato === 'xml-ligero') {
+        const xml = construirXmlPacientes(historyData, usuarioEmail, { incluirFoto: false });
+        descargarArchivo(xml, `pacientes-nutri-health-${fecha}-sin-foto.xml`, 'application/xml;charset=utf-8');
       } else {
         const XLSX = await import('xlsx');
         const filas = construirFilasPacientes(historyData);
@@ -1811,7 +1814,10 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
         hoja['!cols'] = Object.keys(filas[0] || {}).map((k) => ({
           wch: Math.min(48, Math.max(13, k.length + 3))
         }));
+        const resumen = XLSX.utils.aoa_to_sheet(construirResumenPacientes(historyData));
+        resumen['!cols'] = [{ wch: 34 }, { wch: 12 }, { wch: 18 }, { wch: 14 }];
         const libro = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(libro, resumen, 'Resumen');
         XLSX.utils.book_append_sheet(libro, hoja, 'Pacientes');
         XLSX.writeFile(libro, `pacientes-nutri-health-${fecha}.xlsx`);
       }
@@ -4531,7 +4537,14 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                   disabled={isExporting || historyData.length === 0}
                   className="w-full px-3 py-3 bg-teal-700 text-white rounded-lg hover:bg-teal-800 disabled:bg-teal-300 text-sm font-bold flex items-center justify-center shadow-sm transition-colors"
                 >
-                  {isExporting ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <FileCode className="w-4 h-4 mr-2" />} Archivo XML
+                  {isExporting ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <FileCode className="w-4 h-4 mr-2" />} Archivo XML completo (con fotos)
+                </button>
+                <button
+                  onClick={() => handleExportarPacientes('xml-ligero')}
+                  disabled={isExporting || historyData.length === 0}
+                  className="w-full px-3 py-3 bg-teal-100 text-teal-900 rounded-lg hover:bg-teal-200 disabled:bg-teal-50 text-sm font-bold flex items-center justify-center shadow-sm transition-colors border border-teal-300"
+                >
+                  {isExporting ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <FileCode className="w-4 h-4 mr-2" />} Archivo XML ligero (sin fotos)
                 </button>
                 {historyData.length === 0 && (
                   <p className="text-xs text-gray-400 text-center">Todavía no tienes registros para exportar.</p>
