@@ -5,7 +5,7 @@ import {
   Database, ExternalLink, Settings, UserSearch, Search, Edit, Camera, Trash2, Upload, RefreshCcw, RefreshCw, Eye, EyeOff, MapPin, LineChart, LogOut,
   FileSpreadsheet, FileCode,
   TestTube, MessageCircle, Clock, CalendarDays, Calendar, Dumbbell, ChevronDown, ChevronUp, DollarSign, ShoppingCart, Hash, BarChart, ShoppingBag,
-  Scan, Tag, Bookmark, FolderOpen, PanelRightOpen, PanelRightClose, Sparkles
+  Scan, Tag, Bookmark, FolderOpen, PanelRightOpen, PanelRightClose, Sparkles, WifiOff
 } from 'lucide-react';
 
 // 1. Asegúrate de que el import esté presente
@@ -528,6 +528,12 @@ function MuroDePago({ children, accesoReal, correoUsuario, infoAcceso, onReverif
     // Ronda 2 (N10): estado propio para pagos pendientes de confirmación.
     tituloMuro = 'Tu pago se está procesando';
     mensajeMuro = 'Mercado Pago todavía está confirmando tu pago. En cuanto lo apruebe, esta pantalla se desbloquea sola (se revisa automáticamente cada 20 segundos y al volver a esta pestaña): no tienes que hacer nada más, y tus pacientes y tu información siguen guardados.';
+  } else if (caso === 'sin_conexion') {
+    // Ronda 3 (hallazgo 3): la verificación NO se pudo hacer por red.
+    // No se afirma que no haya plan ni se ofrecen planes a la venta:
+    // solo el aviso de conexión y el Reintentar (abajo).
+    tituloMuro = 'Sin conexión';
+    mensajeMuro = 'Sin conexión: no pudimos verificar tu plan. Revisa tu internet y toca Reintentar. Si tu cuenta tiene prueba o plan vigente, en cuanto vuelva la conexión esta pantalla se desbloquea sola.';
   }
 
   // Ronda 2 (N12): el muro también dice la verdad sobre el trabajo en
@@ -546,7 +552,7 @@ function MuroDePago({ children, accesoReal, correoUsuario, infoAcceso, onReverif
     <div className="flex flex-col items-center justify-center min-h-screen bg-gray-100 p-4 relative z-[9999] overflow-y-auto">
       <div className="bg-white p-6 sm:p-8 rounded-[2.5rem] shadow-2xl w-full max-w-2xl text-center border-t-8 border-emerald-600 my-6">
         <div className="w-20 h-20 bg-emerald-100 rounded-full flex items-center justify-center mx-auto mb-6">
-          <Lock className="w-10 h-10 text-emerald-700" />
+          {caso === 'sin_conexion' ? <WifiOff className="w-10 h-10 text-emerald-700" /> : <Lock className="w-10 h-10 text-emerald-700" />}
         </div>
         <h2 className="text-3xl font-black text-gray-800 mb-4 tracking-tighter">{tituloMuro}</h2>
         <p className="text-gray-600 mb-6 text-base font-medium leading-relaxed max-w-lg mx-auto">{mensajeMuro}</p>
@@ -556,11 +562,22 @@ function MuroDePago({ children, accesoReal, correoUsuario, infoAcceso, onReverif
 
         {esContextoPlay ? (
           <p className="text-gray-600 text-base font-medium leading-relaxed bg-gray-50 border border-gray-200 rounded-2xl p-4">{AVISO_CONTEXTO_PLAY}</p>
+        ) : caso === 'sin_conexion' ? (
+          // Ronda 3 (hallazgo 3): sin conexión NO se vende ningún plan
+          // (la cuenta puede tener uno vigente): solo Reintentar.
+          <div className="flex flex-col items-center gap-2">
+            <button onClick={verificarAhora} disabled={verificando} className="px-6 py-3 bg-emerald-600 text-white rounded-xl font-black text-sm hover:bg-emerald-700 transition flex items-center gap-2 disabled:opacity-60">
+              {verificando ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />} Reintentar
+            </button>
+            <p className="text-xs text-gray-400 font-medium max-w-md">
+              También se reintenta solo cada 20 segundos y al volver a esta pestaña.
+            </p>
+          </div>
         ) : (
           <ComparativaPlanes correoUsuario={correoUsuario} esContextoPlay={esContextoPlay} />
         )}
 
-        {!esContextoPlay && (
+        {!esContextoPlay && caso !== 'sin_conexion' && (
           <div className="mt-6 flex flex-col items-center gap-2">
             <button onClick={verificarAhora} disabled={verificando} className="px-5 py-2.5 bg-white border-2 border-emerald-600 text-emerald-700 rounded-xl font-black text-sm hover:bg-emerald-50 transition flex items-center gap-2 disabled:opacity-60">
               {verificando ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />} Ya pagué — verificar ahora
@@ -1024,6 +1041,12 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
   // historial termina; mientras tanto, lo visible puede ser solo la
   // caché local (últimos 30) y exportar daría un archivo parcial.
   const [historialListo, setHistorialListo] = useState(false);
+  // Ronda 3 (hallazgo 1): true cuando la ÚLTIMA descarga del historial
+  // falló (red/Supabase). Mientras esté activo NO se pisa la lista ni la
+  // caché con un resultado vacío: se conserva lo que haya (última copia
+  // buena) y se muestra el aviso con «Reintentar». Solo una descarga
+  // exitosa lo apaga.
+  const [historialError, setHistorialError] = useState(false);
   const [historySearchTerm, setHistorySearchTerm] = useState('');
   const [historyViewMode, setHistoryViewMode] = useState('pacientes');
   const [patientSuggestions, setPatientSuggestions] = useState([]);
@@ -1515,6 +1538,19 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
       }
     } catch (err) {
       console.error("❌ Error crítico validando acceso:", err);
+      // Ronda 3 (hallazgo 3): «sin conexión» NO es «sin plan». Si la
+      // verificación falló por RED (la consulta a suscripciones devolvió
+      // un error de fetch o no hay conectividad), el muro muestra su
+      // propio estado «sin_conexion» con Reintentar, sin afirmar que la
+      // cuenta no tiene plan. La reverificación automática del muro
+      // (cada 20 s y al volver a la pestaña) sigue activa y desbloquea
+      // sola en cuanto la conexión regresa.
+      const mensajeErrorAcceso = String(err?.message || err || '');
+      const esErrorDeRed = (typeof navigator !== 'undefined' && navigator.onLine === false)
+        || /failed to fetch|network|load failed|timeout|aborted/i.test(mensajeErrorAcceso);
+      if (esErrorDeRed) {
+        setInfoAcceso({ tipo: 'sin_conexion' });
+      }
       setAccesoPermitido(false);
     }
   };
@@ -2021,11 +2057,22 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
     if (!silent) setIsLoadingHistory(true);
     try {
       // 1. Traer de Supabase (Pedimos el 'id' único de la fila y los 'datos')
-      const { data: supabaseData } = await supabase
+      // Ronda 3 (hallazgo 1): el error de la consulta SÍ se revisa. Si la
+      // descarga falla, NO se toca la lista mostrada ni la caché local
+      // (antes el resultado nulo se fusionaba como si fuera la lista
+      // real: la vista quedaba «vacía» y la caché se sobrescribía con
+      // ese vacío, como si los pacientes se hubieran borrado).
+      const { data: supabaseData, error: errorDescarga } = await supabase
         .from('pacientes')
         .select('id, datos')
         .eq('nutriologo_id', userId)
         .order('id', { ascending: false });
+
+      if (errorDescarga) {
+        console.error("Error al descargar el historial:", errorDescarga);
+        setHistorialError(true);
+        return; // la lista y la caché quedan exactamente como estaban
+      }
 
       // 2. Traer de Google Sheets
       let sheetsData = [];
@@ -2063,10 +2110,14 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
       });
 
       setHistoryData(sorted);
+      setHistorialError(false); // descarga sana: el aviso de error se apaga
       setHistorialListo(true); // ronda 2 (N4): la nube ya respondió completa
       localStorage.setItem(`nutri_history_cache_${userId}`, JSON.stringify(sorted.slice(0, 30)));
     } catch (e) {
       console.error("Error historial:", e);
+      // Ronda 3 (hallazgo 1): una excepción en la carga tampoco pisa la
+      // lista ni la caché: solo enciende el aviso con «Reintentar».
+      setHistorialError(true);
     } finally {
       if (!silent) setIsLoadingHistory(false);
     }
@@ -4263,6 +4314,24 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
     };
     const imcClass = getImcClass(imc);
 
+    // Ronda 3 (hallazgo 2): la etiqueta «ATLÉTICO (ALTA MASA MAGRA)» exige
+    // DOS condiciones a la vez: mesomorfia ≥ 5.0 Y % de grasa bajo para
+    // su género. Antes bastaba la mesomorfia sola (o la grasa ≤ 15 sin
+    // mesomorfia) y un paciente sedentario con IMC 29.0 y 25.9 % de
+    // grasa recibía el sello de atlético en su plan impreso. La app no
+    // tiene una clasificación propia de % de grasa, así que se usan
+    // cortes atléticos conservadores: hombres ≤ 15 % y mujeres ≤ 22 %.
+    // Si la composición corporal no es válida («sin capturar», que ya
+    // exige género, peso y los 4 pliegues), la etiqueta NUNCA aparece.
+    // La aritmética (Siri, somatotipo, IMC) no cambia: solo se endurece
+    // cuándo se imprime la etiqueta.
+    const limiteGrasaAtletico = patient.genero === 'Masculino' ? 15 : patient.genero === 'Femenino' ? 22 : null;
+    const esAtletico = parseFloat(imc) >= 25 && parseFloat(imc) < 30
+      && !!(bodyComp?.valida)
+      && limiteGrasaAtletico !== null
+      && parseFloat(bodyComp.siriFat) <= limiteGrasaAtletico
+      && parseFloat(somatotypeData?.mesomorphy) >= 5.0;
+
     // Lógica de validación de contenido (Elasticidad)
     const tieneCita = extras.agendaDate && extras.agendaDate.trim() !== "";
     const tieneSuplementos = patient.suplementos && patient.suplementos.trim() !== "";
@@ -4352,7 +4421,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
 
                 {/* REEMPLAZO BLINDADO: Filtro inteligente para atletas */}
                 <p className="text-[10px] font-bold text-emerald-600 uppercase mt-1 text-center">
-                  {(parseFloat(imc) >= 25 && parseFloat(imc) < 30 && ((bodyComp?.valida && parseFloat(bodyComp?.siriFat) <= 15) || parseFloat(somatotypeData?.mesomorphy) >= 5.0))
+                  {esAtletico
                     ? "ATLÉTICO (ALTA MASA MAGRA)"
                     : imcClass}
                 </p>
@@ -5004,6 +5073,14 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                   Se descargarán <strong>todos los registros de pacientes de tu cuenta</strong> ({historyData.length} {historyData.length === 1 ? 'registro' : 'registros'}).
                   El archivo se genera en tu dispositivo; no se envía a ningún servicio externo. Elige el formato:
                 </p>
+              ) : historialError ? (
+                // Ronda 3 (hallazgo 1): si la descarga FALLÓ (no es que
+                // siga en curso), el modal lo dice tal cual y la
+                // exportación sigue bloqueada hasta que Reintentar la
+                // complete, para que el archivo no salga incompleto.
+                <p className="text-sm text-red-800 bg-red-50 border border-red-200 rounded-xl p-3 mb-5">
+                  ⚠️ No se pudo descargar tu historial. Revisa tu conexión y toca «Reintentar» en el Historial: la exportación se habilita cuando la descarga se complete, para que el archivo no salga incompleto.
+                </p>
               ) : (
                 <p className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-3 mb-5">
                   ⏳ Tu historial todavía se está descargando de la nube (por ahora se ven {historyData.length} {historyData.length === 1 ? 'registro' : 'registros'} de la caché de este dispositivo). La exportación se habilita cuando la sincronización termine, para que el archivo no salga incompleto.
@@ -5072,6 +5149,25 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
 
               {/* DASHBOARD: Estadísticas rápidas del nutriólogo */}
               <BusinessDashboard historyData={historyData} />
+
+              {/* Ronda 3 (hallazgo 1): aviso persistente cuando la última
+                  descarga del historial falló. La lista NO se vació: lo
+                  que se ve es la última copia buena (nube o caché de
+                  este dispositivo) y los datos siguen en la cuenta. */}
+              {historialError && (
+                <div className="mb-4 bg-red-50 border border-red-200 rounded-2xl p-3 shrink-0 flex flex-col sm:flex-row sm:items-center gap-3">
+                  <p className="text-xs font-bold text-red-800 flex-1">
+                    ⚠️ No se pudo descargar tu historial. Revisa tu conexión. Lo que ves es tu última copia guardada; tus pacientes siguen seguros en tu cuenta.
+                  </p>
+                  <button
+                    onClick={() => fetchHistory(false)}
+                    disabled={isLoadingHistory}
+                    className="px-4 py-2 bg-red-600 text-white rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-red-700 disabled:opacity-60 flex items-center justify-center gap-2 shrink-0"
+                  >
+                    {isLoadingHistory ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />} Reintentar
+                  </button>
+                </div>
+              )}
 
               {/* CITAS DE HOY (arreglo #9): visibles para todos los planes */}
               {citasDeHoy.length > 0 && (
@@ -5228,7 +5324,25 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                         });
                     })()}
                   </div>
+                ) : historialError ? (
+                  // Ronda 3 (hallazgo 1): con la descarga fallida NO se
+                  // muestra el estado «vacío / primera consulta» (sería
+                  // mentira): se muestra el error con su Reintentar.
+                  <div className="flex flex-col items-center justify-center h-64 text-center">
+                    <WifiOff className="w-12 h-12 text-red-300 mb-4" />
+                    <h4 className="text-gray-800 font-black uppercase tracking-widest text-sm">No se pudo descargar tu historial</h4>
+                    <p className="text-[10px] text-gray-400 font-bold max-w-xs mt-2 uppercase">Revisa tu conexión. Tus pacientes siguen guardados en tu cuenta.</p>
+                    <button
+                      onClick={() => fetchHistory(false)}
+                      disabled={isLoadingHistory}
+                      className="mt-4 px-5 py-2.5 bg-red-600 text-white rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-red-700 disabled:opacity-60 flex items-center gap-2"
+                    >
+                      {isLoadingHistory ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />} Reintentar
+                    </button>
+                  </div>
                 ) : (
+                  // El estado vacío SOLO aparece cuando la descarga SÍ
+                  // tuvo éxito y de verdad no hay registros todavía.
                   <div className="flex flex-col items-center justify-center h-64 text-center">
                     <Database className="w-12 h-12 text-gray-200 mb-4" />
                     <h4 className="text-gray-800 font-black uppercase tracking-widest text-sm">Historial Vacío</h4>
