@@ -1081,47 +1081,192 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
     { tipo: 'notas', key: 'nutri_notes_library' },
     { tipo: 'rutinas', key: 'nutri_workout_library_v4' },
   ];
+  // --- Biblioteca en la nube con sincronización VISIBLE (ronda 2, N5) ---
+  // Antes el guardado era «fire-and-forget»: si la subida fallaba solo
+  // quedaba un console.error y al entrar desde otro equipo la nube
+  // pisaba lo local sin avisar. Ahora: (a) cada subida verifica la
+  // versión (actualizado_en) que esta sesión conocía; si la nube trae
+  // una más nueva, hay CONFLICTO visible y el nutriólogo decide qué
+  // queda; (b) si la subida falla, el dato queda en una cola persistida
+  // por cuenta y se reintenta solo (al volver la conexión y cada 30 s);
+  // (c) una franja en el panel lateral muestra el estado de la sync.
+  const [biblioSync, setBiblioSync] = useState({ estado: 'ok', mensaje: '' });
+  const biblioVersionRef = useRef({});   // tipo -> actualizado_en conocido de la nube
+  const biblioPendientesRef = useRef({}); // tipo -> datos aún no subidos
+  const biblioEditadosRef = useRef({});  // tipo -> true si se editó en esta sesión
+  const biblioDatosRef = useRef({});     // tipo -> últimos datos locales
+  const BIBLIO_SETTERS = { recetas: setGlobalRecipes, plantillas: setSavedTemplates, menus: setMenuLibrary, notas: setNotesLibrary, rutinas: setWorkoutLibrary };
+  const BIBLIO_KEYS = { recetas: 'nutri_recipes', plantillas: 'nutri_templates', menus: 'nutri_menu_library', notas: 'nutri_notes_library', rutinas: 'nutri_workout_library_v4' };
+
+  const persistirBiblioPendientes = () => {
+    try {
+      const clave = `nutri_biblio_pendientes_${userId}`;
+      if (Object.keys(biblioPendientesRef.current).length > 0) localStorage.setItem(clave, JSON.stringify(biblioPendientesRef.current));
+      else localStorage.removeItem(clave);
+    } catch (e) { /* sin almacenamiento */ }
+  };
+
+  const subirBiblioteca = async (tipo, datos, forzar = false) => {
+    if (!userId) return false;
+    try {
+      if (!forzar) {
+        // Control de versión: si la nube cambió desde otra sesión, no se pisa.
+        const { data: fila, error: errSel } = await supabase.from('biblioteca').select('actualizado_en').eq('user_id', userId).eq('tipo', tipo).maybeSingle();
+        if (errSel) throw errSel;
+        const versionNube = fila?.actualizado_en || null;
+        const versionConocida = biblioVersionRef.current[tipo] ?? null;
+        if (versionNube && versionNube !== versionConocida) {
+          biblioPendientesRef.current[tipo] = datos;
+          persistirBiblioPendientes();
+          setBiblioSync({ estado: 'conflicto', mensaje: 'Tu biblioteca cambió en otro dispositivo. Revisa el aviso en el panel de herramientas para decidir qué versión queda.' });
+          return false;
+        }
+      }
+      const ahora = new Date().toISOString();
+      const { error } = await supabase.from('biblioteca').upsert({ user_id: userId, tipo, datos, actualizado_en: ahora }, { onConflict: 'user_id,tipo' });
+      if (error) throw error;
+      biblioVersionRef.current[tipo] = ahora;
+      delete biblioPendientesRef.current[tipo];
+      persistirBiblioPendientes();
+      setBiblioSync(prev => (Object.keys(biblioPendientesRef.current).length === 0 && prev.estado !== 'conflicto') ? { estado: 'ok', mensaje: '' } : prev);
+      return true;
+    } catch (e) {
+      console.error('Error al guardar la biblioteca en la nube:', e);
+      biblioPendientesRef.current[tipo] = datos;
+      persistirBiblioPendientes();
+      setBiblioSync({ estado: 'pendiente', mensaje: 'La biblioteca no se pudo subir (sin conexión o error de la nube). Quedó guardada en este dispositivo y se subirá sola en cuanto se pueda.' });
+      return false;
+    }
+  };
+
   const guardarBiblioteca = (tipo, legacyKey, datos) => {
     try { localStorage.setItem(`${legacyKey}_${userId || 'anon'}`, JSON.stringify(datos)); } catch (e) { /* sin almacenamiento */ }
+    biblioDatosRef.current[tipo] = datos;
     if (!userId) return;
-    supabase.from('biblioteca')
-      .upsert({ user_id: userId, tipo, datos, actualizado_en: new Date().toISOString() }, { onConflict: 'user_id,tipo' })
-      .then(({ error }) => { if (error) console.error('Error al guardar la biblioteca en la nube:', error); });
+    biblioEditadosRef.current[tipo] = true;
+    setBiblioSync(prev => prev.estado === 'conflicto' ? prev : { estado: 'guardando', mensaje: 'Subiendo tu biblioteca a la nube…' });
+    subirBiblioteca(tipo, datos);
   };
+
+  // Reintento de la cola pendiente: al cargar la sesión, al volver la
+  // conexión y cada 30 s mientras haya algo pendiente.
+  useEffect(() => {
+    if (!userId) return;
+    try {
+      const guardados = JSON.parse(localStorage.getItem(`nutri_biblio_pendientes_${userId}`) || '{}');
+      Object.entries(guardados || {}).forEach(([tipo, datos]) => { if (!(tipo in biblioPendientesRef.current)) biblioPendientesRef.current[tipo] = datos; });
+      if (Object.keys(biblioPendientesRef.current).length > 0) setBiblioSync({ estado: 'pendiente', mensaje: 'Hay cambios de tu biblioteca pendientes de subir: se reintentan solos.' });
+    } catch (e) { /* sin pendientes */ }
+    const reintentar = () => { Object.entries(biblioPendientesRef.current).forEach(([tipo, datos]) => subirBiblioteca(tipo, datos)); };
+    const id = setInterval(() => { if (Object.keys(biblioPendientesRef.current).length > 0) reintentar(); }, 30000);
+    window.addEventListener('online', reintentar);
+    return () => { clearInterval(id); window.removeEventListener('online', reintentar); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userId]);
+
+  // Resolución del conflicto entre dispositivos (la decide el nutriólogo).
+  const resolverConflictoBiblioteca = async (usarNube) => {
+    if (!userId) return;
+    if (usarNube) {
+      // Queda lo de la nube: se descarta la cola local y se repinta.
+      biblioPendientesRef.current = {};
+      persistirBiblioPendientes();
+      try {
+        const { data } = await supabase.from('biblioteca').select('tipo, datos, actualizado_en').eq('user_id', userId);
+        (data || []).forEach(r => {
+          biblioVersionRef.current[r.tipo] = r.actualizado_en;
+          BIBLIO_SETTERS[r.tipo]?.(r.datos);
+          try { localStorage.setItem(`${BIBLIO_KEYS[r.tipo]}_${userId}`, JSON.stringify(r.datos)); } catch (e) { /* sin almacenamiento */ }
+        });
+      } catch (e) { console.error('Error al releer la biblioteca:', e); }
+      setBiblioSync({ estado: 'ok', mensaje: '' });
+      setAlertMessage('Se quedó la versión de la nube. Tus cambios locales en conflicto se descartaron.');
+    } else {
+      // Queda lo de ESTE dispositivo: se fuerza la subida de la cola.
+      const pendientes = { ...biblioPendientesRef.current };
+      for (const [tipo, datos] of Object.entries(pendientes)) {
+        await subirBiblioteca(tipo, datos, true);
+      }
+      setBiblioSync({ estado: 'ok', mensaje: '' });
+      setAlertMessage('Se subió la versión de este dispositivo: ahora es la que manda en tu cuenta.');
+    }
+  };
+  // Ronda 2 (N7): datos viejos del navegador (llaves sin cuenta) que
+  // podrían migrarse a ESTA cuenta. Ya NO se migran ni se borran solos:
+  // el nutriólogo confirma que son suyos antes de atribuírselos.
+  const [migracionBiblioteca, setMigracionBiblioteca] = useState(null);
   const bibliotecaCargadaRef = useRef(false);
   useEffect(() => {
     if (!userId || bibliotecaCargadaRef.current) return;
     bibliotecaCargadaRef.current = true;
     (async () => {
       try {
-        const { data, error } = await supabase.from('biblioteca').select('tipo, datos').eq('user_id', userId);
+        const { data, error } = await supabase.from('biblioteca').select('tipo, datos, actualizado_en').eq('user_id', userId);
         if (error) throw error;
         const porTipo = {};
-        (data || []).forEach(r => { porTipo[r.tipo] = r.datos; });
-        const setters = { recetas: setGlobalRecipes, plantillas: setSavedTemplates, menus: setMenuLibrary, notas: setNotesLibrary, rutinas: setWorkoutLibrary };
+        const versiones = {};
+        (data || []).forEach(r => { porTipo[r.tipo] = r.datos; versiones[r.tipo] = r.actualizado_en; });
+        biblioVersionRef.current = { ...biblioVersionRef.current, ...versiones };
+        const candidatosMigracion = [];
         for (const { tipo, key } of BIBLIOTECA_TIPOS) {
           if (porTipo[tipo] !== undefined && porTipo[tipo] !== null) {
-            // La nube manda: se pinta lo de la cuenta y se refresca su caché.
-            setters[tipo](porTipo[tipo]);
-            try { localStorage.setItem(`${key}_${userId}`, JSON.stringify(porTipo[tipo])); } catch (e) { /* sin almacenamiento */ }
+            if (biblioEditadosRef.current[tipo]) {
+              // Ronda 2 (N5): esta sesión ya editó este tipo antes de que
+              // terminara la carga: NO se pisa lo tecleado; se sube.
+              subirBiblioteca(tipo, biblioDatosRef.current[tipo]);
+            } else {
+              // La nube manda: se pinta lo de la cuenta y se refresca su caché.
+              BIBLIO_SETTERS[tipo](porTipo[tipo]);
+              try { localStorage.setItem(`${key}_${userId}`, JSON.stringify(porTipo[tipo])); } catch (e) { /* sin almacenamiento */ }
+            }
           } else {
-            // Migración única al primer ingreso: lo que este navegador guardaba
-            // con las llaves viejas (sin cuenta) sube a ESTA cuenta una sola vez
-            // y la llave vieja se borra para que ninguna otra cuenta lo herede.
+            // Sin fila en la nube: lo viejo del navegador queda como
+            // CANDIDATO a migración, intacto, hasta que el nutriólogo
+            // confirme que es suyo (N7). Nada se borra aquí.
             let local = null;
             try { local = JSON.parse(localStorage.getItem(key)); } catch (e) { /* sin datos */ }
             const tiene = Array.isArray(local) ? local.length > 0 : (local && Object.values(local).some(a => Array.isArray(a) && a.length > 0));
             if (tiene) {
-              setters[tipo](local);
-              try { localStorage.setItem(`${key}_${userId}`, JSON.stringify(local)); } catch (e) { /* sin almacenamiento */ }
-              await supabase.from('biblioteca').upsert({ user_id: userId, tipo, datos: local, actualizado_en: new Date().toISOString() }, { onConflict: 'user_id,tipo' });
+              const cantidad = Array.isArray(local) ? local.length : Object.values(local).reduce((n, a) => n + (Array.isArray(a) ? a.length : 0), 0);
+              candidatosMigracion.push({ tipo, key, datos: local, cantidad });
             }
           }
-          try { localStorage.removeItem(key); } catch (e) { /* sin almacenamiento */ }
+        }
+        if (candidatosMigracion.length > 0) {
+          let yaDescartada = false;
+          try { yaDescartada = !!localStorage.getItem(`nutri_biblio_migracion_no_${userId}`); } catch (e) { /* sin almacenamiento */ }
+          if (!yaDescartada) setMigracionBiblioteca(candidatosMigracion);
         }
       } catch (e) { console.error('Error al cargar la biblioteca en la nube:', e); }
     })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [userId]);
+
+  // Confirmación de la migración (N7): solo con el «sí» del nutriólogo
+  // los datos viejos del navegador se atribuyen a esta cuenta. Antes de
+  // borrar la llave vieja se deja un respaldo local.
+  const confirmarMigracionBiblioteca = async () => {
+    const candidatos = migracionBiblioteca || [];
+    setMigracionBiblioteca(null);
+    for (const { tipo, key, datos } of candidatos) {
+      BIBLIO_SETTERS[tipo]?.(datos);
+      try {
+        localStorage.setItem(`${key}_${userId}`, JSON.stringify(datos));
+        const crudo = localStorage.getItem(key);
+        if (crudo !== null) localStorage.setItem(`nutri_biblio_respaldo_${key}`, crudo);
+        localStorage.removeItem(key);
+      } catch (e) { /* sin almacenamiento */ }
+      await subirBiblioteca(tipo, datos, true);
+    }
+    setAlertMessage('Biblioteca migrada: los datos que tenías en este navegador ya están en tu cuenta y en tu nube.');
+  };
+  const rechazarMigracionBiblioteca = () => {
+    // No son de esta cuenta (o no se quieren): las llaves viejas quedan
+    // INTACTAS y no se vuelve a preguntar para esta cuenta.
+    try { localStorage.setItem(`nutri_biblio_migracion_no_${userId}`, '1'); } catch (e) { /* sin almacenamiento */ }
+    setMigracionBiblioteca(null);
+    setAlertMessage('Entendido: esos datos NO se subieron a tu cuenta. Quedan guardados solo en este navegador, sin tocar.');
+  };
 
   // --- 6. HERRAMIENTAS PLUS (OCR, FINANZAS, AGENDA, MARCAS) ---
   const [extras, setExtras] = useState({
@@ -1187,11 +1332,23 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
   const [distributionError, setDistributionError] = useState(false);
 
   // --- 9. CONFIGURACIÓN DEL SERVIDOR Y MULTIMEDIA ---
-  const [scriptUrl, setScriptUrl] = useState(() => localStorage.getItem('nutri_scriptUrl') || DEFAULT_SCRIPT_URL);
-  const [sheetsUrl, setSheetsUrl] = useState(() => localStorage.getItem('nutri_sheetsUrl') || DEFAULT_SHEETS_URL);
-  const [professionalName, setProfessionalName] = useState(() => localStorage.getItem('nutri_professionalName') || 'EL NUTRIÓLOGO');
-  const [location, setLocation] = useState(() => localStorage.getItem('nutri_location') || 'Jalisco, México');
-  const [onboardingUrl, setOnboardingUrl] = useState(() => localStorage.getItem('nutri_onboardingUrl') || '');
+  // Ronda 2 (N8): los ajustes se guardan POR CUENTA (`<clave>_<userId>`),
+  // igual que el historial y la biblioteca. La llave vieja sin cuenta
+  // solo se lee como respaldo la primera vez: ya no hay llaves
+  // compartidas entre cuentas en el mismo navegador.
+  const leerAjuste = (clave, defecto = '') => {
+    try {
+      const porCuenta = localStorage.getItem(`${clave}_${userId}`);
+      if (porCuenta !== null) return porCuenta;
+      const vieja = localStorage.getItem(clave);
+      return vieja !== null ? vieja : defecto;
+    } catch (e) { return defecto; }
+  };
+  const [scriptUrl, setScriptUrl] = useState(() => leerAjuste('nutri_scriptUrl', DEFAULT_SCRIPT_URL));
+  const [sheetsUrl, setSheetsUrl] = useState(() => leerAjuste('nutri_sheetsUrl', DEFAULT_SHEETS_URL));
+  const [professionalName, setProfessionalName] = useState(() => leerAjuste('nutri_professionalName', 'EL NUTRIÓLOGO'));
+  const [location, setLocation] = useState(() => leerAjuste('nutri_location', 'Jalisco, México'));
+  const [onboardingUrl, setOnboardingUrl] = useState(() => leerAjuste('nutri_onboardingUrl', ''));
 
   // Estados temporales para Settings
   const [tempScriptUrl, setTempScriptUrl] = useState('');
@@ -1430,11 +1587,15 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
     setOnboardingUrl(tempOnboardingUrl);
 
     // Persistencia en LocalStorage
-    localStorage.setItem('nutri_scriptUrl', tempScriptUrl);
-    localStorage.setItem('nutri_sheetsUrl', tempSheetsUrl);
-    localStorage.setItem('nutri_professionalName', tempProfessionalName);
-    localStorage.setItem('nutri_location', tempLocation);
-    localStorage.setItem('nutri_onboardingUrl', tempOnboardingUrl);
+    // Ronda 2 (N8): se guarda con la llave de ESTA cuenta y se retiran
+    // las llaves viejas sin cuenta, para que otra cuenta en este mismo
+    // navegador no herede estos ajustes.
+    localStorage.setItem(`nutri_scriptUrl_${userId}`, tempScriptUrl);
+    localStorage.setItem(`nutri_sheetsUrl_${userId}`, tempSheetsUrl);
+    localStorage.setItem(`nutri_professionalName_${userId}`, tempProfessionalName);
+    localStorage.setItem(`nutri_location_${userId}`, tempLocation);
+    localStorage.setItem(`nutri_onboardingUrl_${userId}`, tempOnboardingUrl);
+    ['nutri_scriptUrl', 'nutri_sheetsUrl', 'nutri_professionalName', 'nutri_location', 'nutri_onboardingUrl'].forEach(k => { try { localStorage.removeItem(k); } catch (e) { /* sin almacenamiento */ } });
 
     setShowSettingsModal(false);
     setAlertMessage("Configuración guardada correctamente.");
@@ -1815,7 +1976,10 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
       })) : [];
 
       // 4. Fusionar (Usando el dbId único para que no se borren citas del mismo día)
-      const combined = [...sbParsed, ...sheetsData];
+      // Ronda 2 (N8): los registros de Sheets quedan etiquetados con su
+      // origen: dato de solo lectura de la cuenta que configuró SU enlace.
+      const sheetsEtiquetados = (sheetsData || []).map(p => ({ ...p, _origenSheets: true }));
+      const combined = [...sbParsed, ...sheetsEtiquetados];
       const uniqueData = Array.from(new Map(combined.map(item => [
         // 👇 CAMBIO CLAVE: Usamos el ID de la fila de la DB como llave
         item.dbId || `${item.ID || item.id}_${item.fecha}_${item.registroId}`,
@@ -4525,7 +4689,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                 <h3 className="text-lg font-bold text-gray-800 flex items-center"><Settings className="w-5 h-5 mr-2 text-emerald-600" /> Configuración del Sistema</h3>
                 <button onClick={() => setShowSettingsModal(false)} className="text-gray-400 hover:text-gray-600 transition-colors"><X className="w-5 h-5" /></button>
               </div>
-              <p className="text-xs text-gray-600 mb-4">Personaliza tu entorno: tu nombre para los PDF y tu ubicación. Estos datos se guardan en tu dispositivo. Los enlaces técnicos (Apps Script, Sheets, Forms) están en la sección «Avanzado», al final: no necesitas tocarlos para usar la app.</p>
+              <p className="text-xs text-gray-600 mb-4">Personaliza tu entorno: tu nombre para los PDF y tu ubicación. Estos datos se guardan en tu dispositivo, ligados a tu cuenta. Los enlaces técnicos (Apps Script, Sheets, Forms) están en la sección «Avanzado», al final: no necesitas tocarlos para usar la app.</p>
 
               <div className="space-y-4 mb-4 max-h-[60vh] overflow-y-auto pr-2">
 
@@ -4936,6 +5100,29 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                 >
                   Sí, Borrar
                 </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* MODAL MIGRACIÓN DE BIBLIOTECA (ronda 2, N7): los datos viejos
+            de este navegador SOLO suben a la cuenta si el nutriólogo
+            confirma que son suyos. */}
+        {migracionBiblioteca && (
+          <div className="fixed inset-0 bg-black/50 z-[70] flex items-center justify-center animate-in fade-in px-4">
+            <div className="bg-white rounded-xl p-5 max-w-sm w-full shadow-xl">
+              <h3 className="text-lg font-bold text-gray-800 mb-2">Datos guardados en este navegador</h3>
+              <p className="text-sm text-gray-600 mb-3">
+                En este navegador hay una biblioteca guardada de antes de que existiera tu cuenta en la nube
+                ({migracionBiblioteca.map(m => `${m.tipo}: ${m.cantidad}`).join(' · ')}).
+              </p>
+              <p className="text-sm text-gray-600 mb-4">
+                ¿Son tuyos? Si lo son, se suben a tu cuenta (<strong>{user?.email}</strong>) y quedan respaldados en tu nube.
+                Si no son tuyos, no se toca nada.
+              </p>
+              <div className="flex flex-col gap-2">
+                <button onClick={confirmarMigracionBiblioteca} className="w-full px-4 py-2.5 bg-emerald-600 text-white rounded-lg text-sm font-bold">Sí, son míos: subir a mi cuenta</button>
+                <button onClick={rechazarMigracionBiblioteca} className="w-full px-4 py-2.5 bg-white border border-gray-300 text-gray-700 rounded-lg text-sm font-bold">No son míos / no subir</button>
               </div>
             </div>
           </div>
@@ -6198,6 +6385,20 @@ function doGet(e) {
               <X className="w-4 h-4" />
             </button>
           </div>
+
+          {/* Estado de sincronización de la biblioteca (ronda 2, N5):
+              visible solo cuando hay algo que saber o decidir. */}
+          {biblioSync.estado !== 'ok' && (
+            <div className={`px-4 py-2.5 text-[11px] font-bold border-b shrink-0 ${biblioSync.estado === 'conflicto' ? 'bg-red-50 text-red-800 border-red-200' : biblioSync.estado === 'pendiente' ? 'bg-amber-50 text-amber-800 border-amber-200' : 'bg-sky-50 text-sky-800 border-sky-200'}`}>
+              <p>{biblioSync.estado === 'guardando' ? '☁️ ' : biblioSync.estado === 'conflicto' ? '⚠️ ' : '⏳ '}{biblioSync.mensaje}</p>
+              {biblioSync.estado === 'conflicto' && (
+                <div className="flex gap-2 mt-2">
+                  <button onClick={() => resolverConflictoBiblioteca(false)} className="flex-1 px-2 py-1.5 bg-red-600 text-white rounded-lg text-[11px] font-black">Queda lo de este dispositivo</button>
+                  <button onClick={() => resolverConflictoBiblioteca(true)} className="flex-1 px-2 py-1.5 bg-white border border-red-300 text-red-700 rounded-lg text-[11px] font-black">Queda lo de la nube</button>
+                </div>
+              )}
+            </div>
+          )}
 
           <div className="flex-1 overflow-y-auto p-3 space-y-2.5 bg-gray-50/50">
 
