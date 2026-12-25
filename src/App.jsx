@@ -2,7 +2,7 @@ import React, { useState, useMemo, useEffect, useRef } from 'react';
 import {
   User, Key, CheckCircle, Mail, Activity, Calculator, PieChart, Utensils, Save, Menu, ChevronRight, ChevronLeft,
   UserCircle2, ArrowRight, PlusCircle, ShieldQuestion, X, Zap, BookOpen, Loader2, Printer, Download, FileText, Maximize, Minimize, Lock,
-  Database, ExternalLink, Settings, UserSearch, Search, Edit, Camera, Trash2, Upload, RefreshCcw, RefreshCw, Eye, MapPin, LineChart, LogOut,
+  Database, ExternalLink, Settings, UserSearch, Search, Edit, Camera, Trash2, Upload, RefreshCcw, RefreshCw, Eye, EyeOff, MapPin, LineChart, LogOut,
   FileSpreadsheet, FileCode,
   TestTube, MessageCircle, Clock, CalendarDays, Calendar, Dumbbell, ChevronDown, ChevronUp, DollarSign, ShoppingCart, Hash, BarChart, ShoppingBag,
   Scan, Tag, Bookmark, FolderOpen, PanelRightOpen, PanelRightClose, Sparkles
@@ -404,19 +404,106 @@ function useContextoPlay() {
 }
 
 
-function MuroDePago({ children, accesoReal, correoUsuario }) {
-  const esContextoPlay = useContextoPlay();
-  // 🔗 Enlaces de checkout enlazados a la cuenta: llevan payer_email con el
-  // correo del usuario autenticado (si no hay correo, el enlace queda igual)
+// Nombre visible y consistente del plan (arreglo #15): en todas las
+// pantallas se dice «Plan Plus» / «Plan Estándar» / «Prueba gratuita»,
+// aunque el valor guardado en la base traiga el nombre comercial completo.
+const nombrePlanVisible = (planActual, infoAcceso) => {
+  if (infoAcceso?.tipo === 'admin') return 'ADMIN NUTRI HEALTH';
+  if (infoAcceso?.tipo === 'trial') return 'Prueba gratuita';
+  const texto = String(planActual || '').toLowerCase();
+  if (texto.includes('plus')) return 'Plan Plus';
+  if (texto.includes('estándar') || texto.includes('estandar')) return 'Plan Estándar';
+  return planActual || 'Nutri Health';
+};
+
+// 🧾 COMPARATIVA DE PLANES (arreglo #5): la misma explicación clara de la
+// portada pública, reutilizada en el muro de pago y en el modal de planes.
+// En contexto Play NO muestra botones de pago (regla del PR #12).
+const INCLUYE_ESTANDAR_MURO = [
+  'Historia clínica completa',
+  'Antropometría y composición corporal',
+  'Cálculo de energía y requerimientos',
+  'Planes de alimentación y menús',
+  'Seguimiento de pacientes'
+];
+const INCLUYE_PLUS_MURO = [
+  'Todo lo del plan Estándar',
+  'Agenda y calendario de citas',
+  'Cobranza y finanzas de tu consulta',
+  'Rutinas de entrenamiento en la nube',
+  'Lectura de laboratorios con IA (OCR)',
+  'WhatsApp integrado, recetario privado y recall 24 h'
+];
+
+function ComparativaPlanes({ correoUsuario, esContextoPlay }) {
   const enlaceCheckout = (planId) => correoUsuario
     ? `https://www.mercadopago.com.mx/subscriptions/checkout?preapproval_plan_id=${planId}&payer_email=${encodeURIComponent(correoUsuario)}`
     : `https://www.mercadopago.com.mx/subscriptions/checkout?preapproval_plan_id=${planId}`;
+  return (
+    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-left">
+      <div className="border-2 border-gray-200 rounded-2xl p-4 flex flex-col">
+        <h3 className="font-black text-gray-800">Estándar</h3>
+        <p className="text-xs font-bold text-gray-400 mb-2">Lo esencial para tu consulta diaria</p>
+        <p className="mb-3"><span className="text-2xl font-black text-gray-900">$399</span> <span className="text-xs font-bold text-gray-400">MXN / mes</span></p>
+        <ul className="space-y-1.5 mb-4">
+          {INCLUYE_ESTANDAR_MURO.map(item => (
+            <li key={item} className="flex items-start gap-1.5 text-xs font-medium text-gray-600"><Check className="w-3.5 h-3.5 text-emerald-500 shrink-0 mt-0.5" /> {item}</li>
+          ))}
+        </ul>
+        {!esContextoPlay && (
+          <a href={enlaceCheckout('f79c4a0f10094a1599596b6881167b68')} target="_blank" rel="noreferrer" className="mt-auto w-full text-center bg-gray-50 text-gray-800 border-2 border-gray-200 py-2.5 rounded-xl font-bold text-sm hover:bg-gray-100 transition">
+            Elegir Estándar
+          </a>
+        )}
+      </div>
+      <div className="border-2 border-emerald-600 bg-emerald-50/60 rounded-2xl p-4 flex flex-col relative">
+        <span className="absolute -top-2.5 right-4 bg-amber-400 text-emerald-950 text-[9px] font-black uppercase tracking-widest px-2 py-0.5 rounded-full">Más completo</span>
+        <h3 className="font-black text-emerald-900">Plus</h3>
+        <p className="text-xs font-bold text-emerald-600/70 mb-2">Toda la plataforma, sin límites</p>
+        <p className="mb-3"><span className="text-2xl font-black text-emerald-900">$799</span> <span className="text-xs font-bold text-emerald-600/70">MXN / mes</span></p>
+        <ul className="space-y-1.5 mb-4">
+          {INCLUYE_PLUS_MURO.map(item => (
+            <li key={item} className="flex items-start gap-1.5 text-xs font-medium text-emerald-900/80"><Check className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" /> {item}</li>
+          ))}
+        </ul>
+        {!esContextoPlay && (
+          <a href={enlaceCheckout('2d6a32fbd9fb4af180556bec8af93e60')} target="_blank" rel="noreferrer" className="mt-auto w-full text-center bg-emerald-600 text-white py-2.5 rounded-xl font-black text-sm hover:bg-emerald-700 transition shadow flex items-center justify-center gap-2">
+            <Zap className="w-4 h-4 fill-current" /> Elegir Plus
+          </a>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function MuroDePago({ children, accesoReal, correoUsuario, infoAcceso, onReverificar }) {
+  const esContextoPlay = useContextoPlay();
+  const [verificando, setVerificando] = useState(false);
+  const reverificarRef = useRef(onReverificar);
+  reverificarRef.current = onReverificar;
+
+  // Arreglo #5: tras pagar, el acceso se re-verifica SOLO (al volver a esta
+  // pestaña y cada 20 s mientras el muro siga visible). Nadie tiene que
+  // refrescar a mano ni esperar a ciegas.
+  useEffect(() => {
+    if (accesoReal !== false) return;
+    const alVolver = () => { if (document.visibilityState === 'visible' && reverificarRef.current) reverificarRef.current(); };
+    document.addEventListener('visibilitychange', alVolver);
+    window.addEventListener('focus', alVolver);
+    const intervalo = setInterval(() => { if (reverificarRef.current) reverificarRef.current(); }, 20000);
+    return () => {
+      document.removeEventListener('visibilitychange', alVolver);
+      window.removeEventListener('focus', alVolver);
+      clearInterval(intervalo);
+    };
+  }, [accesoReal]);
+
   // 1. Mientras el sistema consulta a Supabase (Estado inicial)
   if (accesoReal === null) {
     return (
       <div className="flex flex-col items-center justify-center min-h-screen bg-white">
         <Loader2 className="w-10 h-10 animate-spin text-emerald-600 mb-4" />
-        <p className="font-black text-emerald-900 animate-pulse uppercase tracking-widest">Verificando Suscripción Pro...</p>
+        <p className="font-black text-emerald-900 animate-pulse uppercase tracking-widest">Verificando tu acceso...</p>
       </div>
     );
   }
@@ -426,35 +513,50 @@ function MuroDePago({ children, accesoReal, correoUsuario }) {
     return <>{children}</>;
   }
 
-  // 3. Si no hay pago o el correo no existe en suscripciones, mostramos el muro
+  // 3. Muro con mensaje POR CASO (arreglo #5): no es lo mismo «tu prueba
+  // terminó» que «tu plan venció» que «tu pago se está procesando».
+  const caso = infoAcceso?.tipo;
+  let tituloMuro = 'Elige tu plan para continuar';
+  let mensajeMuro = 'Tu cuenta no tiene un plan activo en este momento. Elige uno para seguir usando Nutri Health.';
+  if (caso === 'trial_terminado') {
+    tituloMuro = 'Tu prueba gratuita terminó';
+    mensajeMuro = 'Terminaron tus 14 días de prueba gratuita. Elige un plan para seguir entrando: tus pacientes y toda tu información siguen guardados, no pierdes nada.';
+  } else if (caso === 'plan_vencido') {
+    tituloMuro = 'Tu plan venció';
+    mensajeMuro = `Tu plan venció el ${infoAcceso?.fechaVencimiento ? new Date(infoAcceso.fechaVencimiento).toLocaleDateString('es-MX', { day: 'numeric', month: 'long', year: 'numeric' }) : '—'}. Renueva para seguir entrando: tus pacientes y tu información siguen guardados.`;
+  }
+
+  const verificarAhora = async () => {
+    if (!onReverificar || verificando) return;
+    setVerificando(true);
+    try { await onReverificar(); } finally { setTimeout(() => setVerificando(false), 600); }
+  };
+
   return (
-    <div className="flex flex-col items-center justify-center min-h-screen bg-gray-100 p-4 relative z-[9999]">
-      <div className="bg-white p-6 sm:p-8 rounded-[2.5rem] shadow-2xl w-full max-w-lg text-center border-t-8 border-blue-600">
-        <div className="w-20 h-20 bg-blue-100 rounded-full flex items-center justify-center mx-auto mb-6">
-          <Lock className="w-10 h-10 text-blue-600" />
+    <div className="flex flex-col items-center justify-center min-h-screen bg-gray-100 p-4 relative z-[9999] overflow-y-auto">
+      <div className="bg-white p-6 sm:p-8 rounded-[2.5rem] shadow-2xl w-full max-w-2xl text-center border-t-8 border-emerald-600 my-6">
+        <div className="w-20 h-20 bg-emerald-100 rounded-full flex items-center justify-center mx-auto mb-6">
+          <Lock className="w-10 h-10 text-emerald-700" />
         </div>
-        <h2 className="text-3xl font-black text-gray-800 mb-4 tracking-tighter">ACCESO RESTRINGIDO</h2>
-        <p className="text-gray-600 mb-8 text-lg font-medium leading-relaxed">
-          Tu suscripción a **Nutri Health Pro** no está activa o el pago está pendiente de procesar.
-        </p>
+        <h2 className="text-3xl font-black text-gray-800 mb-4 tracking-tighter">{tituloMuro}</h2>
+        <p className="text-gray-600 mb-6 text-base font-medium leading-relaxed max-w-lg mx-auto">{mensajeMuro}</p>
 
         {esContextoPlay ? (
           <p className="text-gray-600 text-base font-medium leading-relaxed bg-gray-50 border border-gray-200 rounded-2xl p-4">{AVISO_CONTEXTO_PLAY}</p>
         ) : (
-          <>
-        <div className="flex flex-col gap-4">
-          <a href={enlaceCheckout('f79c4a0f10094a1599596b6881167b68')} target="_blank" className="w-full bg-gray-50 text-gray-800 border-2 border-gray-200 py-3 rounded-2xl font-bold hover:bg-gray-100 transition shadow-sm">
-            Plan Estándar ($399 MXN)
-          </a>
-          <a href={enlaceCheckout('2d6a32fbd9fb4af180556bec8af93e60')} target="_blank" className="w-full bg-blue-600 text-white py-4 rounded-2xl font-black text-lg hover:bg-blue-700 transition shadow-lg flex items-center justify-center gap-2">
-            <Zap className="w-5 h-5 fill-current" /> ADQUIRIR PLAN PLUS ($799 MXN)
-          </a>
-        </div>
-          </>
+          <ComparativaPlanes correoUsuario={correoUsuario} esContextoPlay={esContextoPlay} />
         )}
-        <p className="mt-6 text-[10px] text-gray-400 font-bold uppercase tracking-widest">
-          Si ya pagaste, espera 2 minutos y refresca la página.
-        </p>
+
+        {!esContextoPlay && (
+          <div className="mt-6 flex flex-col items-center gap-2">
+            <button onClick={verificarAhora} disabled={verificando} className="px-5 py-2.5 bg-white border-2 border-emerald-600 text-emerald-700 rounded-xl font-black text-sm hover:bg-emerald-50 transition flex items-center gap-2 disabled:opacity-60">
+              {verificando ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />} Ya pagué — verificar ahora
+            </button>
+            <p className="text-xs text-gray-400 font-medium max-w-md">
+              Si ya pagaste, no necesitas refrescar: en cuanto Mercado Pago confirme tu pago, esta pantalla se desbloquea sola (se revisa automáticamente cada 20 segundos y al volver a esta pestaña).
+            </p>
+          </div>
+        )}
       </div>
     </div>
   );
@@ -479,6 +581,9 @@ const LoginNutriHealth = ({ onComplete, isDarkMode, initialUser, initialMode, on
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
+  // Arreglo #10: ojito para ver la contraseña mientras se escribe.
+  const [verPassword, setVerPassword] = useState(false);
+  const [verConfirmacion, setVerConfirmacion] = useState(false);
 
   // ESCUCHADOR MÁGICO: Detecta si el usuario viene de un correo de recuperación
   useEffect(() => {
@@ -506,13 +611,27 @@ const LoginNutriHealth = ({ onComplete, isDarkMode, initialUser, initialMode, on
         onComplete(data.user);
 
       } else if (authMode === 'register') {
+        // Arreglo #10: confirmar la contraseña ANTES de crear la cuenta
+        // (un error de dedo ya no deja al usuario fuera de su propia cuenta).
+        if (!userData.password || userData.password.length < 6) {
+          throw new Error("La contraseña debe tener al menos 6 caracteres");
+        }
+        if (userData.password !== userData.confirmPassword) {
+          throw new Error("Las contraseñas no coinciden. Escríbelas iguales en los dos campos.");
+        }
         const { data, error: signUpError } = await supabase.auth.signUp({
           email: userData.email,
           password: userData.password,
           options: { data: { full_name: userData.name || 'Nutriólogo' } }
         });
         if (signUpError) throw signUpError;
-        if (data.user) setSuccessMsg("¡Cuenta creada! Revisa tu correo.");
+        if (data.user) {
+          // Arreglo #10: al terminar el registro se pasa directo a la
+          // pantalla de entrar, con el correo ya escrito y el paso siguiente
+          // explicado en lenguaje claro.
+          setAuthMode('login');
+          setSuccessMsg("Cuenta creada. Te enviamos un correo: toca el enlace de confirmación y luego inicia sesión aquí con tu correo y contraseña.");
+        }
 
       } else if (authMode === 'forgot') {
         const { error: resetError } = await supabase.auth.resetPasswordForEmail(userData.email, {
@@ -534,11 +653,16 @@ const LoginNutriHealth = ({ onComplete, isDarkMode, initialUser, initialMode, on
         setAuthMode('login');
       }
     } catch (err) {
-      // Mensajes amigables
-      let msg = err.message;
-      if (msg.includes("Invalid login")) msg = "Correo o contraseña incorrectos";
-      if (msg.includes("User already registered")) msg = "Este correo ya tiene una cuenta";
-      if (msg.includes("Password should be")) msg = "La contraseña debe tener al menos 6 caracteres";
+      // Arreglo #10: TODOS los errores en español claro y accionable,
+      // nunca el mensaje crudo en inglés de Supabase.
+      let msg = err.message || 'Ocurrió un error inesperado.';
+      if (msg.includes("Invalid login")) msg = "Correo o contraseña incorrectos. Revisa que estén bien escritos e inténtalo de nuevo.";
+      else if (msg.includes("Email not confirmed")) msg = "Tu correo aún no está confirmado. Revisa tu bandeja de entrada (y el spam) y toca el enlace de confirmación que te enviamos al registrarte.";
+      else if (msg.includes("User already registered")) msg = "Este correo ya tiene una cuenta. Inicia sesión o usa «¿Olvidaste tu contraseña?» si no la recuerdas.";
+      else if (msg.includes("Password should be")) msg = "La contraseña debe tener al menos 6 caracteres.";
+      else if (msg.includes("Unable to validate email") || msg.includes("invalid format")) msg = "Ese correo no se ve válido. Revisa que tenga la forma nombre@correo.com.";
+      else if (msg.includes("rate limit") || msg.includes("Rate limit")) msg = "Hiciste demasiados intentos seguidos. Espera unos minutos e inténtalo de nuevo.";
+      else if (msg.includes("Failed to fetch") || msg.includes("NetworkError") || msg.includes("fetch failed")) msg = "Sin conexión: revisa tu internet e inténtalo de nuevo. No se perdió nada.";
       setError(msg);
     } finally {
       setIsLoading(false);
@@ -585,27 +709,50 @@ const LoginNutriHealth = ({ onComplete, isDarkMode, initialUser, initialMode, on
           )}
 
           {authMode !== 'forgot' && (
-            <input
-              type="password"
-              placeholder={authMode === 'reset' ? "Nueva Contraseña" : "Contraseña"}
-              className="w-full p-4 rounded-xl border-2 border-gray-50 bg-gray-50 text-center"
-              value={userData.password}
-              onChange={e => setUserData({ ...userData, password: e.target.value })}
-            />
+            <div className="relative">
+              <input
+                type={verPassword ? "text" : "password"}
+                placeholder={authMode === 'reset' ? "Nueva Contraseña" : "Contraseña"}
+                className="w-full p-4 rounded-xl border-2 border-gray-50 bg-gray-50 text-center pr-12"
+                value={userData.password}
+                onChange={e => setUserData({ ...userData, password: e.target.value })}
+              />
+              <button
+                type="button"
+                onClick={() => setVerPassword(v => !v)}
+                className="absolute right-3 top-1/2 -translate-y-1/2 p-1.5 text-gray-400 hover:text-emerald-600"
+                title={verPassword ? "Ocultar contraseña" : "Ver contraseña"}
+                aria-label={verPassword ? "Ocultar contraseña" : "Ver contraseña"}
+              >
+                {verPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
+              </button>
+            </div>
           )}
 
-          {authMode === 'reset' && (
-            <input
-              type="password"
-              placeholder="Confirmar Nueva Contraseña"
-              className="w-full p-4 rounded-xl border-2 border-gray-50 bg-gray-50 text-center"
-              value={userData.confirmPassword}
-              onChange={e => setUserData({ ...userData, confirmPassword: e.target.value })}
-            />
+          {(authMode === 'reset' || authMode === 'register') && (
+            <div className="relative">
+              <input
+                type={verConfirmacion ? "text" : "password"}
+                placeholder={authMode === 'reset' ? "Confirmar Nueva Contraseña" : "Confirma tu contraseña"}
+                className="w-full p-4 rounded-xl border-2 border-gray-50 bg-gray-50 text-center pr-12"
+                value={userData.confirmPassword}
+                onChange={e => setUserData({ ...userData, confirmPassword: e.target.value })}
+              />
+              <button
+                type="button"
+                onClick={() => setVerConfirmacion(v => !v)}
+                className="absolute right-3 top-1/2 -translate-y-1/2 p-1.5 text-gray-400 hover:text-emerald-600"
+                title={verConfirmacion ? "Ocultar contraseña" : "Ver contraseña"}
+                aria-label={verConfirmacion ? "Ocultar contraseña" : "Ver contraseña"}
+              >
+                {verConfirmacion ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
+              </button>
+            </div>
           )}
 
-          {error && <p className="text-red-500 text-[10px] font-bold text-center uppercase">{error}</p>}
-          {successMsg && <p className="text-emerald-600 text-[10px] font-bold text-center bg-emerald-50 p-2 rounded-lg">{successMsg}</p>}
+          {/* Arreglo #10: errores y avisos en letra legible (12 px), sin gritar en mayúsculas */}
+          {error && <p className="text-red-600 text-xs font-bold text-center leading-relaxed bg-red-50 p-3 rounded-lg">{error}</p>}
+          {successMsg && <p className="text-emerald-700 text-xs font-bold text-center leading-relaxed bg-emerald-50 p-3 rounded-lg">{successMsg}</p>}
 
           <button type="submit" disabled={isLoading} className="w-full py-4 bg-emerald-600 text-white font-black rounded-xl shadow-lg hover:bg-emerald-700 transition-all">
             {isLoading ? '...' : authMode === 'reset' ? 'GUARDAR CAMBIOS' : authMode === 'forgot' ? 'ENVIAR ENLACE' : authMode === 'register' ? 'REGISTRARME' : 'CONTINUAR'}
@@ -776,6 +923,11 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
 
   // --- 1. ACCESO, SEGURIDAD Y SaaS (SUPABASE + LLAVE MAESTRA) ---
   const [accesoPermitido, setAccesoPermitido] = useState(null); // 👈 Empezamos en null para que muestre "Verificando..."
+  // Arreglo #5: el «porqué» del acceso (prueba activa / plan vencido /
+  // prueba terminada) para que el muro de pago explique el caso real.
+  const [infoAcceso, setInfoAcceso] = useState(null);
+  const [showPlanesModal, setShowPlanesModal] = useState(false);
+  const [showAjustesAvanzados, setShowAjustesAvanzados] = useState(false);
   const [usuarioEmail, setUsuarioEmail] = useState(externoEmail || "");
   const [hasPlusPlan, setHasPlusPlan] = useState(false);
   const [isAuthenticated, setIsAuthenticated] = useState(true); // 👈 Si MainApp se montó, es porque ya está autenticado
@@ -992,6 +1144,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
       setSuscripcionActiva(true);
       setPlanActual("ADMIN NUTRI HEALTH");
       setDiasTrialRestantes('PRO');
+      setInfoAcceso({ tipo: 'admin' });
       return;
     }
 
@@ -1030,22 +1183,49 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
         setAccesoPermitido(true);
         setHasPlusPlan(esPlanPlus);
         setDiasTrialRestantes('PRO');
+        setInfoAcceso({ tipo: esPlanPlus ? 'plus' : 'estandar', fechaVencimiento: data.fecha_vencimiento || null });
       } else {
         // Si data es null, la consola dirá que no encontró nada
         console.log("⏳ No se encontró pago en la BD, aplicando lógica de Trial.");
         setSuscripcionActiva(false);
         setPlanActual(null);
 
+        // Hay una suscripción pero ya venció: el muro debe decirlo así
+        // (arreglo #5: mensaje por caso, no un genérico que asusta).
+        const planVencido = !!data && !!data.fecha_vencimiento;
+
         // --- AQUÍ SIGUE TU LÓGICA DE TRIAL (14 DÍAS) ---
 
-        // ⏳ 4. LÓGICA DE TRIAL DE 14 DÍAS
+        // ⏳ 4. LÓGICA DE TRIAL DE 14 DÍAS — ANCLADA A LA CUENTA (arreglo #14)
+        // El inicio de la prueba vive en Supabase (tabla cuentas_prueba), no
+        // en el navegador: el conteo es el mismo en todos los dispositivos y
+        // no se reinicia limpiando datos locales. localStorage queda como
+        // caché y como respaldo si la nube no responde.
         const regKey = `fecha_registro_${correoLimpio}`;
-        let inicio = localStorage.getItem(regKey);
-
-        if (!inicio) {
-          inicio = new Date().toISOString();
-          localStorage.setItem(regKey, inicio);
+        let inicio = null;
+        try {
+          const { data: filaPrueba } = await supabase
+            .from('cuentas_prueba')
+            .select('inicio_prueba')
+            .eq('correo', correoLimpio)
+            .maybeSingle();
+          if (filaPrueba?.inicio_prueba) {
+            inicio = filaPrueba.inicio_prueba;
+          } else {
+            // Primera vez en la nube: se hereda la fecha local si este
+            // navegador ya la tenía (migración sin regalar ni quitar días).
+            inicio = localStorage.getItem(regKey) || new Date().toISOString();
+            const { error: errIns } = await supabase
+              .from('cuentas_prueba')
+              .insert({ correo: correoLimpio, user_id: userId || null, inicio_prueba: inicio });
+            if (errIns) console.warn('No se pudo registrar la prueba en la nube:', errIns.message);
+          }
+        } catch (e) {
+          console.warn('Sin acceso a la tabla de pruebas; se usa el respaldo local.', e);
         }
+        if (!inicio) inicio = localStorage.getItem(regKey);
+        if (!inicio) inicio = new Date().toISOString();
+        localStorage.setItem(regKey, inicio);
 
         const diasTranscurridos = Math.floor((new Date() - new Date(inicio)) / 86400000);
         const esValidoTrial = (14 - diasTranscurridos) > 0;
@@ -1056,6 +1236,13 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
 
         setAccesoPermitido(esValidoTrial);
         setHasPlusPlan(false); // ⏳ El trial da acceso normal, nunca Plus
+        setInfoAcceso(
+          esValidoTrial
+            ? { tipo: 'trial', diasRestantes }
+            : planVencido
+              ? { tipo: 'plan_vencido', fechaVencimiento: data.fecha_vencimiento }
+              : { tipo: 'trial_terminado', diasRestantes: 0 }
+        );
       }
     } catch (err) {
       console.error("❌ Error crítico validando acceso:", err);
@@ -1139,6 +1326,21 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
 
   // Guardar configuración y cerrar modal
   const saveSettings = () => {
+    // Arreglo #13: validación básica de los enlaces técnicos — si un campo
+    // trae texto que no es un enlace web, no se guarda y se explica por qué.
+    const enlaces = [
+      ['URL de Google Apps Script', tempScriptUrl],
+      ['URL de Google Sheets', tempSheetsUrl],
+      ['URL del Formulario Pre-Consulta', tempOnboardingUrl]
+    ];
+    for (const [nombreCampo, valor] of enlaces) {
+      const limpio = (valor || '').trim();
+      if (limpio && !/^https?:\/\//i.test(limpio)) {
+        setShowAjustesAvanzados(true);
+        setAlertMessage(`El campo «${nombreCampo}» no es un enlace válido: debe empezar con https:// (o déjalo vacío). No se guardaron los cambios.`);
+        return;
+      }
+    }
     setScriptUrl(tempScriptUrl);
     setSheetsUrl(tempSheetsUrl);
     setProfessionalName(tempProfessionalName);
@@ -1433,7 +1635,13 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
 
     } catch (error) {
       console.error("Error al guardar:", error);
-      setAlertMessage("❌ Error de privacidad: No se pudo guardar en tu base de datos.");
+      // Arreglo #10: mensajes accionables, no «Error de privacidad».
+      const msgCrudo = String(error?.message || '');
+      if (!navigator.onLine || msgCrudo.includes('Failed to fetch') || msgCrudo.includes('NetworkError')) {
+        setAlertMessage("❌ Sin conexión: revisa tu internet e inténtalo de nuevo. Tu captura sigue en pantalla y también quedó un borrador en este dispositivo: no se perdió.");
+      } else {
+        setAlertMessage("❌ No se pudo guardar en tu nube privada. Tu captura sigue en pantalla y quedó un borrador en este dispositivo: no se perdió. Inténtalo de nuevo en un momento.");
+      }
       return false;
     } finally {
       setIsSaving(false);
@@ -3818,7 +4026,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
   }
 
   return (
-    <MuroDePago accesoReal={accesoPermitido} correoUsuario={usuarioEmail}>
+    <MuroDePago accesoReal={accesoPermitido} correoUsuario={usuarioEmail} infoAcceso={infoAcceso} onReverificar={() => verificarAcceso(usuarioEmail)}>
       <div className={`flex bg-gray-50 font-sans text-gray-900 overflow-hidden ${isFullscreen ? 'fixed inset-0 z-[99999] w-screen h-screen m-0 p-0' : 'h-screen w-full relative'}`}>
 
         {/* MODAL: CREAR NIP DE BLOQUEO (solo la primera vez en este dispositivo) */}
@@ -4112,7 +4320,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                 <h3 className="text-lg font-bold text-gray-800 flex items-center"><Settings className="w-5 h-5 mr-2 text-emerald-600" /> Configuración del Sistema</h3>
                 <button onClick={() => setShowSettingsModal(false)} className="text-gray-400 hover:text-gray-600 transition-colors"><X className="w-5 h-5" /></button>
               </div>
-              <p className="text-xs text-gray-600 mb-4">Configura aquí los enlaces a tu base de datos y personaliza tu entorno. Estos datos se guardarán localmente en tu dispositivo.</p>
+              <p className="text-xs text-gray-600 mb-4">Personaliza tu entorno: tu nombre para los PDF y tu ubicación. Estos datos se guardan en tu dispositivo. Los enlaces técnicos (Apps Script, Sheets, Forms) están en la sección «Avanzado», al final: no necesitas tocarlos para usar la app.</p>
 
               <div className="space-y-4 mb-4 max-h-[60vh] overflow-y-auto pr-2">
 
@@ -4169,23 +4377,67 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                   </datalist>
                   <p className="text-[10px] text-gray-500 mt-1">Puedes escribir la ciudad, estado o país libremente, o seleccionar de la lista.</p>
                 </div>
-                <div>
-                  <label className="block text-xs font-bold text-gray-700 mb-1">URL de Google Apps Script (Web App)</label>
-                  <input type="text" value={tempScriptUrl} onChange={(e) => setTempScriptUrl(e.target.value)} className="w-full p-2 border border-gray-300 rounded-lg focus:ring-emerald-500 text-sm shadow-inner" placeholder="https://script.google.com/macros/s/.../exec" />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-gray-700 mb-1">URL de Google Sheets (Tu Tabla)</label>
-                  <input type="text" value={tempSheetsUrl} onChange={(e) => setTempSheetsUrl(e.target.value)} className="w-full p-2 border border-gray-300 rounded-lg focus:ring-emerald-500 text-sm shadow-inner" placeholder="https://docs.google.com/spreadsheets/d/.../edit" />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-gray-700 mb-1">URL Formulario Pre-Consulta (Ej. Google Forms)</label>
-                  <input type="text" value={tempOnboardingUrl} onChange={(e) => setTempOnboardingUrl(e.target.value)} className="w-full p-2 border border-gray-300 rounded-lg focus:ring-emerald-500 text-sm shadow-inner" placeholder="https://forms.gle/..." />
+                {/* ARREGLO #13: nivel «Avanzado» — los enlaces técnicos ya no
+                    abruman al abrir Ajustes; quedan tras un desplegable con
+                    explicación y validación básica al guardar. */}
+                <div className="border border-gray-200 rounded-xl overflow-hidden">
+                  <button
+                    type="button"
+                    onClick={() => setShowAjustesAvanzados(v => !v)}
+                    className="w-full flex items-center justify-between px-4 py-3 bg-gray-50 hover:bg-gray-100 transition-colors"
+                  >
+                    <span className="text-sm font-bold text-gray-700">Avanzado — enlaces técnicos (opcional)</span>
+                    {showAjustesAvanzados ? <ChevronUp className="w-4 h-4 text-gray-400" /> : <ChevronDown className="w-4 h-4 text-gray-400" />}
+                  </button>
+                  {showAjustesAvanzados && (
+                    <div className="p-4 space-y-4 bg-white">
+                      <p className="text-xs text-gray-500 leading-relaxed">Solo para quien conecta Nutri Health con sus propias hojas de Google. Si no sabes qué es esto, déjalo vacío: la app guarda todo en tu nube privada sin necesidad de estos enlaces. Cada enlace debe empezar con <strong>https://</strong>.</p>
+                      <div>
+                        <label className="block text-xs font-bold text-gray-700 mb-1">URL de Google Apps Script (Web App)</label>
+                        <input type="text" value={tempScriptUrl} onChange={(e) => setTempScriptUrl(e.target.value)} className="w-full p-2 border border-gray-300 rounded-lg focus:ring-emerald-500 text-sm shadow-inner" placeholder="https://script.google.com/macros/s/.../exec" />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-bold text-gray-700 mb-1">URL de Google Sheets (Tu Tabla)</label>
+                        <input type="text" value={tempSheetsUrl} onChange={(e) => setTempSheetsUrl(e.target.value)} className="w-full p-2 border border-gray-300 rounded-lg focus:ring-emerald-500 text-sm shadow-inner" placeholder="https://docs.google.com/spreadsheets/d/.../edit" />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-bold text-gray-700 mb-1">URL Formulario Pre-Consulta (Ej. Google Forms)</label>
+                        <input type="text" value={tempOnboardingUrl} onChange={(e) => setTempOnboardingUrl(e.target.value)} className="w-full p-2 border border-gray-300 rounded-lg focus:ring-emerald-500 text-sm shadow-inner" placeholder="https://forms.gle/..." />
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
 
               <div className="flex space-x-2 justify-end pt-3 border-t">
                 <button onClick={() => setShowSettingsModal(false)} className="px-3 py-1.5 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 text-sm font-medium">Cancelar</button>
                 <button onClick={saveSettings} className="px-4 py-1.5 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 text-sm font-medium flex items-center"><Save className="w-4 h-4 mr-2" /> Guardar</button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* MODAL: PLANES (arreglo #5) — comparativa clara sin salir de la app */}
+        {showPlanesModal && (
+          <div className="fixed inset-0 bg-black/50 z-[85] flex items-center justify-center p-4 animate-in fade-in">
+            <div className="bg-white rounded-3xl w-full max-w-2xl shadow-2xl overflow-hidden max-h-[92dvh] flex flex-col">
+              <div className="p-5 border-b border-gray-100 flex justify-between items-center shrink-0">
+                <div>
+                  <h3 className="font-black text-lg text-gray-800">Planes de Nutri Health</h3>
+                  <p className="text-xs text-gray-500 font-medium">
+                    {infoAcceso?.tipo === 'trial'
+                      ? `Estás en tu prueba gratuita: te quedan ${diasTrialRestantes} días. Elige tu plan cuando quieras; al pagar, tu acceso se activa solo.`
+                      : 'Elige el plan que le queda a tu consulta. Al pagar, tu acceso se activa solo, sin refrescar.'}
+                  </p>
+                </div>
+                <button onClick={() => setShowPlanesModal(false)} className="p-2 hover:bg-gray-100 rounded-full shrink-0"><X className="w-5 h-5 text-gray-400" /></button>
+              </div>
+              <div className="p-5 overflow-y-auto">
+                {esContextoPlay ? (
+                  <p className="text-gray-600 text-sm font-medium leading-relaxed bg-gray-50 border border-gray-200 rounded-2xl p-4">{AVISO_CONTEXTO_PLAY}</p>
+                ) : (
+                  <ComparativaPlanes correoUsuario={usuarioEmail} esContextoPlay={esContextoPlay} />
+                )}
               </div>
             </div>
           </div>
@@ -5470,6 +5722,15 @@ function doGet(e) {
         {/* MAIN CONTENT */}
         <main className="flex-1 flex flex-col h-full overflow-hidden w-full relative bg-gray-50/50">
 
+          {/* BANNER DE PRUEBA (arreglo #5): los días restantes SIEMPRE a la
+              vista, no escondidos tras un botón de 24 px. */}
+          {infoAcceso?.tipo === 'trial' && typeof diasTrialRestantes === 'number' && (
+            <div className="bg-gradient-to-r from-amber-400 to-orange-400 text-amber-950 px-4 py-2 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs font-bold shrink-0 z-20">
+              <span>Estás en tu prueba gratuita: te quedan <strong className="font-black">{diasTrialRestantes} {diasTrialRestantes === 1 ? 'día' : 'días'}</strong>.</span>
+              <button onClick={() => setShowPlanesModal(true)} className="px-3 py-1 bg-white/90 hover:bg-white text-amber-900 rounded-full text-[11px] font-black shadow-sm transition-colors">Ver planes</button>
+            </div>
+          )}
+
           {/* HEADER MOBILE */}
           <header className="bg-white shadow-sm px-4 py-2.5 flex items-center justify-between lg:hidden shrink-0 z-10 relative border-b border-gray-100">
             <div className="flex items-center">
@@ -5637,7 +5898,7 @@ function doGet(e) {
                       <div className="flex flex-col animate-in fade-in duration-300">
                         <div className="bg-emerald-50 rounded-xl p-3 text-center mb-3 border border-emerald-100">
                           <p className="text-[8px] font-black text-emerald-600 uppercase tracking-tighter">Plan Activo</p>
-                          <p className="text-[10px] font-black text-gray-800 uppercase line-clamp-1">{planActual || 'Nutri Health Pro'}</p>
+                          <p className="text-[10px] font-black text-gray-800 uppercase line-clamp-1">{nombrePlanVisible(planActual, infoAcceso)}</p>
                         </div>
 
                         {esContextoPlay ? (
