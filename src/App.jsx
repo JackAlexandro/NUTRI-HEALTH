@@ -190,6 +190,63 @@ const navItems = [
 // FUNCIONES Y COMPONENTES INYECTADOS (FASES 1 - 5)
 // ============================================================================
 
+// Ronda 5 (punto 1): DENSIDAD DURNIN-WOMERSLEY POR GRUPO DE EDAD.
+// Tabla canónica completa (Durnin & Womersley, 1974): densidad =
+// c − m × log10(suma de los 4 pliegues: tricipital + subescapular +
+// suprailíaco + bicipital). Antes la app usaba SOLO los coeficientes
+// de 17–19 años para todas las edades: en un hombre de 45 años eso
+// subestimaba el % de grasa en ~6.1 puntos (24.5 % contra 30.6 %
+// ajustado por edad) y en una mujer de 35 en ~2.0 puntos.
+// Grupos: [17–19, 20–29, 30–39, 40–49, 50+].
+const TABLA_DURNIN_WOMERSLEY = {
+  Masculino: [[1.1620, 0.0630], [1.1631, 0.0632], [1.1422, 0.0544], [1.1620, 0.0700], [1.1715, 0.0779]],
+  Femenino: [[1.1549, 0.0678], [1.1599, 0.0717], [1.1423, 0.0632], [1.1333, 0.0612], [1.1339, 0.0645]]
+};
+const grupoEdadDW = (edad) => {
+  const e = parseFloat(edad);
+  // Sin edad válida no hay grupo que elegir: se usa el de 20–29 (la
+  // pantalla de resultados ya pide capturar la edad en Historia
+  // Clínica para ver la composición).
+  if (!Number.isFinite(e) || e <= 0) return 1;
+  if (e < 20) return 0;
+  if (e < 30) return 1;
+  if (e < 40) return 2;
+  if (e < 50) return 3;
+  return 4;
+};
+export const densidadDurninWomersley = (genero, edad, sumaPliegues) => {
+  const tabla = genero === 'Masculino' ? TABLA_DURNIN_WOMERSLEY.Masculino : TABLA_DURNIN_WOMERSLEY.Femenino;
+  const [c, m] = tabla[grupoEdadDW(edad)];
+  return c - (m * Math.log10(sumaPliegues || 1));
+};
+
+// Ronda 5 (punto 9): SOMATOCARTA visual de Heath-Carter. El punto se
+// ubica con las coordenadas clásicas de la somatocarta:
+//   X = ectomorfia − endomorfia
+//   Y = 2 × mesomorfia − (endomorfia + ectomorfia)
+// y se proyecta linealmente sobre el triángulo (Meso arriba, Endo
+// abajo-izquierda, Ecto abajo-derecha); el centro del triángulo es
+// X=0, Y=0. Solo presentación: no guarda nada ni cambia el cálculo.
+export const SomatoCarta = ({ endo, meso, ecto }) => {
+  const X = (parseFloat(ecto) || 0) - (parseFloat(endo) || 0);
+  const Y = 2 * (parseFloat(meso) || 0) - ((parseFloat(endo) || 0) + (parseFloat(ecto) || 0));
+  const px = Math.max(18, Math.min(182, 100 + X * 8.5));
+  const py = Math.max(16, Math.min(154, 109 - Y * 7.6));
+  return (
+    <svg viewBox="0 0 200 172" className="w-full max-w-[220px] mx-auto mt-3" role="img" aria-label="Somatochart">
+      <polygon points="100,12 14,158 186,158" fill="rgba(255,255,255,0.06)" stroke="rgba(255,255,255,0.45)" strokeWidth="1.5" />
+      <line x1="100" y1="109" x2="100" y2="12" stroke="rgba(255,255,255,0.18)" strokeWidth="1" />
+      <line x1="100" y1="109" x2="14" y2="158" stroke="rgba(255,255,255,0.18)" strokeWidth="1" />
+      <line x1="100" y1="109" x2="186" y2="158" stroke="rgba(255,255,255,0.18)" strokeWidth="1" />
+      <text x="100" y="9" textAnchor="middle" fontSize="9" fontWeight="800" fill="#fff">MESO</text>
+      <text x="16" y="170" textAnchor="middle" fontSize="9" fontWeight="800" fill="#fff">ENDO</text>
+      <text x="184" y="170" textAnchor="middle" fontSize="9" fontWeight="800" fill="#fff">ECTO</text>
+      <circle cx={px} cy={py} r="6" fill="#fff" stroke="#7c3aed" strokeWidth="2.5" />
+      <circle cx={px} cy={py} r="2" fill="#7c3aed" />
+    </svg>
+  );
+};
+
 export const calculateSomatotype = (measurements) => {
   // Forzamos a que todo se lea como número (Float)
   const talla = parseFloat(measurements.talla) || 1;
@@ -226,7 +283,9 @@ export const calculateSomatotype = (measurements) => {
   const circPantorrillaCorregida = circPantorrilla - plieguePantorrilla / 10;
   let mesomorphy = 0.858 * diamHumero + 0.601 * diamFemur + 0.188 * circBrazoCorregida + 0.161 * circPantorrillaCorregida - 0.131 * talla + 4.5;
 
-  let ponderalIndex = talla / Math.pow(peso, 0.333);
+  // Ronda 5 (punto 6): raíz cúbica EXACTA (antes peso^0.333, que movía
+  // la ectomorfia ~0.1 en algunos sujetos).
+  let ponderalIndex = talla / Math.cbrt(peso);
   let ectomorphy = 0;
   if (ponderalIndex >= 40.75) ectomorphy = 0.732 * ponderalIndex - 28.58;
   else if (ponderalIndex > 38.25) ectomorphy = 0.463 * ponderalIndex - 17.63;
@@ -565,16 +624,21 @@ const cobrosPendientesDe = (historyData) => (historyData || [])
 
 const BusinessDashboard = ({ historyData, historialParcial = false }) => {
   const { t } = useTranslation();
-  // «Ingresos del Mes»: solo dinero realmente cobrado (estado «Pagado») de
-  // registros guardados en el mes en curso. Lo «Pendiente» es cobranza por
-  // recibir, no ingreso.
+  // «Ingresos del Mes»: solo dinero realmente cobrado (estado «Pagado»).
+  // Ronda 5 (punto 2): el ingreso se atribuye al mes de la FECHA DE
+  // PAGO del cobro (finance.fechaPago), no al de la consulta: un
+  // paciente de noviembre que paga en diciembre cuenta en diciembre.
+  // Los registros anteriores sin fecha de pago caen a la fecha del
+  // registro (regla declarada en la pantalla de Finanzas).
   const now = new Date();
   const monthlyRevenue = historyData.reduce((acc, current) => {
     const finance = getRecordFinance(current);
     if (!finance) return acc;
     if (String(finance.estado || '').trim().toLowerCase() !== 'pagado') return acc;
     const recordDate = parseRecordDate(current.fechaISO || current.fecha || current.Fecha, current.creadoEn || current.dbCreatedAt || current.created_at) || parseRecordDate(current.dbCreatedAt || current.created_at);
-    if (!recordDate || recordDate.getFullYear() !== now.getFullYear() || recordDate.getMonth() !== now.getMonth()) return acc;
+    const fechaPago = finance.fechaPago ? parseRecordDate(finance.fechaPago) : null;
+    const fechaIngreso = fechaPago || recordDate;
+    if (!fechaIngreso || fechaIngreso.getFullYear() !== now.getFullYear() || fechaIngreso.getMonth() !== now.getMonth()) return acc;
     return acc + (parseFloat(finance.monto) || 0);
   }, 0);
   // Tablero honesto (arreglo #8): «Pacientes Activos» = pacientes con al
@@ -1061,13 +1125,18 @@ const LoginNutriHealth = ({ onComplete, isDarkMode, initialUser, initialMode, on
 
           {/* Input de Nombre (Solo visible en registro) */}
           {authMode === 'register' && (
-            <input
-              type="text"
-              placeholder={t('auth_ph_nombre', 'Tu Nombre Profesional')}
-              className="w-full p-4 rounded-xl border-2 border-gray-50 bg-gray-50 text-center"
-              value={userData.name}
-              onChange={e => setUserData({ ...userData, name: e.target.value })}
-            />
+            <div>
+              <input
+                type="text"
+                placeholder={t('auth_ph_nombre', 'Tu Nombre Profesional')}
+                className="w-full p-4 rounded-xl border-2 border-gray-50 bg-gray-50 text-center"
+                value={userData.name}
+                onChange={e => setUserData({ ...userData, name: e.target.value })}
+              />
+              {/* Ronda 5 (punto 12): el campo se explica en el momento
+                  de capturarlo, no después de ver el primer PDF. */}
+              <p className="text-[11px] text-gray-400 font-bold text-center mt-1.5">{t('auth_nombre_nota', 'Este nombre encabeza los PDF de tus pacientes.')}</p>
+            </div>
           )}
 
           {authMode !== 'reset' && (
@@ -1895,6 +1964,21 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
   const [cobranzaAbierta, setCobranzaAbierta] = useState(false);
   const [busquedaInicio, setBusquedaInicio] = useState('');
   const [showExportModal, setShowExportModal] = useState(false);
+  // Ronda 5 (punto 7): total REAL de registros de la cuenta (conteo
+  // exacto en la nube) para que la espera de la primera exportación se
+  // vea como progreso «X de Y» y no como un botón muerto.
+  const [totalRegistrosNube, setTotalRegistrosNube] = useState(null);
+  useEffect(() => {
+    if (!showExportModal || !userId) return;
+    let vivo = true;
+    (async () => {
+      try {
+        const { count, error } = await supabase.from('pacientes').select('id', { count: 'exact', head: true }).eq('nutriologo_id', userId);
+        if (vivo && !error && typeof count === 'number') setTotalRegistrosNube(count);
+      } catch (e) { /* sin total: el modal usa su texto general de espera */ }
+    })();
+    return () => { vivo = false; };
+  }, [showExportModal, userId]);
   const [isExporting, setIsExporting] = useState(false);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [showFinanceModal, setShowFinanceModal] = useState(false);
@@ -1919,7 +2003,55 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
   const [showMiniCalendar, setShowMiniCalendar] = useState(false);
   const [showHelpModal, setShowHelpModal] = useState(false);
   const [helpView, setHelpView] = useState('selection');
+  // Ronda 5 (punto 10): BUSCADOR dentro del manual de Ayuda. Filtra las
+  // tarjetas/secciones de la vista abierta cuyo texto (sin acentos ni
+  // mayúsculas) contiene lo buscado; las demás se ocultan y, si
+  // ninguna coincide, se dice tal cual. Al cambiar de vista la
+  // búsqueda se limpia.
+  const [helpQuery, setHelpQuery] = useState('');
+  const [helpSinResultados, setHelpSinResultados] = useState(false);
+  const helpContentRef = useRef(null);
+  useEffect(() => { setHelpQuery(''); setHelpSinResultados(false); }, [helpView]);
+  useEffect(() => {
+    const cont = helpContentRef.current;
+    if (!cont || !showHelpModal) return;
+    const normalizar = (s) => (s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+    const q = normalizar(helpQuery.trim());
+    const bloques = new Set();
+    cont.querySelectorAll('h5, h6').forEach(h => {
+      let el = h;
+      while (el.parentElement && el.parentElement !== cont && !/(space-y-6|space-y-8|grid)/.test(el.parentElement.className || '')) el = el.parentElement;
+      if (el.parentElement && el.parentElement !== cont) bloques.add(el);
+    });
+    let visibles = 0;
+    bloques.forEach(b => {
+      const ok = !q || normalizar(b.textContent).includes(q);
+      b.style.display = ok ? '' : 'none';
+      if (ok) visibles++;
+    });
+    setHelpSinResultados(!!q && bloques.size > 0 && visibles === 0);
+  }, [helpQuery, helpView, showHelpModal]);
   const [showGuides, setShowGuides] = useState(() => localStorage.getItem('nutri_show_guides') !== 'false');
+  // Ronda 5 (punto 11): la sugerencia del Modo Asistido se muestra UNA
+  // vez (al abrir Antropometría) y se recuerda por cuenta en este
+  // dispositivo: quien ya la vio —o ya activó desde ahí— no la vuelve
+  // a ver. Arranca oculta hasta saber la cuenta (userId).
+  const [sugerenciaAsistido, setSugerenciaAsistido] = useState(false);
+  useEffect(() => {
+    if (!userId) { setSugerenciaAsistido(false); return; }
+    try { setSugerenciaAsistido(localStorage.getItem(`nutri_sugerencia_asistido_${userId}`) !== '1'); }
+    catch (e) { setSugerenciaAsistido(false); }
+  }, [userId]);
+  const descartarSugerenciaAsistido = () => {
+    setSugerenciaAsistido(false);
+    try { if (userId) localStorage.setItem(`nutri_sugerencia_asistido_${userId}`, '1'); } catch (e) { /* sin almacenamiento */ }
+  };
+  const activarModoAsistido = () => {
+    setShowGuides(true);
+    try { localStorage.setItem('nutri_show_guides', 'true'); } catch (e) { /* sin almacenamiento */ }
+    subirAjustesNube({ ...ajustesActuales(), showGuides: true });
+    descartarSugerenciaAsistido();
+  };
   const [alertMessage, setAlertMessage] = useState('');
   const [showSaveMessage, setShowSaveMessage] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -2303,11 +2435,19 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
   };
 
   // Función para pantalla completa
+  // Ronda 5 (punto 8): el aviso SOLO aparece si la expansión automática
+  // FALLA (antes salía siempre, con un texto de escritorio que pedía
+  // maximizar el navegador a mano —sin sentido en el celular— y
+  // aparecía justo cuando la expansión SÍ había funcionado). Si la
+  // expansión funciona, no se dice nada.
   const toggleFullScreen = () => {
     if (!document.fullscreenElement) {
-      document.documentElement.requestFullscreen().catch(() => { });
-      setIsFullscreen(true);
-      setShowFullscreenWarning(true);
+      document.documentElement.requestFullscreen()
+        .then(() => { setIsFullscreen(true); setShowFullscreenWarning(false); })
+        .catch(() => {
+          setShowFullscreenWarning(true);
+          setTimeout(() => setShowFullscreenWarning(false), 6000);
+        });
     } else {
       document.exitFullscreen();
       setIsFullscreen(false);
@@ -2407,14 +2547,10 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
     const peso = parseFloat(patient.peso) || 0;
 
     const sumaPliegues = tri + sub + supra + bici;
-    const logSuma = Math.log10(sumaPliegues || 1);
-    let densidad = 1.0;
-
-    if (patient.genero === 'Masculino') {
-      densidad = 1.1620 - (0.0630 * logSuma);
-    } else {
-      densidad = 1.1549 - (0.0678 * logSuma);
-    }
+    // Ronda 5 (punto 1): la densidad usa los coeficientes de
+    // Durnin-Womersley DEL GRUPO DE EDAD del paciente (tabla completa
+    // por sexo), no los fijos de adulto joven.
+    const densidad = densidadDurninWomersley(patient.genero, patient.edad, sumaPliegues);
 
     const siriFat = Math.max(0, ((4.95 / densidad) - 4.5) * 100);
     const fatMass = (siriFat / 100) * peso;
@@ -2429,7 +2565,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
     const valida = sumaPliegues > 0 && peso > 0 && (patient.genero === 'Masculino' || patient.genero === 'Femenino');
 
     return { densidad, siriFat, fatMass, leanMass, sumaPliegues, valida };
-  }, [antropo, patient.genero, patient.peso]);
+  }, [antropo, patient.genero, patient.peso, patient.edad]);
 
   // CALCULO ISAK
   const somatotypeData = useMemo(() => calculateSomatotype({ ...antropo, talla: patient.talla, peso: patient.peso }), [antropo, patient]);
@@ -2555,6 +2691,16 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
     const fechaFinal = esEdicion ? (fechaConsultaActual || hoyISO()) : hoyISO();
     const ahoraISO = new Date().toISOString();
 
+    // Ronda 5 (punto 2): un cobro en estado «Pagado» sin fecha de pago
+    // nace con la fecha de HOY (el campo del modal la trae por defecto
+    // y es editable; este es el respaldo si el cobro se marcó Pagado
+    // sin pasar por ese campo). Los «Ingresos del Mes» se atribuyen a
+    // esta fecha.
+    let extrasAGuardar = extras;
+    if (extras?.finance && String(extras.finance.estado || '').trim().toLowerCase() === 'pagado' && !extras.finance.fechaPago) {
+      extrasAGuardar = { ...extras, finance: { ...extras.finance, fechaPago: hoyISO() } };
+    }
+
     let payload = {
       ID: idPaciente,
       id: idPaciente,
@@ -2578,7 +2724,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
         energySettings,
         macros,
         distribution,
-        extras,
+        extras: extrasAGuardar,
         medicalHistory,
         antropoCompleto: antropo
       }),
@@ -3482,6 +3628,85 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
       setAlertMessage(t('reag_error', 'No se pudo reagendar la cita (revisa tu conexión). El cambio no se guardó.'));
     } finally {
       setIsReagendando(false);
+    }
+  };
+
+  // Ronda 5 (punto 3): «MARCAR PAGADO» DESDE LA LISTA DE COBRANZA —
+  // cobrar en el momento sin abrir el expediente completo ni guardar
+  // todo el registro: se actualiza SOLO el finance dentro de
+  // portionsJSON (mismo patrón probado de reagendar: nube, cola
+  // offline para registros locales y operación encolada sin conexión).
+  const [pagoTarget, setPagoTarget] = useState(null);
+  const [pagoFecha, setPagoFecha] = useState('');
+  const [pagoMetodo, setPagoMetodo] = useState('Efectivo');
+  const [isPagando, setIsPagando] = useState(false);
+  const marcarPagado = (registro) => {
+    if (!registro?.dbId && !registro?._localId) {
+      // Registro de solo lectura (Sheets): no hay fila que actualizar.
+      setAlertMessage(t('pago_solo_lectura', 'Este registro es de solo lectura (vino de tu hoja de cálculo): ábrelo para registrar el pago desde su expediente.'));
+      return;
+    }
+    const fin = getRecordFinance(registro) || {};
+    setPagoTarget(registro);
+    setPagoFecha(hoyISO());
+    setPagoMetodo(fin.metodo || 'Efectivo');
+  };
+  const confirmarPago = async () => {
+    const p = pagoTarget;
+    if (!p) return;
+    if (!pagoFecha) { setAlertMessage(t('pago_elige_fecha', 'Elige la fecha de pago.')); return; }
+    setIsPagando(true);
+    const { dbId, _pendienteSubida, _localId, _fotoSrc, ...base } = p;
+    let portions = {};
+    try { portions = base.portionsJSON ? JSON.parse(base.portionsJSON) : {}; } catch (e) { portions = {}; }
+    const finPrevio = (portions.extras && portions.extras.finance) || getRecordFinance(p) || {};
+    const nuevoFinance = { ...finPrevio, estado: 'Pagado', fechaPago: pagoFecha, metodo: pagoMetodo };
+    const nombreP = p.Nombre || p.nombre || t('el_paciente', 'el paciente');
+    try {
+      portions.extras = { ...(portions.extras || {}), finance: nuevoFinance };
+      base.portionsJSON = JSON.stringify(portions);
+      if (base.extras) base.extras = { ...base.extras, finance: nuevoFinance };
+      if (p._localId && !p.dbId) {
+        // 📴 Registro que solo vive en este dispositivo: el pago se
+        // anota en su propia entrada de la cola offline.
+        const entry = regPendientesRef.current.find(x => x.localId === p._localId);
+        if (entry) {
+          const actualizada = { ...entry, datos: base };
+          encolarRegistro(actualizada);
+          reflejarPendienteEnLista(actualizada);
+        }
+        setPagoTarget(null);
+        setAlertMessage(t('msg_pago_offline', { defaultValue: '📴 Sin conexión: el pago de {{nombre}} quedó registrado en este dispositivo con fecha {{fecha}} y se subirá solo cuando vuelva tu conexión.', nombre: nombreP, fecha: pagoFecha }));
+        return;
+      }
+      const { error } = await supabase.from('pacientes').update({ datos: base }).eq('id', p.dbId);
+      if (error) throw error;
+      // Si el registro cobrado es el que está ABIERTO en el formulario,
+      // su finance en pantalla se sincroniza con el pago registrado.
+      if (currentRecordId && Number(p.dbId) === Number(currentRecordId)) {
+        handleExtrasChange('finance', nuevoFinance);
+      }
+      setPagoTarget(null);
+      setAlertMessage(t('msg_pago_ok', { defaultValue: '✅ Pago de {{nombre}} registrado con fecha {{fecha}}. Ya quedó guardado.', nombre: nombreP, fecha: pagoFecha }));
+      fetchHistory(true);
+    } catch (e) {
+      console.error('Error al registrar el pago:', e);
+      if (p.dbId && esErrorDeRed(e)) {
+        // 📴 Pago sin conexión: se encola como operación «pago» (un
+        // UPDATE por dbId: idempotente) y la lista lo refleja ya.
+        const entry = { localId: `pago_${p.dbId}`, op: 'pago', dbId: p.dbId, datos: base, nombre: p.Nombre || p.nombre || '', encoladoEn: new Date().toISOString() };
+        encolarRegistro(entry);
+        reflejarPendienteEnLista(entry);
+        if (currentRecordId && Number(p.dbId) === Number(currentRecordId)) {
+          handleExtrasChange('finance', nuevoFinance);
+        }
+        setPagoTarget(null);
+        setAlertMessage(t('msg_pago_offline', { defaultValue: '📴 Sin conexión: el pago de {{nombre}} quedó registrado en este dispositivo con fecha {{fecha}} y se subirá solo cuando vuelva tu conexión.', nombre: nombreP, fecha: pagoFecha }));
+        return;
+      }
+      setAlertMessage(t('pago_error', 'No se pudo registrar el pago (revisa tu conexión). El cambio no se guardó.'));
+    } finally {
+      setIsPagando(false);
     }
   };
 
@@ -4548,6 +4773,28 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
           <Activity className="w-5 h-5 mr-2 text-emerald-600" /> {t('antro_titulo', 'Antropometría y Composición')}
         </h2>
 
+        {/* Ronda 5 (punto 11): el Modo Asistido se da a conocer FUERA de
+            Ajustes, la primera vez que se abre Antropometría: si está
+            apagado se ofrece activarlo aquí mismo; si está encendido se
+            explica de dónde salen los botones de guía. Una sola vez. */}
+        {sugerenciaAsistido && (
+          <div className="bg-indigo-50 border border-indigo-200 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center gap-3 animate-in fade-in">
+            <p className="text-xs font-bold text-indigo-900 flex-1 leading-snug">
+              {showGuides ? t('asis_txt_on', 'Los botones de guía y los textos de ayuda que ves dentro de las pestañas vienen del Modo Asistido. Si ya no los necesitas, puedes apagarlo en Ajustes.') : t('asis_txt_off', '¿Quieres botones de guía y textos de ayuda dentro de cada pestaña mientras capturas? Activa el Modo Asistido: te acompaña sin cambiar tus datos ni tus cálculos.')}
+            </p>
+            <div className="flex gap-2 shrink-0">
+              {!showGuides && (
+                <button onClick={activarModoAsistido} className="px-4 py-2 bg-indigo-600 text-white rounded-xl text-xs font-black hover:bg-indigo-700 transition-colors">
+                  {t('asis_activar', 'Activar Modo Asistido')}
+                </button>
+              )}
+              <button onClick={descartarSugerenciaAsistido} className="px-4 py-2 bg-white border border-indigo-200 text-indigo-700 rounded-xl text-xs font-black hover:bg-indigo-100 transition-colors">
+                {t('asis_entendido', 'Entendido')}
+              </button>
+            </div>
+          </div>
+        )}
+
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <div className="lg:col-span-2 space-y-6">
 
@@ -4555,40 +4802,49 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
             <div className="bg-white p-5 rounded-2xl shadow-sm border border-gray-100">
               <h3 className="text-sm font-black text-gray-400 uppercase tracking-widest mb-4">{t('antro_pliegues', 'Medición de Pliegues (mm)')}</h3>
               <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                {/* Ronda 5 (punto 4): los campos se AGRUPAN POR EL
+                    RESULTADO que alimentan, para que se distinga de un
+                    vistazo qué captura produce cada cifra. */}
+                <div className="col-span-full bg-emerald-50 border border-emerald-100 text-emerald-800 text-xs font-black rounded-xl px-3 py-2">
+                  {t('antro_grupo_siri', 'Estos 4 pliegues calculan tu % de grasa')}
+                </div>
                 <div>
-                  <label className="block text-[10px] font-bold text-gray-500 uppercase">{t('pliegue_tricipital', 'Tricipital')}</label>
+                  <label className="block text-xs font-bold text-gray-600 mb-1">{t('pliegue_tricipital', 'Tricipital')}</label>
                   <input type="number" name="pliegueTri" value={antropo.pliegueTri || ''} onChange={handleAntropoChange} className="mt-1 w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none transition-all" />
                 </div>
                 <div>
-                  <label className="block text-[10px] font-bold text-gray-500 uppercase">{t('pliegue_subescapular', 'Subescapular')}</label>
+                  <label className="block text-xs font-bold text-gray-600 mb-1">{t('pliegue_subescapular', 'Subescapular')}</label>
                   <input type="number" name="pliegueSub" value={antropo.pliegueSub || ''} onChange={handleAntropoChange} className="mt-1 w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none transition-all" />
                 </div>
                 <div>
-                  <label className="block text-[10px] font-bold text-gray-500 uppercase">{t('pliegue_suprailiaco', 'Suprailíaco')}</label>
+                  <label className="block text-xs font-bold text-gray-600 mb-1">{t('pliegue_suprailiaco', 'Suprailíaco')}</label>
                   <input type="number" name="pliegueSupra" value={antropo.pliegueSupra || ''} onChange={handleAntropoChange} className="mt-1 w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none transition-all" />
                 </div>
                 <div>
-                  <label className="block text-[10px] font-bold text-gray-500 uppercase">{t('pliegue_bicipital', 'Bicipital')}</label>
+                  <label className="block text-xs font-bold text-gray-600 mb-1">{t('pliegue_bicipital', 'Bicipital')}</label>
                   <input type="number" name="pliegueBici" value={antropo.pliegueBici || ''} onChange={handleAntropoChange} className="mt-1 w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none transition-all" />
+                </div>
+                <div className="col-span-full bg-purple-50 border border-purple-100 text-purple-800 text-xs font-black rounded-xl px-3 py-2 mt-2">
+                  {t('antro_grupo_otros', 'Otros pliegues (somatotipo y seguimiento)')}
                 </div>
                 {/* Arreglo #15: muslo y pantorrilla ya existían en los datos y
                     en el PDF, pero no tenían campo en el formulario. */}
                 <div>
-                  <label className="block text-[10px] font-bold text-gray-500 uppercase">{t('pliegue_muslo', 'Muslo')}</label>
+                  <label className="block text-xs font-bold text-gray-600 mb-1">{t('pliegue_muslo', 'Muslo')}</label>
                   <input type="number" name="pliegueMuslo" value={antropo.pliegueMuslo || ''} onChange={handleAntropoChange} className="mt-1 w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none transition-all" />
                 </div>
                 <div>
-                  <label className="block text-[10px] font-bold text-gray-500 uppercase">{t('pliegue_pantorrilla', 'Pantorrilla')}</label>
+                  <label className="block text-xs font-bold text-gray-600 mb-1">{t('pliegue_pantorrilla', 'Pantorrilla')}</label>
                   <input type="number" name="plieguePantorrilla" value={antropo.plieguePantorrilla || ''} onChange={handleAntropoChange} className="mt-1 w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none transition-all" />
                 </div>
                 {extras.showISAK && (
                   <>
                     <div className="animate-in slide-in-from-top-2">
-                      <label className="block text-[10px] font-bold text-purple-600 uppercase">{t('pliegue_supraespinal', 'Supraespinal')}</label>
+                      <label className="block text-xs font-bold text-purple-700 mb-1">{t('pliegue_supraespinal', 'Supraespinal')}</label>
                       <input type="number" name="pliegueSupraespinal" value={antropo.pliegueSupraespinal || ''} onChange={handleAntropoChange} className="mt-1 w-full px-3 py-2 border border-purple-200 bg-purple-50/50 rounded-lg focus:ring-2 focus:ring-purple-500 outline-none" />
                     </div>
                     <div className="animate-in slide-in-from-top-2">
-                      <label className="block text-[10px] font-bold text-purple-600 uppercase">{t('pliegue_abdominal', 'Abdominal')}</label>
+                      <label className="block text-xs font-bold text-purple-700 mb-1">{t('pliegue_abdominal', 'Abdominal')}</label>
                       <input type="number" name="pliegueAbdominal" value={antropo.pliegueAbdominal || ''} onChange={handleAntropoChange} className="mt-1 w-full px-3 py-2 border border-purple-200 bg-purple-50/50 rounded-lg focus:ring-2 focus:ring-purple-500 outline-none" />
                     </div>
                   </>
@@ -4608,40 +4864,48 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                 </button>
               </div>
               <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                {/* Ronda 5 (punto 4): también aquí los campos se agrupan
+                    por el resultado que alimentan. */}
+                <div className="col-span-full bg-gray-50 border border-gray-200 text-gray-700 text-xs font-black rounded-xl px-3 py-2">
+                  {t('antro_grupo_seguimiento', 'Seguimiento general')}
+                </div>
                 <div>
-                  <label className="block text-[10px] font-bold text-gray-500 uppercase">{t('circ_cintura', 'Cintura (cm)')}</label>
+                  <label className="block text-xs font-bold text-gray-600 mb-1">{t('circ_cintura', 'Cintura (cm)')}</label>
                   <input type="number" name="circCintura" value={antropo.circCintura || ''} onChange={handleAntropoChange} className="mt-1 w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none" />
                 </div>
                 {/* Arreglo #15: la circunferencia de cadera ya se guardaba y
                     salía en el PDF, pero no tenía campo en el formulario. */}
                 <div>
-                  <label className="block text-[10px] font-bold text-gray-500 uppercase">{t('circ_cadera', 'Cadera (cm)')}</label>
+                  <label className="block text-xs font-bold text-gray-600 mb-1">{t('circ_cadera', 'Cadera (cm)')}</label>
                   <input type="number" name="circCadera" value={antropo.circCadera || ''} onChange={handleAntropoChange} className="mt-1 w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none" />
                 </div>
                 <div>
-                  <label className="block text-[10px] font-bold text-gray-500 uppercase">{t('circ_brazo', 'Brazo Relaj.')}</label>
+                  <label className="block text-xs font-bold text-gray-600 mb-1">{t('diam_muneca', 'D. Muñeca')}</label>
+                  <input type="number" name="diamMuneca" value={antropo.diamMuneca || ''} onChange={handleAntropoChange} className="mt-1 w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none" />
+                </div>
+                <div className="col-span-full bg-purple-50 border border-purple-100 text-purple-800 text-xs font-black rounded-xl px-3 py-2 mt-2">
+                  {t('antro_grupo_somato', 'Estos perímetros y diámetros calculan el somatotipo')}
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-gray-600 mb-1">{t('circ_brazo', 'Brazo Relaj.')}</label>
                   <input type="number" name="circBrazo" value={antropo.circBrazo || ''} onChange={handleAntropoChange} className="mt-1 w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none" />
                 </div>
                 <div>
-                  <label className="block text-[10px] font-bold text-gray-500 uppercase">{t('diam_muneca', 'D. Muñeca')}</label>
-                  <input type="number" name="diamMuneca" value={antropo.diamMuneca || ''} onChange={handleAntropoChange} className="mt-1 w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none" />
-                </div>
-                <div>
-                  <label className="block text-[10px] font-bold text-gray-500 uppercase">{t('diam_femur', 'D. Fémur')}</label>
+                  <label className="block text-xs font-bold text-gray-600 mb-1">{t('diam_femur', 'D. Fémur')}</label>
                   <input type="number" name="diamFemur" value={antropo.diamFemur || ''} onChange={handleAntropoChange} className="mt-1 w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none" />
                 </div>
                 {extras.showISAK && (
                   <>
                     <div className="animate-in slide-in-from-top-2">
-                      <label className="block text-[10px] font-bold text-purple-600 uppercase">{t('circ_brazo_flex', 'Brazo Flex.')}</label>
+                      <label className="block text-xs font-bold text-purple-700 mb-1">{t('circ_brazo_flex', 'Brazo Flex.')}</label>
                       <input type="number" name="circBrazoFlex" value={antropo.circBrazoFlex || ''} onChange={handleAntropoChange} className="mt-1 w-full px-3 py-2 border border-purple-200 bg-purple-50/50 rounded-lg focus:ring-2 focus:ring-purple-500 outline-none" />
                     </div>
                     <div className="animate-in slide-in-from-top-2">
-                      <label className="block text-[10px] font-bold text-purple-600 uppercase">{t('circ_pantorrilla', 'C. Pantorrilla')}</label>
+                      <label className="block text-xs font-bold text-purple-700 mb-1">{t('circ_pantorrilla', 'C. Pantorrilla')}</label>
                       <input type="number" name="circPantorrilla" value={antropo.circPantorrilla || ''} onChange={handleAntropoChange} className="mt-1 w-full px-3 py-2 border border-purple-200 bg-purple-50/50 rounded-lg focus:ring-2 focus:ring-purple-500 outline-none" />
                     </div>
                     <div className="animate-in slide-in-from-top-2">
-                      <label className="block text-[10px] font-bold text-purple-600 uppercase">{t('diam_humero', 'D. Húmero')}</label>
+                      <label className="block text-xs font-bold text-purple-700 mb-1">{t('diam_humero', 'D. Húmero')}</label>
                       <input type="number" name="diamHumero" value={antropo.diamHumero || ''} onChange={handleAntropoChange} className="mt-1 w-full px-3 py-2 border border-purple-200 bg-purple-50/50 rounded-lg focus:ring-2 focus:ring-purple-500 outline-none" />
                     </div>
                   </>
@@ -4656,22 +4920,22 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
               <h3 className="text-xs font-black uppercase tracking-widest mb-4 opacity-80 text-center">{t('res_siri', 'Resultados Siri')}</h3>
               <div className="space-y-4">
                 <div className="bg-white/10 p-3 rounded-2xl backdrop-blur-sm border border-white/10 flex justify-between items-center">
-                  <span className="text-[10px] font-bold uppercase">{t('res_grasa', 'Grasa Corporal')}</span>
+                  <span className="text-xs font-bold uppercase">{t('res_grasa', 'Grasa Corporal')}</span>
                   <span className="text-xl font-black">{!bodyComp.valida ? '—' : `${bodyComp.siriFat.toFixed(1)}%`}</span>
                 </div>
                 <div className="bg-white/10 p-3 rounded-2xl backdrop-blur-sm border border-white/10 flex justify-between items-center">
-                  <span className="text-[10px] font-bold uppercase">{t('res_masa_magra', 'Masa Magra')}</span>
+                  <span className="text-xs font-bold uppercase">{t('res_masa_magra', 'Masa Magra')}</span>
                   <span className="text-xl font-black">{!bodyComp.valida ? '—' : `${bodyComp.leanMass.toFixed(1)}kg`}</span>
                 </div>
                 {(!bodyComp.valida || faltanDatosBase) && (
-                  <p className="text-[10px] font-bold text-emerald-50/90 text-center leading-snug">{t('res_faltan', 'Captura peso y los 4 pliegues de Siri en esta pestaña (y edad, talla y género en Historia Clínica) para ver los resultados. Sin género no se calcula: no se asume ninguno.')}</p>
+                  <p className="text-xs font-bold text-emerald-50/90 text-center leading-snug">{t('res_faltan', 'Captura peso y los 4 pliegues de Siri en esta pestaña (y edad, talla y género en Historia Clínica) para ver los resultados. Sin género no se calcula: no se asume ninguno.')}</p>
                 )}
-                {/* Ronda 3 (#9): la simplificación de Durnin-Womersley se
-                    avisa EN PANTALLA, no solo en el código: la densidad se
-                    estima con los coeficientes de adulto joven para todas
-                    las edades. */}
-                <p className="text-[10px] text-emerald-50/80 text-center leading-snug border-t border-white/15 pt-2">
-                  {t('nota_durnin', 'Nota: la densidad corporal se calcula con los coeficientes de Durnin-Womersley de adulto joven para todas las edades; en pacientes mayores, el % de grasa puede diferir del cálculo ajustado por edad.')}
+                {/* Ronda 5 (puntos 1 y 13): la nota ya no declara una
+                    simplificación — describe el método real: la densidad
+                    usa la tabla de Durnin-Womersley POR GRUPO DE EDAD.
+                    Y va a 12 px: es información clínica, no letra legal. */}
+                <p className="text-xs text-emerald-50/80 text-center leading-snug border-t border-white/15 pt-2">
+                  {t('nota_durnin', 'Nota: la densidad corporal se calcula con Durnin-Womersley usando los coeficientes de tu grupo de edad (17–19, 20–29, 30–39, 40–49 o 50 años y más) y la ecuación de Siri para el % de grasa.')}
                 </p>
               </div>
             </div>
@@ -4682,21 +4946,26 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                 <h3 className="text-xs font-black uppercase tracking-widest mb-4 opacity-80 text-center">{t('somatotipo', 'Somatotipo')}</h3>
                 <div className="grid grid-cols-3 gap-2">
                   <div className="bg-white/10 p-2 rounded-xl text-center">
-                    <span className="block text-[8px] font-bold uppercase mb-1">Endo</span>
+                    <span className="block text-[10px] font-bold uppercase mb-1">Endo</span>
                     <span className="text-lg font-black">{somatotypeData.endomorphy.toFixed(1)}</span>
                   </div>
                   <div className="bg-white/10 p-2 rounded-xl text-center">
-                    <span className="block text-[8px] font-bold uppercase mb-1">Meso</span>
+                    <span className="block text-[10px] font-bold uppercase mb-1">Meso</span>
                     <span className="text-lg font-black">{somatotypeData.mesomorphy.toFixed(1)}</span>
                   </div>
                   <div className="bg-white/10 p-2 rounded-xl text-center">
-                    <span className="block text-[8px] font-bold uppercase mb-1">Ecto</span>
+                    <span className="block text-[10px] font-bold uppercase mb-1">Ecto</span>
                     <span className="text-lg font-black">{somatotypeData.ectomorphy.toFixed(1)}</span>
                   </div>
                 </div>
+                {/* Ronda 5 (punto 9): la somatocarta — el punto del
+                    paciente en el triángulo de Heath-Carter, no solo
+                    los tres números. */}
+                <p className="text-[10px] font-black uppercase tracking-widest text-purple-100/80 text-center mt-3">{t('somato_carta', 'Somatocarta')}</p>
+                <SomatoCarta endo={somatotypeData.endomorphy} meso={somatotypeData.mesomorphy} ecto={somatotypeData.ectomorphy} />
                 {/* Ronda 4 (punto 5): el método se declara en pantalla, con
                     el mismo estilo de nota que la de Durnin-Womersley. */}
-                <p className="text-[10px] text-purple-100/85 text-center leading-snug border-t border-white/15 pt-2 mt-3">
+                <p className="text-xs text-purple-100/85 text-center leading-snug border-t border-white/15 pt-2 mt-3">
                   {t('nota_somatotipo', 'Nota: la mesomorfia usa los perímetros de brazo y pantorrilla corregidos por sus pliegues (Heath-Carter). La endomorfia usa el pliegue supraespinal cuando está capturado; si falta, usa el suprailíaco como aproximación.')}
                 </p>
               </div>
@@ -4858,6 +5127,12 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
               </div>
               <span className="text-emerald-400/50 font-bold text-xl pb-1 ml-1">kcal</span>
             </div>
+
+            {/* Ronda 5 (punto 5): el modelo se NOMBRA en su pantalla,
+                para que nadie lo confunda con el factorial clásico. */}
+            <p className="text-[11px] text-slate-400 font-bold leading-snug border-t border-slate-800 pt-3">
+              {t('get_modelo', 'Modelo de esta app: GET = GEB + AF % + ETA % — los porcentajes se suman sobre el GEB; no es el método factorial clásico (GEB × factor).')}
+            </p>
           </div>
         </div>
 
@@ -5756,8 +6031,8 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
           <div className="fixed top-4 right-4 sm:top-6 sm:right-6 z-[99999] bg-blue-100 border border-blue-400 text-blue-800 px-4 py-3 rounded-xl shadow-lg flex items-center animate-in fade-in slide-in-from-top-5 max-w-[min(24rem,calc(100vw-2rem))]">
             <Maximize className="w-6 h-6 mr-3 text-blue-600 shrink-0" />
             <span className="font-medium text-xs">
-              <strong>{t('fs_titulo', 'Modo expandido.')}</strong><br />
-              {t('fs_texto', 'Maximiza tu navegador manualmente (cuadro superior derecho) para cubrir toda la pantalla.')}
+              <strong>{t('fs_titulo', 'La expansión automática no fue posible.')}</strong><br />
+              {t('fs_texto', 'Tu navegador no permitió expandir la pantalla por sí solo. Si la quieres a pantalla completa, actívala desde las opciones de tu navegador.')}
             </span>
           </div>
         )}
@@ -5786,6 +6061,42 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                   {isReagendando ? t('reag_guardando', 'Guardando…') : t('reag_guardar', 'Guardar nueva cita')}
                 </button>
                 <button onClick={() => setReagendarTarget(null)} className="w-full px-4 py-2.5 bg-white border border-gray-300 text-gray-700 rounded-lg text-sm font-bold">{t('ui_cancelar', 'Cancelar')}</button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* MODAL REGISTRAR PAGO (ronda 5, punto 3): cobro directo desde
+            la lista de cobranza pendiente, con método y fecha de pago,
+            sin abrir el expediente completo. */}
+        {pagoTarget && (
+          <div className="fixed inset-0 bg-black/50 z-[75] flex items-center justify-center animate-in fade-in px-4">
+            <div className="bg-white rounded-xl p-5 max-w-sm w-full shadow-xl">
+              <h3 className="text-lg font-bold text-gray-800 mb-1 flex items-center">
+                <DollarSign className="w-5 h-5 mr-2 text-green-600" /> {t('pago_titulo', 'Registrar pago')}
+              </h3>
+              <p className="text-sm text-gray-600 mb-4">
+                {t('reag_paciente', 'Paciente:')} <strong>{pagoTarget.Nombre || pagoTarget.nombre || t('alt_paciente', 'Paciente')}</strong> · ${(parseFloat(getRecordFinance(pagoTarget)?.monto) || 0).toFixed(2)} MXN
+              </p>
+              <div className="grid grid-cols-2 gap-3 mb-4">
+                <div>
+                  <label className="block text-xs font-bold text-gray-500 mb-1">{t('fin_metodo', 'Método')}</label>
+                  <select value={pagoMetodo} onChange={(e) => setPagoMetodo(e.target.value)} className="w-full p-2.5 border border-gray-300 rounded-lg text-sm">
+                    <option value="Efectivo">{t('fin_efectivo', 'Efectivo')}</option>
+                    <option value="Transferencia">{t('fin_transferencia', 'Transferencia')}</option>
+                    <option value="Tarjeta">{t('fin_tarjeta', 'Tarjeta')}</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-gray-500 mb-1">{t('fin_fecha_pago', 'Fecha de pago')}</label>
+                  <input type="date" value={pagoFecha} onChange={(e) => setPagoFecha(e.target.value)} className="w-full p-2.5 border border-gray-300 rounded-lg text-sm" />
+                </div>
+              </div>
+              <div className="flex flex-col gap-2">
+                <button onClick={confirmarPago} disabled={isPagando} className="w-full px-4 py-2.5 bg-green-600 text-white rounded-lg text-sm font-bold disabled:opacity-60">
+                  {isPagando ? t('reag_guardando', 'Guardando…') : t('pago_confirmar', 'Confirmar pago')}
+                </button>
+                <button onClick={() => setPagoTarget(null)} className="w-full px-4 py-2.5 bg-white border border-gray-300 text-gray-700 rounded-lg text-sm font-bold">{t('ui_cancelar', 'Cancelar')}</button>
               </div>
             </div>
           </div>
@@ -5839,7 +6150,14 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                     <label className="block text-xs font-bold text-gray-700 mb-1">{t('fin_estado', 'Estado')}</label>
                     <select
                       value={extras.finance?.estado || 'Pagado'}
-                      onChange={(e) => handleExtrasChange('finance', { ...extras.finance, estado: e.target.value })}
+                      onChange={(e) => {
+                        const nuevoEstado = e.target.value;
+                        // Ronda 5 (punto 2): al pasar a «Pagado», la
+                        // fecha de pago nace en HOY (editable abajo).
+                        const fin = { ...extras.finance, estado: nuevoEstado };
+                        if (nuevoEstado === 'Pagado' && !fin.fechaPago) fin.fechaPago = hoyISO();
+                        handleExtrasChange('finance', fin);
+                      }}
                       className="w-full p-2 border border-gray-300 rounded-lg focus:ring-green-500 text-xs shadow-inner"
                     >
                       <option value="Pagado">{t('fin_pagado', '✅ Pagado')}</option>
@@ -5847,6 +6165,23 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                     </select>
                   </div>
                 </div>
+
+                {/* Ronda 5 (punto 2): FECHA DE PAGO — el ingreso se
+                    atribuye al mes de esta fecha, no al de la consulta.
+                    La regla de respaldo (registros viejos sin fecha de
+                    pago → fecha de la consulta) se declara aquí mismo. */}
+                {(extras.finance?.estado || 'Pagado') === 'Pagado' && (
+                  <div>
+                    <label className="block text-xs font-bold text-gray-700 mb-1">{t('fin_fecha_pago', 'Fecha de pago')}</label>
+                    <input
+                      type="date"
+                      value={extras.finance?.fechaPago || hoyISO()}
+                      onChange={(e) => handleExtrasChange('finance', { ...extras.finance, fechaPago: e.target.value })}
+                      className="w-full p-2 border border-gray-300 rounded-lg focus:ring-green-500 text-sm shadow-inner"
+                    />
+                    <p className="text-[11px] text-gray-500 mt-1 leading-snug">{t('fin_fecha_pago_nota', 'El ingreso se cuenta en el mes de esta fecha. En registros anteriores sin fecha de pago se usa la fecha de la consulta.')}</p>
+                  </div>
+                )}
 
                 <div>
                   <label className="block text-xs font-bold text-gray-700 mb-1">{t('fin_notas', 'Notas / Concepto')}</label>
@@ -6174,7 +6509,12 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                 </p>
               ) : (
                 <p className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-3 mb-5">
-                  {t('exp_descargando', { defaultValue: '⏳ Tu historial todavía se está descargando de la nube (por ahora se ven {{n}} {{registro}} de la caché de este dispositivo). La exportación se habilita cuando la sincronización termine, para que el archivo no salga incompleto.', n: historyData.length, registro: historyData.length === 1 ? t('exp_registro', 'registro') : t('exp_registros', 'registros') })}
+                  {/* Ronda 5 (punto 7): progreso VISIBLE «X de Y» con el
+                      total real de la cuenta; sin total (sin conexión),
+                      el texto general de espera de siempre. */}
+                  {(totalRegistrosNube && totalRegistrosNube > historyData.length)
+                    ? t('exp_progreso', { defaultValue: 'Descargando tu historial: {{x}} de {{y}} registros… La exportación se habilita cuando la descarga termine, para que el archivo no salga incompleto.', x: historyData.length, y: totalRegistrosNube })
+                    : t('exp_descargando', { defaultValue: '⏳ Tu historial todavía se está descargando de la nube (por ahora se ven {{n}} {{registro}} de la caché de este dispositivo). La exportación se habilita cuando la sincronización termine, para que el archivo no salga incompleto.', n: historyData.length, registro: historyData.length === 1 ? t('exp_registro', 'registro') : t('exp_registros', 'registros') })}
                 </p>
               )}
               <div className="flex flex-col space-y-2">
@@ -6265,18 +6605,31 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                     {cobranzaAbierta && (
                       <div className="flex flex-col gap-1.5 mt-2">
                         {pendientesCobro.map((x, i) => (
-                          <button
+                          <div
                             key={i}
-                            onClick={() => { setShowHistoryModal(false); solicitarCargaPaciente(x.registro, false); }}
-                            className="flex items-center justify-between gap-2 bg-white rounded-xl px-3 py-2 border border-orange-100 text-left hover:border-orange-300 transition-colors"
+                            className="flex items-center gap-2 bg-white rounded-xl px-3 py-2 border border-orange-100 hover:border-orange-300 transition-colors"
                           >
-                            <span className="text-xs font-bold text-gray-700">
-                              {x.registro.nombre || x.registro.Nombre || t('alt_paciente', 'Paciente')}
-                              <span className="text-gray-400 font-medium"> · {formatoFechaLegible(x.registro.fechaISO || x.registro.fecha || x.registro.Fecha, x.registro.creadoEn || x.registro.dbCreatedAt || x.registro.created_at)}</span>
-                              {x.finance.notas ? <span className="block text-[10px] text-gray-400 font-medium">{x.finance.notas}</span> : null}
-                            </span>
-                            <span className="text-xs font-black text-orange-600 shrink-0">${(parseFloat(x.finance.monto) || 0).toFixed(2)}</span>
-                          </button>
+                            <button
+                              onClick={() => { setShowHistoryModal(false); solicitarCargaPaciente(x.registro, false); }}
+                              className="flex-1 flex items-center justify-between gap-2 text-left min-w-0"
+                            >
+                              <span className="text-xs font-bold text-gray-700">
+                                {x.registro.nombre || x.registro.Nombre || t('alt_paciente', 'Paciente')}
+                                <span className="text-gray-400 font-medium"> · {formatoFechaLegible(x.registro.fechaISO || x.registro.fecha || x.registro.Fecha, x.registro.creadoEn || x.registro.dbCreatedAt || x.registro.created_at)}</span>
+                                {x.finance.notas ? <span className="block text-[10px] text-gray-400 font-medium">{x.finance.notas}</span> : null}
+                              </span>
+                              <span className="text-xs font-black text-orange-600 shrink-0">${(parseFloat(x.finance.monto) || 0).toFixed(2)}</span>
+                            </button>
+                            {/* Ronda 5 (punto 3): cobrar AQUÍ, sin abrir
+                                el expediente: abre la confirmación de
+                                pago con método y fecha de pago. */}
+                            <button
+                              onClick={() => marcarPagado(x.registro)}
+                              className="px-3 py-1.5 bg-green-600 text-white rounded-lg text-[11px] font-black hover:bg-green-700 transition-colors shrink-0"
+                            >
+                              {t('cob_marcar_pagado', 'Marcar pagado')}
+                            </button>
+                          </div>
                         ))}
                       </div>
                     )}
@@ -7274,12 +7627,37 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
               </div>
 
               {/* Cuerpo del Manual */}
-              <div className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8 bg-white">
+              <div ref={helpContentRef} className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8 bg-white">
 
                 {helpView !== 'selection' && (
                   <button onClick={() => setHelpView('selection')} className="mb-6 text-emerald-700 text-xs font-black hover:bg-emerald-50 px-4 py-2 rounded-xl flex items-center transition-all border border-emerald-100 shadow-sm bg-white active:scale-95">
                     <ArrowRight className="w-4 h-4 mr-2 rotate-180" /> {t('ayuda_volver', 'VOLVER AL ÍNDICE DEL MANUAL')}
                   </button>
+                )}
+
+                {/* Ronda 5 (punto 10): buscador del manual — filtra las
+                    secciones de la vista abierta por su texto. */}
+                {helpView !== 'selection' && (
+                  <div className="mb-6">
+                    <div className="relative max-w-md">
+                      <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        type="text"
+                        value={helpQuery}
+                        onChange={(e) => setHelpQuery(e.target.value)}
+                        placeholder={t('ayuda_buscar_ph', 'Buscar en el manual… (ej. folio, cobro, somatotipo)')}
+                        className="w-full pl-9 pr-9 py-2.5 border border-emerald-200 rounded-xl text-sm shadow-inner focus:ring-2 focus:ring-emerald-500 outline-none"
+                      />
+                      {helpQuery && (
+                        <button onClick={() => setHelpQuery('')} className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 p-1" aria-label="×">
+                          <X className="w-4 h-4" />
+                        </button>
+                      )}
+                    </div>
+                    {helpSinResultados && (
+                      <p className="text-xs font-bold text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 mt-2 max-w-md">{t('ayuda_sin_resultados', 'Ninguna sección del manual menciona eso. Prueba con otra palabra.')}</p>
+                    )}
+                  </div>
                 )}
 
                 {/* --- ÍNDICE PRINCIPAL --- */}
