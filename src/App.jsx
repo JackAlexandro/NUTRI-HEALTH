@@ -338,6 +338,59 @@ const formatoFechaLegible = (value, referencia) => {
 // nombre: dos homónimos no se fusionan). Los registros que ya existían
 // conservan como uid su nombre normalizado, para no partir su historial.
 const generarPacienteUid = () => `pac_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
+// Identidad LOCAL persistente de un registro creado sin conexión: viaja
+// dentro de sus propios `datos` (idLocal) y es la llave de reconciliación
+// al sincronizar — si un intento de subida sí llegó al servidor pero la
+// respuesta se perdió, el reintento encuentra la fila por este idLocal y
+// la adopta en vez de insertar un duplicado.
+const generarIdLocal = () => `loc_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
+
+// ¿El error es de RED (sin conexión / fetch caído) y no de la app ni de
+// permisos? Solo los errores de red alimentan la cola offline: un error
+// de RLS o de datos debe verse como error, no disfrazarse de «pendiente».
+const esErrorDeRed = (e) => {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) return true;
+  const m = String(e?.message || e || '');
+  return m.includes('Failed to fetch') || m.includes('NetworkError') || m.includes('fetch failed') || /network/i.test(m);
+};
+
+// Recencia de un registro para elegir la CITA VIGENTE de un paciente:
+// manda la fecha de creación real (creadoEn, que las ediciones no
+// mueven); sin ella, la fecha de la consulta; sin ninguna, el dbId.
+const claveRecenciaRegistro = (r) => {
+  const t = Date.parse(r?.creadoEn || r?.dbCreatedAt || r?.created_at || '');
+  if (Number.isFinite(t)) return t;
+  const f = parseRecordDate(r?.fechaISO || r?.fecha || r?.Fecha, r?.creadoEn)?.getTime();
+  if (f) return f;
+  return 0;
+};
+// ¿`h` es un registro más reciente que `actual` del mismo paciente?
+// Un pendiente de subir es, por definición, lo último capturado en
+// este dispositivo: manda sobre la fila del servidor.
+const esRegistroMasReciente = (h, actual) => {
+  if (h._pendienteSubida && !actual._pendienteSubida) return true;
+  if (!h._pendienteSubida && actual._pendienteSubida) return false;
+  const kh = claveRecenciaRegistro(h);
+  const ka = claveRecenciaRegistro(actual);
+  if (kh !== ka) return kh > ka;
+  return (Number(h.dbId) || 0) >= (Number(actual.dbId) || 0);
+};
+
+// Fusiona los registros pendientes de subir (cola offline) sobre una
+// lista de registros: un pendiente NUEVO va al frente; un pendiente que
+// edita o reagenda un registro ya en la lista lo reemplaza en pantalla.
+// La marca _pendienteSubida es solo de vista (no viaja en `datos`).
+const fusionarPendientesEnLista = (lista, pendientes) => {
+  if (!pendientes || pendientes.length === 0) return lista;
+  const out = [...(lista || [])];
+  for (const e of pendientes) {
+    const item = { ...e.datos, dbId: e.dbId ?? null, _pendienteSubida: true, _localId: e.localId };
+    const idx = out.findIndex(x => (e.localId && x._localId === e.localId) || (e.dbId != null && x.dbId != null && Number(x.dbId) === Number(e.dbId)));
+    if (idx >= 0) out[idx] = { ...item, dbId: out[idx].dbId ?? e.dbId };
+    else out.unshift(item);
+  }
+  return out;
+};
 const uidDesdeNombre = (nombre) => (nombre || '').trim().toLowerCase().replace(/\s+/g, '_');
 const folioDeRegistro = (r) => {
   const directo = parseInt(r?.folio, 10);
@@ -1166,11 +1219,33 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
   // buena) y se muestra el aviso con «Reintentar». Solo una descarga
   // exitosa lo apaga.
   const [historialError, setHistorialError] = useState(false);
+  // Modo offline: true cuando la descarga falló PERO en pantalla hay una
+  // copia válida (la caché de este dispositivo o la última descarga
+  // buena). El aviso pasa a ser «estás viendo tu copia local», distinto
+  // del error de descarga (que queda para cuando no hay NADA que ver).
+  const [historialOffline, setHistorialOffline] = useState(false);
+  // Crecimiento: la carga inicial del historial es una VENTANA (los 200
+  // registros más recientes); el resto llega en segundo plano o con el
+  // botón «Cargar más». hayMasHistorial = la ventana aún no es todo.
+  // historialListo conserva su significado (N4): SOLO es true con el
+  // historial COMPLETO descargado — el exportador sigue bloqueado
+  // hasta entonces, para no entregar archivos parciales en silencio.
+  const [hayMasHistorial, setHayMasHistorial] = useState(false);
+  // Agendas ligeras de TODA la cuenta (solo folio, nombre, fechas y
+  // portionsJSON — sin foto ni el resto de `datos`): con ellas, la cita
+  // vigente de un paciente antiguo fuera de la ventana no se pierde en
+  // «Citas de hoy» ni en el Mini Calendario.
+  const [agendasLigeras, setAgendasLigeras] = useState([]);
   const [historySearchTerm, setHistorySearchTerm] = useState('');
   const [historyViewMode, setHistoryViewMode] = useState('pacientes');
   const [patientSuggestions, setPatientSuggestions] = useState([]);
   const [showPatientSuggestions, setShowPatientSuggestions] = useState(false);
   const [currentRecordId, setCurrentRecordId] = useState(null);
+  // Modo offline: si el expediente en pantalla es un registro creado sin
+  // conexión que aún vive solo en este dispositivo, aquí va su idLocal
+  // (su identidad hasta que el servidor lo adopte y le dé dbId y folio
+  // reales). Mientras exista, guardar sigue siendo una INSERCIÓN.
+  const [pendienteLocalId, setPendienteLocalId] = useState(null);
   const [patientToDelete, setPatientToDelete] = useState(null);
   // Identidad y folio del expediente en curso (arreglos #3 y #6):
   // - pacienteUidActual: uid estable del paciente (real si es nuevo; el
@@ -1314,6 +1389,172 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
     const id = setInterval(() => { if (Object.keys(biblioPendientesRef.current).length > 0) reintentar(); }, 30000);
     window.addEventListener('online', reintentar);
     return () => { clearInterval(id); window.removeEventListener('online', reintentar); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userId]);
+
+  // --- MODO OFFLINE: COLA DE REGISTROS DE PACIENTES ---
+  // Mismo patrón probado de la biblioteca (N5), extendido a los
+  // registros de pacientes: si guardar (crear, editar o el guardado
+  // rápido de agenda) falla por RED, el registro entra en una cola
+  // persistente POR CUENTA (`nutri_registros_pendientes_<userId>`), la
+  // lista lo refleja de inmediato con su marca de «pendiente de subir»
+  // y la sincronización lo sube sola al volver la conexión (evento
+  // online, foco/visibilidad y cada 30 s). La cola es de ESTA cuenta:
+  // con otra sesión ni se lee ni se sube — queda esperando a su dueño.
+  // Sin duplicados: las ediciones/agendas son UPDATE por dbId
+  // (idempotentes) y las altas nuevas se reconcilian por el `idLocal`
+  // que viaja dentro de los datos del propio registro.
+  const [regSync, setRegSync] = useState({ pendientes: 0, sincronizando: false });
+  const [enLinea, setEnLinea] = useState(() => (typeof navigator !== 'undefined' ? navigator.onLine : true));
+  const regPendientesRef = useRef([]);
+  const regSubiendoRef = useRef(false);
+  const historialCompletoRef = useRef(false); // ¿ya bajó TODO el historial en esta sesión?
+  const cargandoCompletoRef = useRef(false);  // ¿hay una carga completa en curso?
+  const historyDataRef = useRef(historyData);
+  const pendienteLocalIdRef = useRef(null);
+  useEffect(() => { historyDataRef.current = historyData; }, [historyData]);
+  useEffect(() => { pendienteLocalIdRef.current = pendienteLocalId; }, [pendienteLocalId]);
+
+  useEffect(() => {
+    const alConectar = () => setEnLinea(true);
+    const alDesconectar = () => setEnLinea(false);
+    window.addEventListener('online', alConectar);
+    window.addEventListener('offline', alDesconectar);
+    return () => { window.removeEventListener('online', alConectar); window.removeEventListener('offline', alDesconectar); };
+  }, []);
+
+  const persistirRegPendientes = () => {
+    try {
+      const clave = `nutri_registros_pendientes_${userId}`;
+      if (regPendientesRef.current.length > 0) localStorage.setItem(clave, JSON.stringify(regPendientesRef.current));
+      else localStorage.removeItem(clave);
+    } catch (e) { /* sin almacenamiento */ }
+    setRegSync(prev => ({ ...prev, pendientes: regPendientesRef.current.length }));
+  };
+
+  // Encola un guardado que no pudo subir; si ya había una operación con
+  // el mismo localId (p. ej. dos ediciones offline del mismo registro),
+  // la reemplaza: en la cola siempre manda la versión más reciente.
+  const encolarRegistro = (entry) => {
+    const idx = regPendientesRef.current.findIndex(x => x.localId === entry.localId);
+    if (idx >= 0) regPendientesRef.current[idx] = entry;
+    else regPendientesRef.current = [...regPendientesRef.current, entry];
+    persistirRegPendientes();
+  };
+
+  // La lista (y su caché) reflejan el pendiente al momento: el
+  // nutriólogo VE su registro aunque aún no exista en el servidor.
+  const reflejarPendienteEnLista = (entry) => {
+    const next = fusionarPendientesEnLista(historyDataRef.current, [entry]);
+    historyDataRef.current = next;
+    setHistoryData(next);
+    try { localStorage.setItem(`nutri_history_cache_${userId}`, JSON.stringify(next.slice(0, 30))); } catch (e) { /* sin almacenamiento */ }
+  };
+
+  const subirRegistrosPendientes = async () => {
+    if (!userId || regSubiendoRef.current) return;
+    if (regPendientesRef.current.length === 0) { setRegSync(prev => ({ ...prev, sincronizando: false })); return; }
+    regSubiendoRef.current = true;
+    setRegSync(prev => ({ ...prev, sincronizando: true }));
+    let huboCambios = false;
+    try {
+      while (regPendientesRef.current.length > 0) {
+        const entry = regPendientesRef.current[0];
+        try {
+          if (entry.op === 'insert') {
+            // Reconciliación ANTES de insertar: si un intento anterior
+            // sí subió el registro pero la respuesta se perdió, la fila
+            // ya existe con este mismo idLocal dentro de sus datos: se
+            // adopta tal cual y NO se inserta un duplicado.
+            const { data: filas, error: errBusq } = await supabase
+              .from('pacientes').select('id, datos')
+              .eq('nutriologo_id', userId)
+              .eq('paciente_uid', entry.datos.pacienteUid);
+            if (errBusq) throw errBusq;
+            const existente = (filas || []).find(f => f?.datos?.idLocal === entry.localId);
+            let dbIdReal = existente?.id || null;
+            let datosFinales = existente?.datos || entry.datos;
+            if (!existente) {
+              // El folio provisional era solo local: el real lo asigna
+              // el servidor (asignar_folio), como en un guardado en línea.
+              let folioReal = entry.datos.folio;
+              try {
+                const maxLocal = historyDataRef.current.reduce((m, r) => Math.max(m, folioDeRegistro(r)), 0);
+                const { data: fRpc, error: errFolio } = await supabase.rpc('asignar_folio', { p_minimo: Math.max(0, maxLocal - 1) });
+                if (!errFolio && Number.isFinite(Number(fRpc))) folioReal = Number(fRpc);
+              } catch (e) { /* se conserva el folio provisional */ }
+              const idReal = formatExpedienteId(folioReal);
+              datosFinales = { ...entry.datos, folio: folioReal, ID: idReal, id: idReal, registroId: idReal };
+              const { data, error } = await supabase.from('pacientes').insert([{
+                registro_id: idReal, paciente_uid: entry.datos.pacienteUid,
+                nombre: entry.datos.nombre, fecha: entry.datos.fecha,
+                datos: datosFinales, nutriologo_id: userId
+              }]).select();
+              if (error) throw error;
+              dbIdReal = data?.[0]?.id || null;
+            }
+            // Adopción en pantalla: la fila real (dbId y folio del
+            // servidor) reemplaza a la local y pierde la marca.
+            setHistoryData(prev => prev.map(x => x._localId === entry.localId ? { ...datosFinales, dbId: dbIdReal } : x));
+            // Si el formulario muestra justo este registro, su identidad
+            // pasa a ser la del servidor.
+            if (pendienteLocalIdRef.current === entry.localId) {
+              setPendienteLocalId(null);
+              if (dbIdReal) setCurrentRecordId(dbIdReal);
+              if (datosFinales.folio) setFolioActual(datosFinales.folio);
+            }
+          } else {
+            // update / agenda: UPDATE por dbId — idempotente por
+            // naturaleza: reintentarlo jamás duplica nada.
+            const cambios = entry.op === 'update'
+              ? { nombre: entry.datos.nombre, fecha: entry.datos.fecha, datos: entry.datos, paciente_uid: entry.datos.pacienteUid }
+              : { datos: entry.datos };
+            const { error } = await supabase.from('pacientes').update(cambios).eq('id', entry.dbId);
+            if (error) throw error;
+            setHistoryData(prev => prev.map(x => {
+              if (x.dbId == null || Number(x.dbId) !== Number(entry.dbId)) return x;
+              const { _pendienteSubida, _localId, ...resto } = x;
+              return resto;
+            }));
+          }
+          regPendientesRef.current = regPendientesRef.current.slice(1);
+          persistirRegPendientes();
+          huboCambios = true;
+        } catch (e) {
+          // Se conserva el orden de la cola: se reanuda en el siguiente
+          // reintento automático, sin perder ni adelantar operaciones.
+          console.error('Sincronización de registros pendientes: se reintentará sola.', e);
+          break;
+        }
+      }
+    } finally {
+      regSubiendoRef.current = false;
+      setRegSync({ pendientes: regPendientesRef.current.length, sincronizando: false });
+      if (huboCambios) fetchHistory(true);
+    }
+  };
+
+  // Carga la cola persistida de ESTA cuenta al montar y la deja
+  // reintentando sola (al volver la conexión, al recuperar el foco y
+  // cada 30 s mientras haya pendientes), como la cola de la biblioteca.
+  useEffect(() => {
+    if (!userId) return;
+    try {
+      const guardados = JSON.parse(localStorage.getItem(`nutri_registros_pendientes_${userId}`) || '[]');
+      if (Array.isArray(guardados)) regPendientesRef.current = guardados;
+    } catch (e) { /* cola ilegible: se ignora */ }
+    setRegSync(prev => ({ ...prev, pendientes: regPendientesRef.current.length }));
+    if (regPendientesRef.current.length > 0) {
+      setHistoryData(prev => fusionarPendientesEnLista(prev, regPendientesRef.current));
+      subirRegistrosPendientes();
+    }
+    const reintentar = () => { if (regPendientesRef.current.length > 0) subirRegistrosPendientes(); };
+    const alFoco = () => { if (document.visibilityState === 'visible') reintentar(); };
+    const id = setInterval(reintentar, 30000);
+    window.addEventListener('online', reintentar);
+    window.addEventListener('focus', alFoco);
+    document.addEventListener('visibilitychange', alFoco);
+    return () => { clearInterval(id); window.removeEventListener('online', reintentar); window.removeEventListener('focus', alFoco); document.removeEventListener('visibilitychange', alFoco); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [userId]);
 
@@ -2031,6 +2272,14 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
       return false;
     }
     setIsSaving(true);
+    // Modo offline: un registro que aún vive solo en este dispositivo
+    // (pendienteLocalId) se sigue tratando como INSERCIÓN —con su mismo
+    // idLocal y su folio provisional— hasta que el servidor lo adopte.
+    const esPendienteLocal = !!pendienteLocalId;
+    // Todo registro NUEVO nace con idLocal dentro de sus datos: si la
+    // subida llega al servidor pero la respuesta se pierde, la cola
+    // offline reconcilia por este idLocal y no duplica el registro.
+    const localId = esPendienteLocal ? pendienteLocalId : (!currentRecordId ? generarIdLocal() : null);
     // Folio secuencial dentro de ESTA cuenta (arreglo #6) e identidad
     // estable del paciente: si el expediente ya traía uid se conserva (los
     // registros viejos conservan su uid de nombre normalizado); un paciente
@@ -2062,6 +2311,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
       id: idPaciente,
       registroId: idPaciente,
       folio,
+      ...(localId ? { idLocal: localId } : {}),
       pacienteUid: pacienteUID,
       fecha: fechaFinal,
       fechaISO: fechaFinal,
@@ -2121,6 +2371,13 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
           setPacienteUidActual(pacienteUID);
           setFechaConsultaActual(fechaFinal);
           setCreadoEnActual(payload.creadoEn);
+          if (esPendienteLocal) {
+            // El registro local por fin subió: sale de la cola offline
+            // y su identidad pasa a ser la del servidor.
+            regPendientesRef.current = regPendientesRef.current.filter(x => x.localId !== localId);
+            persistirRegPendientes();
+            setPendienteLocalId(null);
+          }
         }
       }
 
@@ -2132,13 +2389,33 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
 
     } catch (error) {
       console.error("Error al guardar:", error);
-      // Arreglo #10: mensajes accionables, no «Error de privacidad».
-      const msgCrudo = String(error?.message || '');
-      if (!navigator.onLine || msgCrudo.includes('Failed to fetch') || msgCrudo.includes('NetworkError')) {
-        setAlertMessage("❌ Sin conexión: revisa tu internet e inténtalo de nuevo. Tu captura sigue en pantalla y también quedó un borrador en este dispositivo: no se perdió.");
-      } else {
-        setAlertMessage("❌ No se pudo guardar en tu nube privada. Tu captura sigue en pantalla y quedó un borrador en este dispositivo: no se perdió. Inténtalo de nuevo en un momento.");
+      if (esErrorDeRed(error)) {
+        // 📴 MODO OFFLINE: el guardado no subió, pero NO se pierde ni
+        // queda solo como borrador: entra en la cola persistente de
+        // ESTA cuenta, la lista lo refleja ya con su marca de
+        // «pendiente de subir» y la sincronización lo subirá sola
+        // cuando vuelva la conexión. El guardado SÍ ocurrió (en este
+        // dispositivo), por eso se devuelve true.
+        const entry = esEdicion
+          ? { localId: `upd_${currentRecordId}`, op: 'update', dbId: currentRecordId, datos: payload, nombre: patient.nombre, encoladoEn: ahoraISO }
+          : { localId, op: 'insert', dbId: null, datos: payload, nombre: patient.nombre, encoladoEn: ahoraISO };
+        encolarRegistro(entry);
+        reflejarPendienteEnLista(entry);
+        if (!esEdicion) {
+          // El formulario queda apuntando al registro local: seguir
+          // editándolo actualiza la MISMA entrada de la cola.
+          setPendienteLocalId(localId);
+          setFolioActual(folio);
+          setPacienteUidActual(pacienteUID);
+          setFechaConsultaActual(fechaFinal);
+          setCreadoEnActual(payload.creadoEn);
+        }
+        pendienteBaselineRef.current = true; // quedó guardado (en el dispositivo): ya no es «cambio sin guardar»
+        setAlertMessage("📴 Sin conexión: el registro quedó guardado en este dispositivo y se subirá solo a tu nube cuando vuelva tu conexión. Puedes seguir trabajando.");
+        return true;
       }
+      // Arreglo #10: mensajes accionables, no «Error de privacidad».
+      setAlertMessage("❌ No se pudo guardar en tu nube privada. Tu captura sigue en pantalla y quedó un borrador en este dispositivo: no se perdió. Inténtalo de nuevo en un momento.");
       return false;
     } finally {
       setIsSaving(false);
@@ -2148,6 +2425,20 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
   const executeDelete = async () => {
     if (!patientToDelete) return;
 
+    // Modo offline: un registro que solo vive en este dispositivo
+    // (pendiente de subir) se borra quitándolo de la cola y de la
+    // lista; en el servidor no hay nada que borrar.
+    if (patientToDelete._localId && !patientToDelete.dbId) {
+      regPendientesRef.current = regPendientesRef.current.filter(x => x.localId !== patientToDelete._localId);
+      persistirRegPendientes();
+      setHistoryData(prev => prev.filter(p => p._localId !== patientToDelete._localId));
+      if (pendienteLocalIdRef.current === patientToDelete._localId) setPendienteLocalId(null);
+      setAlertMessage("✅ Registro eliminado de este dispositivo (todavía no se había subido a tu nube).");
+      setShowDeleteConfirm(false);
+      setPatientToDelete(null);
+      return;
+    }
+
     try {
       // Borramos de Supabase usando el ID único de la fila
       const { error } = await supabase
@@ -2156,6 +2447,14 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
         .eq('id', patientToDelete.dbId || patientToDelete.id);
 
       if (error) throw error;
+
+      // Si este registro tenía cambios offline en cola, ya no hay nada
+      // que subir: la fila dejó de existir en el servidor.
+      const dbIdBorrado = patientToDelete.dbId || patientToDelete.id;
+      if (regPendientesRef.current.some(x => x.dbId != null && Number(x.dbId) === Number(dbIdBorrado))) {
+        regPendientesRef.current = regPendientesRef.current.filter(x => !(x.dbId != null && Number(x.dbId) === Number(dbIdBorrado)));
+        persistirRegPendientes();
+      }
 
       // Actualizamos la lista local para que desaparezca de la pantalla de inmediato
       setHistoryData(prev => prev.filter(p => (p.dbId || p.id) !== (patientToDelete.dbId || patientToDelete.id)));
@@ -2170,6 +2469,125 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
   };
 
   // --- 📜 CARGA DE HISTORIAL HÍBRIDO (CORREGIDO PARA HISTORIAL) ---
+  // Crecimiento: entrar ya NO trae todo el historial de golpe. La
+  // primera carga es la VENTANA reciente (los 200 registros más nuevos
+  // de la cuenta) y el resto baja en segundo plano (o al instante con
+  // «Cargar más» / al abrir el exportador). `historialListo` conserva
+  // su significado de N4: historial COMPLETO descargado — hasta
+  // entonces el exportador sigue bloqueado con su explicación.
+  const LIMITE_VENTANA_HISTORIAL = 200;
+
+  // Pasos 2–5 de siempre (Sheets + parseo + fusión + orden) sobre las
+  // filas crudas de Supabase, compartidos por la ventana y la completa.
+  const procesarFilasHistorial = async (supabaseData) => {
+    // Traer de Google Sheets
+    let sheetsData = [];
+    if (scriptUrl && scriptUrl.trim() !== "" && !scriptUrl.includes("TU_URL")) {
+      try {
+        const response = await fetch(`${scriptUrl}?action=getHistory`);
+        if (response.ok) sheetsData = await response.json();
+      } catch (e) {
+        console.warn("No se pudo obtener historial de Sheets.");
+      }
+    }
+    // Procesar datos de Supabase para que incluyan su ID real de DB
+    const sbParsed = supabaseData ? supabaseData.map(item => ({
+      ...item.datos,
+      dbId: item.id // <--- CLAVE: Guardamos el ID único de la fila
+    })) : [];
+    // Fusionar (Usando el dbId único para que no se borren citas del mismo día)
+    // Ronda 2 (N8): los registros de Sheets quedan etiquetados con su
+    // origen: dato de solo lectura de la cuenta que configuró SU enlace.
+    const sheetsEtiquetados = (sheetsData || []).map(p => ({ ...p, _origenSheets: true }));
+    const combined = [...sbParsed, ...sheetsEtiquetados];
+    const uniqueData = Array.from(new Map(combined.map(item => [
+      // 👇 CAMBIO CLAVE: Usamos el ID de la fila de la DB como llave
+      item.dbId || `${item.ID || item.id}_${item.fecha}_${item.registroId}`,
+      item
+    ])).values());
+    // Ordenar por fecha o ID de mayor a menor
+    return uniqueData.sort((a, b) => {
+      const numA = parseInt(String(a.ID || 0).match(/\d+/)) || 0;
+      const numB = parseInt(String(b.ID || 0).match(/\d+/)) || 0;
+      return numB - numA;
+    });
+  };
+
+  // Aplica una lista ya procesada: fusiona los pendientes offline por
+  // encima, actualiza estados y caché. `completo` = la lista ES todo
+  // el historial de la cuenta (solo entonces historialListo se enciende).
+  const aplicarHistorial = (sorted, completo) => {
+    const fusionada = fusionarPendientesEnLista(sorted, regPendientesRef.current);
+    setHistoryData(fusionada);
+    setHistorialError(false); // descarga sana: el aviso de error se apaga
+    setHistorialOffline(false);
+    if (completo) {
+      historialCompletoRef.current = true;
+      setHistorialListo(true); // ronda 2 (N4): la nube ya respondió completa
+      setHayMasHistorial(false);
+    }
+    localStorage.setItem(`nutri_history_cache_${userId}`, JSON.stringify(fusionada.slice(0, 30)));
+    // Si la nube respondió, la conexión vive: se aprovecha para
+    // subir lo que la cola offline tenga pendiente.
+    if (regPendientesRef.current.length > 0) subirRegistrosPendientes();
+  };
+
+  // Agendas ligeras de TODA la cuenta: una sola consulta que trae por
+  // fila solo lo que la agenda necesita (folio, nombre, fechas y el
+  // portionsJSON donde vive la próxima cita) — sin la foto ni el resto
+  // de `datos`, que es el peso grande. Si falla, las citas se siguen
+  // construyendo solo con el historial cargado, como antes.
+  const cargarAgendasLigeras = async () => {
+    if (!userId) return;
+    try {
+      const { data, error } = await supabase
+        .from('pacientes')
+        .select('id, paciente_uid, nombre, fecha, folio:datos->>folio, fechaISO:datos->>fechaISO, creadoEn:datos->>creadoEn, portionsJSON:datos->>portionsJSON')
+        .eq('nutriologo_id', userId);
+      if (error) throw error;
+      setAgendasLigeras((data || []).map(r => ({
+        dbId: r.id,
+        pacienteUid: r.paciente_uid || undefined,
+        paciente_uid: r.paciente_uid || undefined,
+        nombre: r.nombre || '',
+        fecha: r.fecha || '',
+        folio: r.folio ? Number(r.folio) : undefined,
+        fechaISO: r.fechaISO || undefined,
+        creadoEn: r.creadoEn || undefined,
+        portionsJSON: r.portionsJSON || '',
+        _soloAgenda: true // versión ligera: jamás se guarda desde aquí
+      })));
+    } catch (e) {
+      console.warn('Agendas ligeras no disponibles; las citas usan solo el historial cargado.', e);
+    }
+  };
+
+  // La carga COMPLETA (sin límite): en segundo plano tras entrar, al
+  // tocar «Cargar más» o al abrir el exportador. Al terminar, el
+  // exportador se desbloquea con el historial entero (N4).
+  const cargarHistorialCompleto = async (silent = true) => {
+    if (!userId || cargandoCompletoRef.current || historialCompletoRef.current) return;
+    cargandoCompletoRef.current = true;
+    if (!silent) setIsLoadingHistory(true);
+    try {
+      const { data, error } = await supabase
+        .from('pacientes')
+        .select('id, datos')
+        .eq('nutriologo_id', userId)
+        .order('id', { ascending: false });
+      if (error) throw error;
+      const sorted = await procesarFilasHistorial(data);
+      aplicarHistorial(sorted, true);
+    } catch (e) {
+      // La ventana sigue en pantalla y el exportador sigue bloqueado
+      // con su explicación honesta: no se finge un historial completo.
+      console.error('Error al cargar el historial completo:', e);
+    } finally {
+      cargandoCompletoRef.current = false;
+      if (!silent) setIsLoadingHistory(false);
+    }
+  };
+
   const fetchHistory = async (silent = false) => {
     if (!userId) return;
 
@@ -2181,66 +2599,59 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
       // (antes el resultado nulo se fusionaba como si fuera la lista
       // real: la vista quedaba «vacía» y la caché se sobrescribía con
       // ese vacío, como si los pacientes se hubieran borrado).
-      const { data: supabaseData, error: errorDescarga } = await supabase
+      // Crecimiento: si el historial completo aún no baja en esta
+      // sesión, la consulta se acota a la VENTANA de los 200 más
+      // recientes; si ya bajó completo, se sigue trayendo todo.
+      let consulta = supabase
         .from('pacientes')
         .select('id, datos')
         .eq('nutriologo_id', userId)
         .order('id', { ascending: false });
+      if (!historialCompletoRef.current) consulta = consulta.limit(LIMITE_VENTANA_HISTORIAL);
+      const { data: supabaseData, error: errorDescarga } = await consulta;
 
       if (errorDescarga) {
         console.error("Error al descargar el historial:", errorDescarga);
-        setHistorialError(true);
+        // Modo offline: si en pantalla YA hay una copia válida (la
+        // caché de este dispositivo o la última descarga buena), el
+        // aviso es «estás viendo tu copia local», no un error de
+        // descarga. El error con «Reintentar» (hallazgo 1) queda para
+        // cuando no hay NADA que mostrar: sin caché y sin descarga.
+        if (historyDataRef.current.length > 0) setHistorialOffline(true);
+        else setHistorialError(true);
         return; // la lista y la caché quedan exactamente como estaban
       }
 
-      // 2. Traer de Google Sheets
-      let sheetsData = [];
-      if (scriptUrl && scriptUrl.trim() !== "" && !scriptUrl.includes("TU_URL")) {
-        try {
-          const response = await fetch(`${scriptUrl}?action=getHistory`);
-          if (response.ok) sheetsData = await response.json();
-        } catch (e) {
-          console.warn("No se pudo obtener historial de Sheets.");
-        }
+      const sorted = await procesarFilasHistorial(supabaseData);
+      const completo = historialCompletoRef.current || (supabaseData?.length || 0) < LIMITE_VENTANA_HISTORIAL;
+      aplicarHistorial(sorted, completo);
+      cargarAgendasLigeras();
+      if (!completo) {
+        // Hay más historia que la ventana: se avisa con «Cargar más» y
+        // el resto baja en segundo plano sin bloquear la entrada.
+        setHayMasHistorial(true);
+        setTimeout(() => { cargarHistorialCompleto(true); }, 1200);
       }
-
-      // 3. Procesar datos de Supabase para que incluyan su ID real de DB
-      const sbParsed = supabaseData ? supabaseData.map(item => ({
-        ...item.datos,
-        dbId: item.id // <--- CLAVE: Guardamos el ID único de la fila
-      })) : [];
-
-      // 4. Fusionar (Usando el dbId único para que no se borren citas del mismo día)
-      // Ronda 2 (N8): los registros de Sheets quedan etiquetados con su
-      // origen: dato de solo lectura de la cuenta que configuró SU enlace.
-      const sheetsEtiquetados = (sheetsData || []).map(p => ({ ...p, _origenSheets: true }));
-      const combined = [...sbParsed, ...sheetsEtiquetados];
-      const uniqueData = Array.from(new Map(combined.map(item => [
-        // 👇 CAMBIO CLAVE: Usamos el ID de la fila de la DB como llave
-        item.dbId || `${item.ID || item.id}_${item.fecha}_${item.registroId}`,
-        item
-      ])).values());
-
-      // 5. Ordenar por fecha o ID de mayor a menor
-      const sorted = uniqueData.sort((a, b) => {
-        const numA = parseInt(String(a.ID || 0).match(/\d+/)) || 0;
-        const numB = parseInt(String(b.ID || 0).match(/\d+/)) || 0;
-        return numB - numA;
-      });
-
-      setHistoryData(sorted);
-      setHistorialError(false); // descarga sana: el aviso de error se apaga
-      setHistorialListo(true); // ronda 2 (N4): la nube ya respondió completa
-      localStorage.setItem(`nutri_history_cache_${userId}`, JSON.stringify(sorted.slice(0, 30)));
     } catch (e) {
       console.error("Error historial:", e);
-      // Ronda 3 (hallazgo 1): una excepción en la carga tampoco pisa la
-      // lista ni la caché: solo enciende el aviso con «Reintentar».
-      setHistorialError(true);
+      // Ronda 3 (hallazgo 1) + modo offline: una excepción en la carga
+      // tampoco pisa la lista ni la caché. Con copia en pantalla el
+      // aviso es «copia local»; sin nada que mostrar, error con
+      // «Reintentar».
+      if (historyDataRef.current.length > 0) setHistorialOffline(true);
+      else setHistorialError(true);
     } finally {
       if (!silent) setIsLoadingHistory(false);
     }
   };
+
+  // Crecimiento: al abrir el exportador con el historial aún en
+  // ventana, la carga completa se dispara en ese momento (el bloqueo
+  // de historialListo sigue vigente hasta que TODO esté descargado).
+  useEffect(() => {
+    if (showExportModal && !historialListo) cargarHistorialCompleto(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showExportModal, historialListo]);
 
   // --- 📤 EXPORTAR REGISTROS DE PACIENTES (BD) ---
   // Descarga local de TODOS los registros de la cuenta en sesión (los que ya
@@ -2292,10 +2703,15 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
 
   // --- 📂 CARGAR PACIENTE PARA EDICIÓN (CORREGIDO) ---
   const loadPatientForEditing = (p, isNewConsultation = false) => {
+    // Modo offline: un registro pendiente de subir aún no tiene dbId;
+    // su identidad es su idLocal y guardar seguirá siendo una
+    // INSERCIÓN (nunca un UPDATE contra un id que no existe).
+    const esPendienteLocal = !isNewConsultation && !!p._pendienteSubida && !!p._localId && !p.dbId;
     // Si es Nueva Cita, obligamos a que el ID sea null para que sea un INSERT
-    const dbIdParaCargar = isNewConsultation ? null : (p.dbId || p.id || null);
+    const dbIdParaCargar = isNewConsultation ? null : (esPendienteLocal ? null : (p.dbId || p.id || null));
 
     setCurrentRecordId(dbIdParaCargar);
+    setPendienteLocalId(esPendienteLocal ? p._localId : null);
 
     const d = p.datos ? p.datos : p;
 
@@ -2422,7 +2838,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
   const capturarFormulario = () => ({
     patient, antropo, portions, distribution, extras, medicalHistory,
     menuText, menuText2, notesText, groceryListText, groceryListText2,
-    currentRecordId, pacienteUidActual, fechaConsultaActual, folioActual, creadoEnActual
+    currentRecordId, pacienteUidActual, fechaConsultaActual, folioActual, creadoEnActual, pendienteLocalId
   });
   const serializarFormulario = () => JSON.stringify(capturarFormulario());
 
@@ -2441,6 +2857,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
     setGroceryListText(f.groceryListText || '');
     setGroceryListText2(f.groceryListText2 || '');
     setCurrentRecordId(f.currentRecordId || null);
+    setPendienteLocalId(f.pendienteLocalId || null);
     setPacienteUidActual(f.pacienteUidActual || null);
     setFechaConsultaActual(f.fechaConsultaActual || hoyISO());
     setFolioActual(f.folioActual || null);
@@ -2562,24 +2979,24 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
   // cuenta. «Citas de hoy» y el Mini Calendario ya no muestran la
   // misma cita dos veces ni citas viejas de consultas anteriores.
   const citasVigentes = (() => {
+    // Fuentes combinadas (crecimiento): (a) las agendas LIGERAS de
+    // toda la cuenta — así la cita vigente de un paciente antiguo,
+    // fuera de la ventana reciente de 200, NO se pierde — y (b) el
+    // historial cargado, cuya versión completa manda sobre la ligera
+    // del mismo registro (y trae los cambios locales aún sin subir).
+    const porRegistro = new Map();
+    agendasLigeras.forEach((r) => { if (r.dbId != null) porRegistro.set(Number(r.dbId), r); });
+    historyData.forEach((r) => { if (r.dbId != null) porRegistro.set(Number(r.dbId), r); });
+    const candidatos = [...porRegistro.values(), ...historyData.filter((r) => r.dbId == null)];
     const porPaciente = new Map();
-    historyData.forEach((h) => {
+    candidatos.forEach((h) => {
       const clave = h.pacienteUid || h.paciente_uid || uidDesdeNombre(h.Nombre || h.nombre || h.Name || '');
       if (!clave) return;
       const actual = porPaciente.get(clave);
-      const idH = Number(h.dbId) || 0;
-      const idA = actual ? (Number(actual.dbId) || 0) : -1;
-      let gana = !actual || idH > idA;
-      if (actual && idH === idA) {
-        // Ronda 3 (#10): el desempate usa parseRecordDate (con la fecha
-        // de creación como evidencia), no Date.parse — que leía el texto
-        // heredado como mes/día en silencio y podía elegir el registro
-        // equivocado. Se prefiere fechaISO, que es exacta.
-        const fH = parseRecordDate(h.fechaISO || h.fecha || h.Fecha, h.creadoEn || h.dbCreatedAt || h.created_at)?.getTime() || 0;
-        const fA = parseRecordDate(actual.fechaISO || actual.fecha || actual.Fecha, actual.creadoEn || actual.dbCreatedAt || actual.created_at)?.getTime() || 0;
-        gana = fH >= fA;
-      }
-      if (gana) porPaciente.set(clave, h);
+      // El más reciente manda (esRegistroMasReciente: creadoEn, luego
+      // fecha de consulta —con parseRecordDate, ronda 3 #10—, luego
+      // dbId; un pendiente de subir manda sobre la fila del servidor).
+      if (!actual || esRegistroMasReciente(h, actual)) porPaciente.set(clave, h);
     });
     return Array.from(porPaciente.values())
       .map((registro) => ({ registro, extras: getRecordExtras(registro) }))
@@ -2600,9 +3017,29 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
   const [reagFecha, setReagFecha] = useState('');
   const [reagHora, setReagHora] = useState('');
   const [isReagendando, setIsReagendando] = useState(false);
-  const reagendarPaciente = (p) => {
-    if (!p?.dbId) {
+  const reagendarPaciente = async (p) => {
+    if (p?._soloAgenda && p?.dbId) {
+      // Registro LIGERO (fuera de la ventana reciente): antes de
+      // reagendar se trae su fila COMPLETA. Guardar desde la versión
+      // ligera pisaría el resto de los datos del expediente.
+      try {
+        const { data, error } = await supabase.from('pacientes').select('id, datos').eq('id', p.dbId).single();
+        if (error) throw error;
+        const completo = { ...data.datos, dbId: data.id };
+        const ex = getRecordExtras(completo) || {};
+        setReagendarTarget(completo);
+        setReagFecha(ex.agendaDate || hoyISO());
+        setReagHora(ex.agendaTime || '');
+      } catch (e) {
+        console.error('Error al cargar el expediente para reagendar:', e);
+        setAlertMessage('No se pudo cargar el expediente completo para reagendar (revisa tu conexión).');
+      }
+      return;
+    }
+    if (!p?.dbId && !p?._localId) {
       // Registro de solo lectura (Sheets): se conserva la ruta anterior.
+      // (Un registro pendiente de subir SÍ tiene _localId: se reagenda
+      // sobre su propia entrada de la cola offline, abajo.)
       solicitarCargaPaciente(p, false, () => {
         setIsRightDrawerOpen(true);
         setExpandedTool('agenda');
@@ -2619,15 +3056,32 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
     if (!p) return;
     if (!reagFecha) { setAlertMessage('Elige la nueva fecha de la cita.'); return; }
     setIsReagendando(true);
+    // historyData ya trae el `datos` aplanado + dbId: se reconstruye el
+    // registro completo actualizando SOLO la agenda dentro de portionsJSON.
+    // (`base` se construye ANTES del try: la ruta offline del catch lo usa.)
+    // Las marcas de vista (_pendienteSubida/_localId) NO viajan en los
+    // datos que se guardan: son solo de esta pantalla.
+    const { dbId, _pendienteSubida, _localId, ...base } = p;
+    let portions = {};
+    try { portions = base.portionsJSON ? JSON.parse(base.portionsJSON) : {}; } catch (e) { portions = {}; }
     try {
-      // historyData ya trae el `datos` aplanado + dbId: se reconstruye el
-      // registro completo actualizando SOLO la agenda dentro de portionsJSON.
-      const { dbId, ...base } = p;
-      let portions = {};
-      try { portions = base.portionsJSON ? JSON.parse(base.portionsJSON) : {}; } catch (e) { portions = {}; }
       portions.extras = { ...(portions.extras || {}), agendaDate: reagFecha, agendaTime: reagHora };
       base.portionsJSON = JSON.stringify(portions);
       if (base.extras) base.extras = { ...base.extras, agendaDate: reagFecha, agendaTime: reagHora };
+      if (p._localId && !p.dbId) {
+        // 📴 Registro que solo vive en este dispositivo: la nueva cita
+        // se anota en su propia entrada de la cola offline y subirá
+        // junto con el registro cuando vuelva la conexión.
+        const entry = regPendientesRef.current.find(x => x.localId === p._localId);
+        if (entry) {
+          const actualizada = { ...entry, datos: base };
+          encolarRegistro(actualizada);
+          reflejarPendienteEnLista(actualizada);
+        }
+        setReagendarTarget(null);
+        setAlertMessage(`📴 Sin conexión: la cita de ${p.Nombre || p.nombre || 'el paciente'} quedó reagendada al ${reagFecha}${reagHora ? ` a las ${reagHora}` : ''} en este dispositivo; se subirá con el registro cuando vuelva tu conexión.`);
+        return;
+      }
       const { error } = await supabase.from('pacientes').update({ datos: base }).eq('id', p.dbId);
       if (error) throw error;
       // Ronda 3 (#6): si el registro reagendado es el que está ABIERTO en
@@ -2646,6 +3100,21 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
       fetchHistory(true);
     } catch (e) {
       console.error('Error al reagendar:', e);
+      if (p.dbId && esErrorDeRed(e)) {
+        // 📴 Reagenda sin conexión: se encola como operación «agenda»
+        // (un UPDATE por dbId: idempotente, reintentarlo no duplica) y
+        // la lista refleja la nueva cita desde ya.
+        const entry = { localId: `age_${p.dbId}`, op: 'agenda', dbId: p.dbId, datos: base, nombre: p.Nombre || p.nombre || '', encoladoEn: new Date().toISOString() };
+        encolarRegistro(entry);
+        reflejarPendienteEnLista(entry);
+        if (currentRecordId && Number(p.dbId) === Number(currentRecordId)) {
+          handleExtrasChange('agendaDate', reagFecha);
+          handleExtrasChange('agendaTime', reagHora);
+        }
+        setReagendarTarget(null);
+        setAlertMessage(`📴 Sin conexión: la cita de ${p.Nombre || p.nombre || 'el paciente'} quedó reagendada al ${reagFecha}${reagHora ? ` a las ${reagHora}` : ''} en este dispositivo y se subirá sola cuando vuelva tu conexión.`);
+        return;
+      }
       setAlertMessage('No se pudo reagendar la cita (revisa tu conexión). El cambio no se guardó.');
     } finally {
       setIsReagendando(false);
@@ -2735,6 +3204,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
 
   const confirmNewPatient = () => {
     setCurrentRecordId(null);
+    setPendienteLocalId(null);
     setPacienteUidActual(null);
     setFolioActual(null);
     setFechaConsultaActual(hoyISO());
@@ -5281,9 +5751,26 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                 <Database className="w-5 h-5 mr-2 text-teal-600" /> Exportar registros
               </h3>
               {historialListo ? (
-                <p className="text-sm text-gray-600 mb-5">
-                  Se descargarán <strong>todos los registros de pacientes de tu cuenta</strong> ({historyData.length} {historyData.length === 1 ? 'registro' : 'registros'}).
-                  El archivo se genera en tu dispositivo; no se envía a ningún servicio externo. Elige el formato:
+                <>
+                  <p className="text-sm text-gray-600 mb-5">
+                    Se descargarán <strong>todos los registros de pacientes de tu cuenta</strong> ({historyData.length} {historyData.length === 1 ? 'registro' : 'registros'}).
+                    El archivo se genera en tu dispositivo; no se envía a ningún servicio externo. Elige el formato:
+                  </p>
+                  {regSync.pendientes > 0 && (
+                    // Modo offline: los registros aún sin subir SÍ vienen
+                    // en el archivo (ya están en la lista, con su folio
+                    // provisional); el aviso lo dice sin rodeos.
+                    <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-3 mb-5 -mt-3">
+                      ℹ️ {regSync.pendientes} {regSync.pendientes === 1 ? 'registro está guardado' : 'registros están guardados'} solo en este dispositivo (aún sin subir a tu nube): <strong>sí vienen incluidos</strong> en el archivo, con su folio provisional.
+                    </p>
+                  )}
+                </>
+              ) : historialOffline ? (
+                // Modo offline sin descarga completa en esta sesión: la
+                // exportación sigue bloqueada (N4) pero el motivo que se
+                // dice es el verdadero: no hay conexión, no «descargando».
+                <p className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-3 mb-5">
+                  📴 Estás sin conexión y tu historial completo aún no se descarga en esta sesión: la exportación se habilita cuando vuelva tu conexión y la sincronización termine, para que el archivo no salga incompleto.
                 </p>
               ) : historialError ? (
                 // Ronda 3 (hallazgo 1): si la descarga FALLÓ (no es que
@@ -5362,6 +5849,24 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
               {/* DASHBOARD: Estadísticas rápidas del nutriólogo */}
               <BusinessDashboard historyData={historyData} />
 
+              {/* Modo offline: la descarga falló PERO hay copia válida
+                  en pantalla (caché de este dispositivo o la última
+                  descarga buena): el aviso es «copia local», no error. */}
+              {historialOffline && !historialError && (
+                <div className="mb-4 bg-amber-50 border border-amber-200 rounded-2xl p-3 shrink-0 flex flex-col sm:flex-row sm:items-center gap-3">
+                  <p className="text-xs font-bold text-amber-800 flex-1">
+                    📴 Sin conexión: estás viendo tu copia local de este dispositivo. Los registros que guardes se subirán solos cuando vuelva tu conexión.
+                  </p>
+                  <button
+                    onClick={() => fetchHistory(false)}
+                    disabled={isLoadingHistory}
+                    className="px-4 py-2 bg-amber-500 text-white rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-amber-600 disabled:opacity-60 flex items-center justify-center gap-2 shrink-0"
+                  >
+                    {isLoadingHistory ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />} Reintentar
+                  </button>
+                </div>
+              )}
+
               {/* Ronda 3 (hallazgo 1): aviso persistente cuando la última
                   descarga del historial falló. La lista NO se vació: lo
                   que se ve es la última copia buena (nube o caché de
@@ -5377,6 +5882,23 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                     className="px-4 py-2 bg-red-600 text-white rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-red-700 disabled:opacity-60 flex items-center justify-center gap-2 shrink-0"
                   >
                     {isLoadingHistory ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />} Reintentar
+                  </button>
+                </div>
+              )}
+
+              {/* Crecimiento: ventana reciente — mientras el historial
+                  completo no baja, se avisa y se puede forzar la carga. */}
+              {hayMasHistorial && (
+                <div className="mb-4 bg-sky-50 border border-sky-200 rounded-2xl p-3 shrink-0 flex flex-col sm:flex-row sm:items-center gap-3">
+                  <p className="text-xs font-bold text-sky-800 flex-1">
+                    Estás viendo tus {LIMITE_VENTANA_HISTORIAL} registros más recientes. El resto de tu historial se está cargando en segundo plano.
+                  </p>
+                  <button
+                    onClick={() => cargarHistorialCompleto(false)}
+                    disabled={isLoadingHistory}
+                    className="px-4 py-2 bg-sky-600 text-white rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-sky-700 disabled:opacity-60 flex items-center justify-center gap-2 shrink-0"
+                  >
+                    {isLoadingHistory ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />} Cargar todo el historial
                   </button>
                 </div>
               )}
@@ -5492,6 +6014,11 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                                   <span className="text-[10px] font-black text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-lg">
                                     {paciente.peso || paciente.Peso || "-"} KG
                                   </span>
+                                  {paciente._pendienteSubida && (
+                                    <span className="text-[9px] bg-amber-100 text-amber-800 px-2 py-0.5 rounded-lg font-black border border-amber-200">
+                                      ⏳ Pendiente de subir
+                                    </span>
+                                  )}
                                 </div>
                               </div>
 
@@ -6636,6 +7163,21 @@ function doGet(e) {
                   sin guardar, se avisa AQUÍ, antes del callejón del muro. */}
               {formDirty && diasTrialRestantes <= 2 && (
                 <span className="w-full text-center font-black text-amber-900">⚠️ Tienes cambios sin guardar en esta consulta: guárdalos antes de que termine tu prueba.</span>
+              )}
+            </div>
+          )}
+
+          {/* MODO OFFLINE: estado de conexión y de sincronización de
+              registros, siempre a la vista cuando hay algo que saber
+              (sin conexión, subiendo, o con pendientes en el aparato). */}
+          {(!enLinea || regSync.sincronizando || regSync.pendientes > 0) && (
+            <div className={`px-4 py-2 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs font-bold shrink-0 z-20 ${!enLinea ? 'bg-slate-700 text-white' : regSync.sincronizando ? 'bg-sky-100 text-sky-900' : 'bg-amber-100 text-amber-900'}`}>
+              {!enLinea ? (
+                <span>📴 Sin conexión: puedes seguir trabajando. Todo se guarda en este dispositivo y se sube solo cuando vuelva tu conexión.</span>
+              ) : regSync.sincronizando ? (
+                <span>☁️ Sincronizando tus registros con tu nube…</span>
+              ) : (
+                <span>⏳ {regSync.pendientes} {regSync.pendientes === 1 ? 'registro guardado' : 'registros guardados'} en este dispositivo, {regSync.pendientes === 1 ? 'pendiente' : 'pendientes'} de subir. Se reintenta solo.</span>
               )}
             </div>
           )}
