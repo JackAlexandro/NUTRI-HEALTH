@@ -5,7 +5,8 @@ import {
   Database, ExternalLink, Settings, UserSearch, Search, Edit, Camera, Trash2, Upload, RefreshCcw, RefreshCw, Eye, EyeOff, MapPin, LineChart, LogOut,
   FileSpreadsheet, FileCode,
   TestTube, MessageCircle, Clock, CalendarDays, Calendar, Dumbbell, ChevronDown, ChevronUp, DollarSign, ShoppingCart, Hash, BarChart, ShoppingBag,
-  Scan, Tag, Bookmark, FolderOpen, PanelRightOpen, PanelRightClose, Sparkles, WifiOff
+  Scan, Tag, Bookmark, FolderOpen, PanelRightOpen, PanelRightClose, Sparkles, WifiOff,
+  Home, Moon, Wallet
 } from 'lucide-react';
 
 // 1. Asegúrate de que el import esté presente
@@ -171,7 +172,11 @@ const QUICK_PROMPTS = [
 ];
 
 // --- OPCIONES DEL MENÚ LATERAL ---
+// Ronda 4 (punto 4): «Inicio» es la primera pantalla al entrar — resumen
+// del día, citas de hoy, buscador y paciente nuevo — en vez de caer
+// directo en el formulario completo del expediente.
 const navItems = [
+  { id: 'inicio', label: 'Inicio', icon: Home },
   { id: 'historia', label: 'Historia Clínica', icon: User },
   { id: 'antropo', label: 'Antropometría', icon: Activity },
   { id: 'get', label: 'Cálculo de Energía', icon: Calculator },
@@ -192,19 +197,33 @@ export const calculateSomatotype = (measurements) => {
   const tri = parseFloat(measurements.pliegueTri) || 0;
   const sub = parseFloat(measurements.pliegueSub) || 0;
   const supra = parseFloat(measurements.pliegueSupra) || 0;
+  // Ronda 4 (punto 5): Heath-Carter pide el pliegue SUPRAESPINAL en la
+  // endomorfia (la app sí lo captura); el suprailíaco queda solo como
+  // respaldo cuando el supraespinal no se capturó, y esa simplificación
+  // se declara en la tarjeta del somatotipo.
+  const supraespinal = parseFloat(measurements.pliegueSupraespinal) || 0;
+  const plieguePantorrilla = parseFloat(measurements.plieguePantorrilla) || 0;
 
   const diamHumero = parseFloat(measurements.diamHumero) || 0;
   const diamFemur = parseFloat(measurements.diamFemur) || 0;
   const circBrazo = parseFloat(measurements.circBrazo) || 0;
   const circPantorrilla = parseFloat(measurements.circPantorrilla) || 0;
 
-  // Corrección de estatura para Endomorfia
-  const sum3 = (tri + sub + supra) * (170.18 / talla);
+  // Corrección de estatura para Endomorfia. Suma de 3 pliegues:
+  // tricipital + subescapular + supraespinal (o suprailíaco si falta).
+  const tercerPliegue = supraespinal > 0 ? supraespinal : supra;
+  const sum3 = (tri + sub + tercerPliegue) * (170.18 / talla);
 
   let endomorphy = -0.7182 + 0.1451 * (sum3) - 0.00068 * Math.pow(sum3, 2) + 0.0000014 * Math.pow(sum3, 3);
 
-  // Mesomorfia ( Heath-Carter simplificado )
-  let mesomorphy = 0.858 * diamHumero + 0.601 * diamFemur + 0.188 * circBrazo + 0.161 * circPantorrilla - 0.131 * talla + 4.5;
+  // Mesomorfia (Heath-Carter): los perímetros entran CORREGIDOS por sus
+  // pliegues — brazo corregido = perímetro − pliegue tricipital/10 y
+  // pantorrilla corregida = perímetro − pliegue de pantorrilla/10 —
+  // porque el perímetro crudo incluye la grasa subcutánea y la
+  // mesomorfia salía inflada (ronda 4, punto 5).
+  const circBrazoCorregida = circBrazo - tri / 10;
+  const circPantorrillaCorregida = circPantorrilla - plieguePantorrilla / 10;
+  let mesomorphy = 0.858 * diamHumero + 0.601 * diamFemur + 0.188 * circBrazoCorregida + 0.161 * circPantorrillaCorregida - 0.131 * talla + 4.5;
 
   let ponderalIndex = talla / Math.pow(peso, 0.333);
   let ectomorphy = 0;
@@ -357,9 +376,9 @@ const esErrorDeRed = (e) => {
 // --- 📸 FOTOS DE PACIENTES EN SUPABASE STORAGE (Fase Storage) ---
 // Hasta esta fase la foto de control viajaba como base64 DENTRO de
 // `datos` (cada foto pesaba ~10 KB en cada descarga del historial).
-// Ahora el JPEG ya comprimido por el canvas de siempre (calidad 0.6,
-// máx. 300 px — el flujo de entrada NO cambia: accept="image/*", todos
-// los formatos) se sube como archivo al bucket privado
+// Ahora el JPEG ya comprimido por el canvas de siempre (calidad 0.75,
+// máx. 1080 px desde la ronda 4 — el flujo de entrada NO cambia:
+// accept="image/*", todos los formatos) se sube como archivo al bucket privado
 // `fotos-pacientes`, en la carpeta de la PROPIA cuenta
 // (`<auth.uid()>/<archivo>.jpg`; las políticas RLS de Storage solo
 // dejan tocar la carpeta propia), y en `datos.foto` queda únicamente
@@ -370,6 +389,13 @@ const esErrorDeRed = (e) => {
 // migrarFotoHeredada); una referencia se resuelve a su URL firmada.
 const BUCKET_FOTOS = 'fotos-pacientes';
 const PREFIJO_FOTO_STORAGE = 'storage:';
+
+// Ronda 4 (punto 3): la foto de control ya no se reduce a 300 px. Ahora
+// que vive en Storage (no infla la base), se guarda a un máximo de
+// 1080 px por lado con JPEG 0.75: se puede ampliar frente al paciente
+// sin verse borrosa, y la pantalla de captura lo avisa.
+const FOTO_MAX_DIM = 1080;
+const FOTO_CALIDAD_JPEG = 0.75;
 
 const esFotoStorage = (foto) => typeof foto === 'string' && foto.startsWith(PREFIJO_FOTO_STORAGE);
 const esFotoBase64 = (foto) => typeof foto === 'string' && foto.startsWith('data:image');
@@ -528,7 +554,16 @@ const folioDeRegistro = (r) => {
   return Number.isFinite(n) ? n : 0;
 };
 
-const BusinessDashboard = ({ historyData }) => {
+// Ronda 4 (punto 2): COBRANZA PENDIENTE — los registros cuyo cobro quedó
+// en estado «Pendiente» y con monto, del más reciente al más viejo. Es
+// la lista de quién debe y cuánto; el tablero solo suma lo «Pagado».
+const cobrosPendientesDe = (historyData) => (historyData || [])
+  .map(r => ({ registro: r, finance: getRecordFinance(r) }))
+  .filter(x => x.finance && String(x.finance.estado || '').trim().toLowerCase() === 'pendiente' && (parseFloat(x.finance.monto) || 0) > 0)
+  .sort((a, b) => (folioDeRegistro(b.registro) || 0) - (folioDeRegistro(a.registro) || 0));
+
+const BusinessDashboard = ({ historyData, historialParcial = false }) => {
+  const { t } = useTranslation();
   // «Ingresos del Mes»: solo dinero realmente cobrado (estado «Pagado») de
   // registros guardados en el mes en curso. Lo «Pendiente» es cobranza por
   // recibir, no ingreso.
@@ -559,21 +594,31 @@ const BusinessDashboard = ({ historyData }) => {
   const activePatientsCount = pacientesActivosSet.size;
 
   return (
-    <div className="grid grid-cols-1 md:grid-cols-3 gap-2 sm:gap-3 mb-3 shrink-0">
-      <div className="bg-gradient-to-br from-green-500 to-emerald-700 p-3 rounded-lg text-white shadow-sm">
-        <h4 className="text-xs font-medium opacity-90 flex items-center"><BarChart className="w-3.5 h-3.5 mr-1.5" /> Ingresos del Mes</h4>
-        <p className="text-xl font-black mt-1">${monthlyRevenue.toFixed(2)} MXN</p>
+    <div className="mb-3 shrink-0">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-2 sm:gap-3">
+        <div className="bg-gradient-to-br from-green-500 to-emerald-700 p-3 rounded-lg text-white shadow-sm">
+          <h4 className="text-xs font-medium opacity-90 flex items-center"><BarChart className="w-3.5 h-3.5 mr-1.5" /> {t('dash_ingresos', 'Ingresos del Mes')}</h4>
+          <p className="text-xl font-black mt-1">${monthlyRevenue.toFixed(2)} MXN</p>
+        </div>
+        <div className="bg-gradient-to-br from-blue-500 to-indigo-700 p-3 rounded-lg text-white shadow-sm">
+          <h4 className="text-xs font-medium opacity-90 flex items-center"><Activity className="w-3.5 h-3.5 mr-1.5" /> {t('dash_pacientes', 'Pacientes Activos')}</h4>
+          <p className="text-xl font-black mt-1">{activePatientsCount}</p>
+          <p className="text-[10px] opacity-80 font-medium">{t('dash_pacientes_sub', 'con consulta en los últimos 90 días')}</p>
+        </div>
+        <div className="bg-gradient-to-br from-purple-500 to-pink-700 p-3 rounded-lg text-white shadow-sm">
+          <h4 className="text-xs font-medium opacity-90 flex items-center"><CalendarDays className="w-3.5 h-3.5 mr-1.5" /> {t('dash_consultas', 'Consultas del Mes')}</h4>
+          <p className="text-xl font-black mt-1">{consultasDelMes}</p>
+          <p className="text-[10px] opacity-80 font-medium">{t('dash_consultas_sub', 'registros guardados este mes')}</p>
+        </div>
       </div>
-      <div className="bg-gradient-to-br from-blue-500 to-indigo-700 p-3 rounded-lg text-white shadow-sm">
-        <h4 className="text-xs font-medium opacity-90 flex items-center"><Activity className="w-3.5 h-3.5 mr-1.5" /> Pacientes Activos</h4>
-        <p className="text-xl font-black mt-1">{activePatientsCount}</p>
-        <p className="text-[10px] opacity-80 font-medium">con consulta en los últimos 90 días</p>
-      </div>
-      <div className="bg-gradient-to-br from-purple-500 to-pink-700 p-3 rounded-lg text-white shadow-sm">
-        <h4 className="text-xs font-medium opacity-90 flex items-center"><CalendarDays className="w-3.5 h-3.5 mr-1.5" /> Consultas del Mes</h4>
-        <p className="text-xl font-black mt-1">{consultasDelMes}</p>
-        <p className="text-[10px] opacity-80 font-medium">registros guardados este mes</p>
-      </div>
+      {/* Ronda 4 (punto 13): mientras la descarga por ventana no termina,
+          las cifras son parciales y se DICE: nunca números cortos en
+          silencio. */}
+      {historialParcial && (
+        <p className="mt-2 text-[11px] font-bold text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
+          ⏳ Calculando con tu historial parcial: estas cifras pueden crecer cuando termine de descargarse todo tu historial.
+        </p>
+      )}
     </div>
   );
 };
@@ -768,7 +813,7 @@ function MuroDePago({ children, accesoReal, correoUsuario, infoAcceso, onReverif
   let mensajeMuro = 'Tu cuenta no tiene un plan activo en este momento. Elige uno para seguir usando Nutri Health.';
   if (caso === 'trial_terminado') {
     tituloMuro = 'Tu prueba gratuita terminó';
-    mensajeMuro = 'Terminaron tus 14 días de prueba gratuita. Elige un plan para seguir entrando: tus pacientes y toda tu información siguen guardados, no pierdes nada.';
+    mensajeMuro = 'Terminaron tus 14 días de prueba gratuita (tu prueba incluía el plan Estándar; las herramientas Plus se activan al contratar el plan Plus). Elige un plan para seguir entrando: tus pacientes y toda tu información siguen guardados, no pierdes nada.';
   } else if (caso === 'plan_vencido') {
     tituloMuro = 'Tu plan venció';
     mensajeMuro = `Tu plan venció el ${infoAcceso?.fechaVencimiento ? new Date(infoAcceso.fechaVencimiento).toLocaleDateString('es-MX', { day: 'numeric', month: 'long', year: 'numeric' }) : '—'}. Renueva para seguir entrando: tus pacientes y tu información siguen guardados.`;
@@ -944,7 +989,9 @@ const LoginNutriHealth = ({ onComplete, isDarkMode, initialUser, initialMode, on
           // pantalla de entrar, con el correo ya escrito y el paso siguiente
           // explicado en lenguaje claro.
           setAuthMode('login');
-          setSuccessMsg("Cuenta creada. Te enviamos un correo: toca el enlace de confirmación y luego inicia sesión aquí con tu correo y contraseña.");
+          // Ronda 4 (punto 15): se anticipa la salida si el correo no
+          // llega — el reenvío vive en el intento de inicio de sesión.
+          setSuccessMsg("Cuenta creada. Te enviamos un correo: toca el enlace de confirmación y luego inicia sesión aquí con tu correo y contraseña. Si el correo no llega, no te preocupes: al intentar iniciar sesión aquí mismo podrás reenviarlo con un botón.");
         }
 
       } else if (authMode === 'forgot') {
@@ -1833,12 +1880,15 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
   const [isGeneratingPDF, setIsGeneratingPDF] = useState(false);
 
   // --- 8. MODALES, NAVEGACIÓN Y CONFIGURACIÓN ---
-  const [activeTab, setActiveTab] = useState('historia');
+  // Ronda 4 (punto 4): la app abre en «Inicio», no en el formulario.
+  const [activeTab, setActiveTab] = useState('inicio');
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isRightDrawerOpen, setIsRightDrawerOpen] = useState(false);
   const [expandedTool, setExpandedTool] = useState(null);
   const [showWorkoutModal, setShowWorkoutModal] = useState(false);
   const [showHistoryModal, setShowHistoryModal] = useState(false);
+  const [cobranzaAbierta, setCobranzaAbierta] = useState(false);
+  const [busquedaInicio, setBusquedaInicio] = useState('');
   const [showExportModal, setShowExportModal] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
@@ -1897,6 +1947,79 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
   const [tempProfessionalName, setTempProfessionalName] = useState('');
   const [tempLocation, setTempLocation] = useState('');
   const [tempOnboardingUrl, setTempOnboardingUrl] = useState('');
+
+  // --- RONDA 4 (puntos 8 y 9): AJUSTES EN LA CUENTA, TEMA E IDIOMA ---
+  // Los ajustes personales (nombre profesional, ubicación, guía de
+  // pre-consulta, modo asistido, tema e idioma) viven también en la
+  // NUBE, en la misma tabla `biblioteca` (tipo «ajustes») y con el
+  // mismo aislamiento por cuenta que la biblioteca (RLS: cada quien
+  // solo toca su fila). El dispositivo conserva su copia local por
+  // cuenta; la nube es la que hace que los ajustes viajen al cambiar
+  // de celular.
+  const [temaOscuro, setTemaOscuro] = useState(() => {
+    try {
+      const guardado = localStorage.getItem(`nutri_tema_${userId}`);
+      if (guardado !== null) return guardado === 'oscuro';
+    } catch (e) { /* sin almacenamiento */ }
+    try { return !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches); } catch (e) { return false; }
+  });
+  const [idioma, setIdioma] = useState(() => {
+    try { return localStorage.getItem(`nutri_idioma_${userId}`) || 'es'; } catch (e) { return 'es'; }
+  });
+  const ajustesNubeCargadosRef = useRef(false);
+
+  // El tema se aplica poniendo/quitando la clase `dark` en <html>; la
+  // capa de tema (superficies, textos y bordes) vive en index.css.
+  useEffect(() => {
+    try {
+      document.documentElement.classList.toggle('dark', temaOscuro);
+      localStorage.setItem(`nutri_tema_${userId}`, temaOscuro ? 'oscuro' : 'claro');
+    } catch (e) { /* sin almacenamiento */ }
+  }, [temaOscuro, userId]);
+
+  useEffect(() => {
+    try { localStorage.setItem(`nutri_idioma_${userId}`, idioma); } catch (e) { /* sin almacenamiento */ }
+    if (i18n.language !== idioma) i18n.changeLanguage(idioma);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [idioma]);
+
+  const ajustesActuales = () => ({ professionalName, location, onboardingUrl, showGuides, temaOscuro, idioma });
+
+  const subirAjustesNube = async (datos) => {
+    if (!userId) return;
+    try {
+      const { error } = await supabase.from('biblioteca')
+        .upsert({ user_id: userId, tipo: 'ajustes', datos, actualizado_en: new Date().toISOString() }, { onConflict: 'user_id,tipo' });
+      if (error) throw error;
+    } catch (e) { console.warn('Ajustes: no se pudieron subir a la cuenta (quedan en este dispositivo):', e); }
+  };
+
+  // Carga inicial de ajustes: si la cuenta ya tiene ajustes en la nube,
+  // mandan ellos; si no, se suben los de este dispositivo (migración
+  // suave desde el valor local existente: son del mismo dueño).
+  useEffect(() => {
+    if (!userId || ajustesNubeCargadosRef.current) return;
+    ajustesNubeCargadosRef.current = true;
+    (async () => {
+      try {
+        const { data, error } = await supabase.from('biblioteca')
+          .select('datos').eq('user_id', userId).eq('tipo', 'ajustes').maybeSingle();
+        if (error) throw error;
+        const nube = data?.datos;
+        if (nube && typeof nube === 'object') {
+          if (typeof nube.professionalName === 'string') { setProfessionalName(nube.professionalName); try { localStorage.setItem(`nutri_professionalName_${userId}`, nube.professionalName); } catch (e) { /* sin almacenamiento */ } }
+          if (typeof nube.location === 'string') { setLocation(nube.location); try { localStorage.setItem(`nutri_location_${userId}`, nube.location); } catch (e) { /* sin almacenamiento */ } }
+          if (typeof nube.onboardingUrl === 'string') { setOnboardingUrl(nube.onboardingUrl); try { localStorage.setItem(`nutri_onboardingUrl_${userId}`, nube.onboardingUrl); } catch (e) { /* sin almacenamiento */ } }
+          if (typeof nube.showGuides === 'boolean') { setShowGuides(nube.showGuides); try { localStorage.setItem('nutri_show_guides', String(nube.showGuides)); } catch (e) { /* sin almacenamiento */ } }
+          if (typeof nube.temaOscuro === 'boolean') setTemaOscuro(nube.temaOscuro);
+          if (nube.idioma === 'es' || nube.idioma === 'en') setIdioma(nube.idioma);
+        } else {
+          await subirAjustesNube(ajustesActuales());
+        }
+      } catch (e) { console.warn('Ajustes: no se pudieron leer de la cuenta:', e); }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userId]);
 
   const [isCameraOpen, setIsCameraOpen] = useState(false);
   const [cameraFacingMode, setCameraFacingMode] = useState('environment');
@@ -2138,50 +2261,19 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
 
   // Guardar configuración y cerrar modal
   const saveSettings = async () => {
-    // Ronda 2 (N14): validación REAL de los enlaces técnicos. Antes
-    // bastaba que el texto empezara con «https://» (pasaba cualquier
-    // cosa, p. ej. «https://cualquier texto»). Ahora cada enlace debe
-    // ser una URL bien formada con un anfitrión plausible; la de Apps
-    // Script además debe ser de script.google.com y se PRUEBA
-    // (getHistory) antes de confirmar: si la prueba falla, se dice en
-    // pantalla y NO se guarda nada.
-    const enlaces = [
-      ['URL de Google Apps Script', tempScriptUrl, 'script'],
-      ['URL de Google Sheets', tempSheetsUrl, 'generico'],
-      ['URL del Formulario Pre-Consulta', tempOnboardingUrl, 'generico']
-    ];
-    for (const [nombreCampo, valor, tipo] of enlaces) {
-      const limpio = (valor || '').trim();
-      if (!limpio) continue;
+    // Ronda 4 (punto 10): los enlaces heredados de Google (Apps Script y
+    // Sheets) ya NO se editan en Ajustes — la app guarda todo en la
+    // cuenta. Solo se valida el enlace del formulario de pre-consulta,
+    // que sí es un ajuste personal visible.
+    const guiaLimpia = (tempOnboardingUrl || '').trim();
+    if (guiaLimpia) {
       let urlObj = null;
-      try { urlObj = new URL(limpio); } catch (e) { /* no es una URL */ }
+      try { urlObj = new URL(guiaLimpia); } catch (e) { /* no es una URL */ }
       if (!urlObj || !/^https?:$/.test(urlObj.protocol) || !urlObj.hostname.includes('.')) {
-        setShowAjustesAvanzados(true);
-        setAlertMessage(`El campo «${nombreCampo}» no es un enlace válido: debe ser una dirección web completa, por ejemplo https://… (o déjalo vacío). No se guardaron los cambios.`);
-        return;
-      }
-      if (tipo === 'script' && urlObj.hostname !== 'script.google.com') {
-        setShowAjustesAvanzados(true);
-        setAlertMessage('La «URL de Google Apps Script» debe ser un enlace de script.google.com (así empiezan las direcciones de Apps Script). No se guardaron los cambios.');
+        setAlertMessage('El campo «URL del Formulario Pre-Consulta» no es un enlace válido: debe ser una dirección web completa, por ejemplo https://… (o déjalo vacío). No se guardaron los cambios.');
         return;
       }
     }
-    const scriptLimpio = (tempScriptUrl || '').trim();
-    if (scriptLimpio) {
-      try {
-        const ctrl = new AbortController();
-        const temporizador = setTimeout(() => ctrl.abort(), 6000);
-        const resp = await fetch(`${scriptLimpio}?action=getHistory`, { signal: ctrl.signal });
-        clearTimeout(temporizador);
-        if (!resp.ok) throw new Error('sin respuesta válida');
-      } catch (e) {
-        setShowAjustesAvanzados(true);
-        setAlertMessage('No se pudo comprobar tu enlace de Google Apps Script: no respondió como se esperaba. Revisa que la dirección esté completa y que el script esté publicado; no se guardaron los cambios. Si quieres guardar sin ese enlace, déjalo vacío.');
-        return;
-      }
-    }
-    setScriptUrl(tempScriptUrl);
-    setSheetsUrl(tempSheetsUrl);
     setProfessionalName(tempProfessionalName);
     setLocation(tempLocation);
     setOnboardingUrl(tempOnboardingUrl);
@@ -2196,6 +2288,10 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
     localStorage.setItem(`nutri_location_${userId}`, tempLocation);
     localStorage.setItem(`nutri_onboardingUrl_${userId}`, tempOnboardingUrl);
     ['nutri_scriptUrl', 'nutri_sheetsUrl', 'nutri_professionalName', 'nutri_location', 'nutri_onboardingUrl'].forEach(k => { try { localStorage.removeItem(k); } catch (e) { /* sin almacenamiento */ } });
+
+    // Ronda 4 (punto 8): los ajustes personales también quedan en la
+    // CUENTA (nube), para que viajen al cambiar de dispositivo.
+    subirAjustesNube({ professionalName: tempProfessionalName, location: tempLocation, onboardingUrl: tempOnboardingUrl, showGuides, temaOscuro, idioma });
 
     setShowSettingsModal(false);
     setAlertMessage("Configuración guardada correctamente.");
@@ -2245,7 +2341,8 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
   };
 
   // Capturar el frame actual del video: misma compresión que «Cargar Archivo»
-  // (máx. 300 px por lado, JPEG calidad 0.6) y mismo destino (patient.foto).
+  // (máx. 1080 px por lado, JPEG calidad 0.75 — ronda 4, punto 3) y mismo
+  // destino (patient.foto).
   // Cualquier fallo muestra un mensaje dentro del modal; la app nunca se rompe.
   const capturePhoto = () => {
     try {
@@ -2257,7 +2354,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
       }
       let width = video.videoWidth;
       let height = video.videoHeight;
-      const MAX_DIMENSION = 300;
+      const MAX_DIMENSION = FOTO_MAX_DIM;
       if (width > height) {
         if (width > MAX_DIMENSION) {
           height *= MAX_DIMENSION / width;
@@ -2274,7 +2371,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
       const ctx = canvas.getContext('2d');
       if (!ctx) throw new Error('Canvas sin contexto 2D');
       ctx.drawImage(video, 0, 0, width, height);
-      const compressedBase64 = canvas.toDataURL('image/jpeg', 0.6);
+      const compressedBase64 = canvas.toDataURL('image/jpeg', FOTO_CALIDAD_JPEG);
       setPatient(prev => ({ ...prev, foto: compressedBase64 }));
       stopCamera();
     } catch (err) {
@@ -2866,6 +2963,20 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
     if (showExportModal && !historialListo) cargarHistorialCompleto(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showExportModal, historialListo]);
+
+  // Ronda 4 (punto 7): BUSCAR dispara la descarga del historial
+  // COMPLETO si la ventana aún no lo trae todo, para que la búsqueda
+  // alcance también los registros viejos (y el teléfono). Se dispara
+  // una sola vez por búsqueda; el candado se libera al limpiar el texto.
+  const busquedaDisparadaRef = useRef(false);
+  useEffect(() => {
+    const termino = (historySearchTerm || '').trim();
+    if (!termino) { busquedaDisparadaRef.current = false; return; }
+    if (!showHistoryModal || historialListo || busquedaDisparadaRef.current) return;
+    busquedaDisparadaRef.current = true;
+    cargarHistorialCompleto(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [historySearchTerm, showHistoryModal, historialListo]);
 
   // --- 📤 EXPORTAR REGISTROS DE PACIENTES (BD) ---
   // Descarga local de TODOS los registros de la cuenta en sesión (los que ya
@@ -3605,7 +3716,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
         const canvas = document.createElement('canvas');
         let width = img.width;
         let height = img.height;
-        const MAX_DIMENSION = 300;
+        const MAX_DIMENSION = FOTO_MAX_DIM;
 
         if (width > height) {
           if (width > MAX_DIMENSION) {
@@ -3624,7 +3735,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
         const ctx = canvas.getContext('2d');
         ctx.drawImage(img, 0, 0, width, height);
 
-        const compressedBase64 = canvas.toDataURL('image/jpeg', 0.6);
+        const compressedBase64 = canvas.toDataURL('image/jpeg', FOTO_CALIDAD_JPEG);
         setPatient(prev => ({ ...prev, foto: compressedBase64 }));
       };
       img.src = event.target.result;
@@ -4345,7 +4456,9 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
         </div>
 
         <div className="lg:col-span-1 bg-white p-4 rounded-xl shadow-sm border border-gray-100 flex flex-col">
-          <h3 className="text-base font-semibold text-gray-700 mb-3 flex items-center"><Camera className="w-4 h-4 mr-2 text-emerald-600" /> Fotografía de Control</h3>
+          <h3 className="text-base font-semibold text-gray-700 mb-1 flex items-center"><Camera className="w-4 h-4 mr-2 text-emerald-600" /> Fotografía de Control</h3>
+          {/* Ronda 4 (punto 3): el tamaño de guardado se dice en pantalla. */}
+          <p className="text-[11px] text-gray-500 mb-3">La foto se guarda a un máximo de 1080 px, para que puedas ampliarla frente al paciente sin que se vea borrosa.</p>
           <div className="flex-1 flex flex-col items-center justify-center border-2 border-dashed border-gray-200 rounded-xl p-3 bg-gray-50 relative group">
             {patient.foto ? (
               <div className="w-full">
@@ -4576,6 +4689,11 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                     <span className="text-lg font-black">{somatotypeData.ectomorphy.toFixed(1)}</span>
                   </div>
                 </div>
+                {/* Ronda 4 (punto 5): el método se declara en pantalla, con
+                    el mismo estilo de nota que la de Durnin-Womersley. */}
+                <p className="text-[10px] text-purple-100/85 text-center leading-snug border-t border-white/15 pt-2 mt-3">
+                  Nota: la mesomorfia usa los perímetros de brazo y pantorrilla corregidos por sus pliegues (Heath-Carter). La endomorfia usa el pliegue supraespinal cuando está capturado; si falta, usa el suprailíaco como aproximación.
+                </p>
               </div>
             )}
 
@@ -5565,7 +5683,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                   className={`w-full flex items-center px-3 py-2 rounded-lg transition-colors text-sm ${isActive ? 'bg-emerald-700 text-white font-medium shadow-inner' : 'text-emerald-100 hover:bg-emerald-700/50 hover:text-white'}`}
                 >
                   <Icon className="w-4 h-4 mr-3" />
-                  <span>{item.label}</span>
+                  <span>{t(`nav_${item.id}`, item.label)}</span>
                   {isActive && <ChevronRight className="w-3 h-3 ml-auto" />}
                 </button>
               )
@@ -5575,10 +5693,10 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
           <div className="p-3 border-t border-emerald-700/50 space-y-2 overflow-y-auto max-h-64">
             <div className="grid grid-cols-3 gap-2">
               <button onClick={() => { setShowHelpModal(true); setHelpView('selection'); setIsMobileMenuOpen(false); }} title="Ayuda y Guías" className="flex flex-col items-center justify-center p-2 bg-emerald-800 hover:bg-emerald-700 border border-emerald-600/50 rounded-lg transition-colors text-[10px] font-medium text-emerald-100">
-                <ShieldQuestion className="w-4 h-4 mb-1 text-emerald-300" fill="rgba(16, 185, 129, 0.2)" /> Ayuda
+                <ShieldQuestion className="w-4 h-4 mb-1 text-emerald-300" fill="rgba(16, 185, 129, 0.2)" /> {t('ui_ayuda', 'Ayuda')}
               </button>
               <button onClick={() => { setShowExportModal(true); setIsMobileMenuOpen(false); }} title="Exportar registros de pacientes" className="flex flex-col items-center justify-center p-2 bg-teal-800 hover:bg-teal-700 border border-teal-600/50 rounded-lg transition-colors text-[10px] font-medium text-teal-100">
-                <Database className="w-4 h-4 mb-1 text-teal-300" /> Exportar
+                <Database className="w-4 h-4 mb-1 text-teal-300" /> {t('ui_exportar', 'Exportar')}
               </button>
               <button onClick={handleDownloadPDF} disabled={isGeneratingPDF} title="Descargar PDF" className="flex flex-col items-center justify-center p-2 bg-emerald-100 text-emerald-800 hover:bg-emerald-200 disabled:bg-emerald-50 rounded-lg transition-colors text-[10px] font-bold">
                 {isGeneratingPDF ? <Loader2 className="w-4 h-4 mb-1 animate-spin" /> : <Download className="w-4 h-4 mb-1" />} PDF
@@ -5586,17 +5704,36 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
             </div>
 
             <button onClick={() => setShowNewConfirm(true)} className="w-full flex items-center justify-center px-3 py-1.5 bg-emerald-700 hover:bg-emerald-600 rounded-lg transition-colors text-sm font-medium">
-              <PlusCircle className="w-3 h-3 mr-2" /> Nuevo Paciente
+              <PlusCircle className="w-3 h-3 mr-2" /> {t('ui_nuevo_paciente', 'Nuevo Paciente')}
             </button>
+            {/* Ronda 4 (punto 12): «Mi Recetario» y la Biblioteca tienen
+                entrada propia en el menú principal; ya no viven solo
+                dentro del cajón de un paciente abierto. */}
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                onClick={() => { if (!hasPlusPlan) { setShowPlusInfo(true); } else { setExpandedTool('recipes'); setIsRightDrawerOpen(true); } setIsMobileMenuOpen(false); }}
+                className="flex items-center justify-center px-2 py-1.5 bg-rose-700/80 hover:bg-rose-600 rounded-lg transition-colors text-[11px] font-bold"
+                title="Mi Recetario"
+              >
+                <Bookmark className="w-3 h-3 mr-1.5" /> Recetario
+              </button>
+              <button
+                onClick={() => { setLibType('menus'); setShowLibModal(true); setIsMobileMenuOpen(false); }}
+                className="flex items-center justify-center px-2 py-1.5 bg-emerald-700 hover:bg-emerald-600 rounded-lg transition-colors text-[11px] font-bold"
+                title="Biblioteca de menús y notas"
+              >
+                <BookOpen className="w-3 h-3 mr-1.5" /> Biblioteca
+              </button>
+            </div>
             <button onClick={handleSave} disabled={isSaving} className="w-full flex items-center justify-center px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 disabled:bg-emerald-400 rounded-lg transition-colors text-sm font-medium">
-              {isSaving ? <Loader2 className="w-3 h-3 mr-2 animate-spin" /> : <Save className="w-3 h-3 mr-2" />} {isSaving ? "Guardando..." : "Guardar"}
+              {isSaving ? <Loader2 className="w-3 h-3 mr-2 animate-spin" /> : <Save className="w-3 h-3 mr-2" />} {isSaving ? t('ui_guardando', 'Guardando...') : t('ui_guardar', 'Guardar')}
             </button>
 
             <button onClick={handleBloquear} className="w-full flex items-center justify-center px-3 py-1.5 mt-2 bg-amber-50 text-amber-700 hover:bg-amber-100 rounded-lg transition-colors text-[11px] font-bold border border-amber-100">
-              <Lock className="w-3 h-3 mr-1.5" /> Bloquear
+              <Lock className="w-3 h-3 mr-1.5" /> {t('ui_bloquear', 'Bloquear')}
             </button>
             <button onClick={handleCerrarSesion} className="w-full flex items-center justify-center px-3 py-1.5 bg-red-50 text-red-600 hover:bg-red-100 rounded-lg transition-colors text-[11px] font-bold border border-red-100">
-              <LogOut className="w-3 h-3 mr-1.5" /> Cerrar sesión
+              <LogOut className="w-3 h-3 mr-1.5" /> {t('ui_cerrar_sesion', 'Cerrar sesión')}
             </button>
           </div>
         </aside>
@@ -5724,13 +5861,13 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                     cobro junto con todo el expediente (antes solo cerraba
                     el modal y el cobro se perdía si no se guardaba el
                     paciente desde otro botón). */}
-                <p className="text-[11px] text-gray-500 mb-2">Al tocar «Guardar Registro» se guarda el cobro junto con todo el expediente del paciente, en ese momento.</p>
+                <p className="text-[11px] text-gray-500 mb-2">Al tocar «Guardar cobro» se guarda el cobro junto con todo el expediente del paciente, en ese momento.</p>
                 <button
                   onClick={async () => { const ok = await handleSave(); if (ok) setShowFinanceModal(false); }}
                   disabled={isSaving}
                   className="w-full px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:opacity-60 text-sm font-bold flex justify-center items-center shadow-sm transition-colors"
                 >
-                  {isSaving ? 'Guardando…' : 'Guardar Registro'}
+                  {isSaving ? 'Guardando…' : t('ui_guardar_cobro', 'Guardar cobro')}
                 </button>
               </div>
             </div>
@@ -5827,10 +5964,10 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
           <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center animate-in fade-in px-4">
             <div className="bg-white rounded-xl p-5 max-w-lg w-full shadow-xl max-h-[92vh] overflow-y-auto">
               <div className="flex justify-between items-center mb-3 border-b pb-2">
-                <h3 className="text-lg font-bold text-gray-800 flex items-center"><Settings className="w-5 h-5 mr-2 text-emerald-600" /> Configuración del Sistema</h3>
+                <h3 className="text-lg font-bold text-gray-800 flex items-center"><Settings className="w-5 h-5 mr-2 text-emerald-600" /> {t('aj_titulo', 'Configuración del Sistema')}</h3>
                 <button onClick={() => setShowSettingsModal(false)} className="text-gray-400 hover:text-gray-600 transition-colors"><X className="w-5 h-5" /></button>
               </div>
-              <p className="text-xs text-gray-600 mb-4">Personaliza tu entorno: tu nombre para los PDF y tu ubicación. Estos datos se guardan en tu dispositivo, ligados a tu cuenta. Los enlaces técnicos (Apps Script, Sheets, Forms) están en la sección «Avanzado», al final: no necesitas tocarlos para usar la app.</p>
+              <p className="text-xs text-gray-600 mb-4">Personaliza tu entorno: tu nombre para los PDF, tu ubicación, tu tema y tu idioma. Tus ajustes se guardan en tu cuenta (y en este dispositivo), así te siguen cuando cambias de celular o computadora.</p>
 
               <div className="space-y-4 mb-4 max-h-[60vh] overflow-y-auto pr-2">
 
@@ -5838,7 +5975,9 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                 <div className="bg-emerald-50/50 p-4 rounded-xl border border-emerald-100 flex justify-between items-center mb-2">
                   <div>
                     <h4 className="text-sm font-bold text-emerald-800">Modo Asistido (Botones de Guía)</h4>
-                    <p className="text-[10px] text-gray-600 mt-0.5">Activa para ver asistentes de IA y plantillas. Desactiva para una vista limpia.</p>
+                    {/* Ronda 4 (punto 11): el interruptor dice QUÉ aparece
+                        y qué desaparece, sin adivinar. */}
+                    <p className="text-[10px] text-gray-600 mt-0.5">Activado: dentro de cada pestaña ves los botones de guía, los textos de ayuda y los asistentes (IA y plantillas). Desactivado: todo eso desaparece y queda solo el formulario, limpio. Tus datos y tus cálculos no cambian.</p>
                   </div>
                   <label className="relative inline-flex items-center cursor-pointer">
                     <input
@@ -5849,20 +5988,40 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                         const newValue = !showGuides;
                         setShowGuides(newValue);
                         localStorage.setItem('nutri_show_guides', newValue);
+                        subirAjustesNube({ ...ajustesActuales(), showGuides: newValue });
                       }}
                     />
                     <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-emerald-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-600"></div>
                   </label>
                 </div>
 
+                {/* TEMA E IDIOMA (ronda 4, punto 9): se aplican al momento
+                    y quedan guardados en la cuenta. */}
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-bold text-gray-700 mb-1">{t('aj_tema', 'Tema')}</label>
+                    <div className="flex bg-gray-100 p-1 rounded-lg shadow-inner">
+                      <button type="button" onClick={() => { setTemaOscuro(false); subirAjustesNube({ ...ajustesActuales(), temaOscuro: false }); }} className={`flex-1 py-1.5 rounded-md text-[11px] font-black transition-all ${!temaOscuro ? 'bg-white text-emerald-700 shadow' : 'text-gray-500'}`}>{t('aj_tema_claro', 'Claro')}</button>
+                      <button type="button" onClick={() => { setTemaOscuro(true); subirAjustesNube({ ...ajustesActuales(), temaOscuro: true }); }} className={`flex-1 py-1.5 rounded-md text-[11px] font-black transition-all flex items-center justify-center gap-1 ${temaOscuro ? 'bg-slate-800 text-white shadow' : 'text-gray-500'}`}><Moon className="w-3 h-3" /> {t('aj_tema_oscuro', 'Oscuro')}</button>
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-gray-700 mb-1">{t('aj_idioma', 'Idioma')}</label>
+                    <select value={idioma} onChange={(e) => { setIdioma(e.target.value); subirAjustesNube({ ...ajustesActuales(), idioma: e.target.value }); }} className="w-full p-2 border border-gray-300 rounded-lg focus:ring-emerald-500 text-sm shadow-inner bg-white">
+                      <option value="es">Español</option>
+                      <option value="en">English</option>
+                    </select>
+                  </div>
+                </div>
+
                 <div>
-                  <label className="block text-xs font-bold text-gray-700 mb-1">Nombre del Profesional (Para el PDF)</label>
+                  <label className="block text-xs font-bold text-gray-700 mb-1">{t('aj_nombre', 'Nombre del Profesional (Para el PDF)')}</label>
                   <input type="text" value={tempProfessionalName} onChange={(e) => setTempProfessionalName(e.target.value)} className="w-full p-2 border border-gray-300 rounded-lg focus:ring-emerald-500 text-sm shadow-inner uppercase" placeholder="Ej.  EL NUTRIOLOGO" />
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-gray-700 mb-1 flex items-center">
                     <MapPin className="w-3 h-3 mr-1 text-emerald-600" />
-                    Ubicación (Contexto IA para ingredientes y moneda)
+                    {t('aj_ubicacion', 'Ubicación (Contexto IA para ingredientes y moneda)')}
                   </label>
                   <input
                     type="text"
@@ -5887,41 +6046,22 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                   </datalist>
                   <p className="text-[10px] text-gray-500 mt-1">Puedes escribir la ciudad, estado o país libremente, o seleccionar de la lista.</p>
                 </div>
-                {/* ARREGLO #13: nivel «Avanzado» — los enlaces técnicos ya no
-                    abruman al abrir Ajustes; quedan tras un desplegable con
-                    explicación y validación básica al guardar. */}
-                <div className="border border-gray-200 rounded-xl overflow-hidden">
-                  <button
-                    type="button"
-                    onClick={() => setShowAjustesAvanzados(v => !v)}
-                    className="w-full flex items-center justify-between px-4 py-3 bg-gray-50 hover:bg-gray-100 transition-colors"
-                  >
-                    <span className="text-sm font-bold text-gray-700">Avanzado — enlaces técnicos (opcional)</span>
-                    {showAjustesAvanzados ? <ChevronUp className="w-4 h-4 text-gray-400" /> : <ChevronDown className="w-4 h-4 text-gray-400" />}
-                  </button>
-                  {showAjustesAvanzados && (
-                    <div className="p-4 space-y-4 bg-white">
-                      <p className="text-xs text-gray-500 leading-relaxed">Solo para quien conecta Nutri Health con sus propias hojas de Google. Si no sabes qué es esto, déjalo vacío: la app guarda todo en tu nube privada sin necesidad de estos enlaces. Cada enlace debe empezar con <strong>https://</strong>.</p>
-                      <div>
-                        <label className="block text-xs font-bold text-gray-700 mb-1">URL de Google Apps Script (Web App)</label>
-                        <input type="text" value={tempScriptUrl} onChange={(e) => setTempScriptUrl(e.target.value)} className="w-full p-2 border border-gray-300 rounded-lg focus:ring-emerald-500 text-sm shadow-inner" placeholder="https://script.google.com/macros/s/.../exec" />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-bold text-gray-700 mb-1">URL de Google Sheets (Tu Tabla)</label>
-                        <input type="text" value={tempSheetsUrl} onChange={(e) => setTempSheetsUrl(e.target.value)} className="w-full p-2 border border-gray-300 rounded-lg focus:ring-emerald-500 text-sm shadow-inner" placeholder="https://docs.google.com/spreadsheets/d/.../edit" />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-bold text-gray-700 mb-1">URL Formulario Pre-Consulta (Ej. Google Forms)</label>
-                        <input type="text" value={tempOnboardingUrl} onChange={(e) => setTempOnboardingUrl(e.target.value)} className="w-full p-2 border border-gray-300 rounded-lg focus:ring-emerald-500 text-sm shadow-inner" placeholder="https://forms.gle/..." />
-                      </div>
-                    </div>
-                  )}
+                {/* Ronda 4 (punto 10): la sección «Avanzado» con los
+                    enlaces heredados de Google Sheets/Apps Script SALIÓ
+                    de Ajustes: era superficie de una etapa anterior y
+                    sembraba dudas sobre dónde viven los datos (viven en
+                    la cuenta). El único enlace que queda es el del
+                    formulario de pre-consulta, que sí usa el cliente. */}
+                <div>
+                  <label className="block text-xs font-bold text-gray-700 mb-1">URL Formulario Pre-Consulta (Ej. Google Forms)</label>
+                  <input type="text" value={tempOnboardingUrl} onChange={(e) => setTempOnboardingUrl(e.target.value)} className="w-full p-2 border border-gray-300 rounded-lg focus:ring-emerald-500 text-sm shadow-inner" placeholder="https://forms.gle/..." />
+                  <p className="text-[10px] text-gray-500 mt-1">Es el formulario que le compartes a tu paciente antes de su primera consulta. Opcional.</p>
                 </div>
               </div>
 
               <div className="flex space-x-2 justify-end pt-3 border-t">
-                <button onClick={() => setShowSettingsModal(false)} className="px-3 py-1.5 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 text-sm font-medium">Cancelar</button>
-                <button onClick={saveSettings} className="px-4 py-1.5 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 text-sm font-medium flex items-center"><Save className="w-4 h-4 mr-2" /> Guardar</button>
+                <button onClick={() => setShowSettingsModal(false)} className="px-3 py-1.5 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 text-sm font-medium">{t('aj_cancelar', 'Cancelar')}</button>
+                <button onClick={saveSettings} className="px-4 py-1.5 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 text-sm font-medium flex items-center"><Save className="w-4 h-4 mr-2" /> {t('aj_guardar', 'Guardar')}</button>
               </div>
             </div>
           </div>
@@ -5976,7 +6116,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                   <h3 className="font-black text-lg text-gray-800">Planes de Nutri Health</h3>
                   <p className="text-xs text-gray-500 font-medium">
                     {infoAcceso?.tipo === 'trial'
-                      ? `Estás en tu prueba gratuita: te quedan ${diasTrialRestantes} días. Elige tu plan cuando quieras; al pagar, tu acceso se activa solo.`
+                      ? `Estás en tu prueba gratuita: te quedan ${diasTrialRestantes} días. Tu prueba incluye el plan Estándar; las herramientas Plus se activan al contratar el plan Plus. Elige tu plan cuando quieras; al pagar, tu acceso se activa solo.`
                       : 'Elige el plan que le queda a tu consulta. Al pagar, tu acceso se activa solo, sin refrescar.'}
                   </p>
                 </div>
@@ -6097,7 +6237,50 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
               </div>
 
               {/* DASHBOARD: Estadísticas rápidas del nutriólogo */}
-              <BusinessDashboard historyData={historyData} />
+              <BusinessDashboard historyData={historyData} historialParcial={!historialListo} />
+
+              {/* COBRANZA PENDIENTE (ronda 4, punto 2): quién debe y
+                  cuánto, reunido en un solo lugar. Tocar un renglón
+                  abre ese expediente. */}
+              {(() => {
+                const pendientesCobro = cobrosPendientesDe(historyData);
+                if (pendientesCobro.length === 0) return null;
+                const totalPorCobrar = pendientesCobro.reduce((acc, x) => acc + (parseFloat(x.finance.monto) || 0), 0);
+                return (
+                  <div className="mb-4 bg-orange-50 border border-orange-200 rounded-2xl p-3 shrink-0">
+                    <button
+                      onClick={() => { setCobranzaAbierta(v => !v); if (!historialListo) cargarHistorialCompleto(true); }}
+                      className="w-full flex items-center justify-between gap-2"
+                    >
+                      <span className="text-[10px] font-black uppercase tracking-widest text-orange-700 flex items-center text-left">
+                        <Wallet className="w-3.5 h-3.5 mr-1.5 shrink-0" /> Cobranza pendiente · {pendientesCobro.length} {pendientesCobro.length === 1 ? 'cobro' : 'cobros'} · ${totalPorCobrar.toFixed(2)} MXN por cobrar
+                      </span>
+                      {cobranzaAbierta ? <ChevronUp className="w-4 h-4 text-orange-500 shrink-0" /> : <ChevronDown className="w-4 h-4 text-orange-500 shrink-0" />}
+                    </button>
+                    {!historialListo && (
+                      <p className="text-[10px] text-orange-600 font-bold mt-1">Se completa cuando termine de descargarse todo tu historial.</p>
+                    )}
+                    {cobranzaAbierta && (
+                      <div className="flex flex-col gap-1.5 mt-2">
+                        {pendientesCobro.map((x, i) => (
+                          <button
+                            key={i}
+                            onClick={() => { setShowHistoryModal(false); solicitarCargaPaciente(x.registro, false); }}
+                            className="flex items-center justify-between gap-2 bg-white rounded-xl px-3 py-2 border border-orange-100 text-left hover:border-orange-300 transition-colors"
+                          >
+                            <span className="text-xs font-bold text-gray-700">
+                              {x.registro.nombre || x.registro.Nombre || 'Paciente'}
+                              <span className="text-gray-400 font-medium"> · {formatoFechaLegible(x.registro.fechaISO || x.registro.fecha || x.registro.Fecha, x.registro.creadoEn || x.registro.dbCreatedAt || x.registro.created_at)}</span>
+                              {x.finance.notas ? <span className="block text-[10px] text-gray-400 font-medium">{x.finance.notas}</span> : null}
+                            </span>
+                            <span className="text-xs font-black text-orange-600 shrink-0">${(parseFloat(x.finance.monto) || 0).toFixed(2)}</span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
 
               {/* Modo offline: la descarga falló PERO hay copia válida
                   en pantalla (caché de este dispositivo o la última
@@ -6188,7 +6371,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                     type="text"
                     value={historySearchTerm}
                     onChange={(e) => setHistorySearchTerm(e.target.value)}
-                    placeholder="Buscar por nombre, fecha o ID de expediente..."
+                    placeholder="Buscar por nombre, fecha, folio o teléfono..."
                     className="w-full pl-11 pr-4 py-2.5 border-2 border-gray-100 rounded-2xl focus:border-emerald-500 focus:ring-0 text-sm shadow-sm transition-all font-medium"
                   />
                 </div>
@@ -6198,16 +6381,24 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                     onClick={() => setHistoryViewMode('pacientes')}
                     className={`flex-1 md:px-6 py-2 text-[10px] font-black rounded-xl transition-all flex items-center justify-center uppercase tracking-widest ${historyViewMode === 'pacientes' ? 'bg-white text-emerald-700 shadow-md' : 'text-gray-500 hover:text-gray-700'}`}
                   >
-                    <User className="w-3.5 h-3.5 mr-2" /> Únicos
+                    <User className="w-3.5 h-3.5 mr-2" /> Por paciente
                   </button>
                   <button
                     onClick={() => setHistoryViewMode('historial')}
                     className={`flex-1 md:px-6 py-2 text-[10px] font-black rounded-xl transition-all flex items-center justify-center uppercase tracking-widest ${historyViewMode === 'historial' ? 'bg-white text-emerald-700 shadow-md' : 'text-gray-500 hover:text-gray-700'}`}
                   >
-                    <CalendarDays className="w-3.5 h-3.5 mr-2" /> Todo
+                    <CalendarDays className="w-3.5 h-3.5 mr-2" /> Todos los registros
                   </button>
                 </div>
               </div>
+
+              {/* Ronda 4 (punto 7): mientras la búsqueda alcanza el
+                  historial completo (aún descargándose), se avisa. */}
+              {(historySearchTerm || '').trim() !== '' && !historialListo && (
+                <p className="mb-3 text-[11px] font-bold text-sky-700 bg-sky-50 border border-sky-200 rounded-xl px-3 py-2 shrink-0">
+                  🔎 Buscando en todo tu historial… el resto de tus registros se está descargando y los resultados se completan solos.
+                </p>
+              )}
 
               {/* LISTADO DE PACIENTES */}
               <div className="flex-1 overflow-y-auto bg-gray-50/50 border-2 border-gray-100 rounded-3xl p-3 sm:p-4">
@@ -6236,7 +6427,11 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
 
                       return itemsFinales
                         .filter(h => {
-                          const str = `${h.nombre} ${h.fecha} ${h.registro_id} ${h.ID}`.toLowerCase();
+                          // Ronda 4 (punto 7): también se busca por
+                          // TELÉFONO (vive en los extras del registro) y
+                          // por folio, no solo nombre/fecha/ID.
+                          const tel = getRecordExtras(h)?.phone || h.telefono || '';
+                          const str = `${h.nombre || ''} ${h.fecha || ''} ${h.registro_id || ''} ${h.ID || ''} ${folioDeRegistro(h) || ''} ${tel}`.toLowerCase();
                           return str.includes(historySearchTerm.toLowerCase());
                         })
                         .map((paciente, idx) => {
@@ -6978,7 +7173,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
             </div>
             <p className="text-gray-400 mt-4 text-xs font-medium flex items-center">
               <Camera className="w-4 h-4 mr-2" />
-              Enfoca al paciente y presiona el botón blanco
+              Enfoca al paciente y presiona el botón blanco. La foto se guarda a 1080 px.
             </p>
           </div>
         )}
@@ -7108,11 +7303,10 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                       <p className="text-xs text-gray-500 mt-2 leading-relaxed">Manual completo: OCR, WhatsApp, Rutinas en la Nube y Súper Inteligente.</p>
                     </button>
 
-                    <button onClick={() => setHelpView('sheets')} className="group p-8 border-2 border-purple-50 bg-purple-50/20 rounded-[2rem] hover:border-purple-500 hover:bg-white transition-all shadow-sm text-left">
-                      <Database className="w-12 h-12 text-purple-500 mb-4 group-hover:scale-110 transition-transform" />
-                      <h4 className="text-lg font-black text-gray-800 uppercase tracking-tight">4. Motor Técnico (Server)</h4>
-                      <p className="text-xs text-gray-500 mt-2 leading-relaxed">Instrucciones de despliegue, Sheets y código Apps Script para el backend.</p>
-                    </button>
+                    {/* Ronda 4 (punto 10): la sección «4. Motor Técnico
+                        (Server)» SALIÓ del manual visible al cliente: era
+                        contenido de desarrollador (despliegue, Sheets y
+                        código Apps Script), no ayuda para el usuario. */}
                   </div>
                 )}
 
@@ -7301,90 +7495,6 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                     </div>
                   </div>
                 )}
-
-                {/* --- 4. CONFIGURACIÓN DEL SERVIDOR (AL FINAL) --- */}
-                {helpView === 'sheets' && (
-                  <div className="space-y-8 animate-in slide-in-from-right-8">
-                    <header>
-                      <h4 className="text-2xl font-black text-purple-900 uppercase tracking-tighter text-purple-600">Base de Datos y Motor del Servidor</h4>
-                      <p className="text-sm text-gray-500">Configuración técnica de Google Sheets y despliegue del código backend.</p>
-                    </header>
-
-                    <div className="bg-white p-6 rounded-3xl border border-purple-100 shadow-sm">
-                      <h5 className="font-black text-purple-800 text-xs uppercase mb-3 tracking-widest">Estructura de la Hoja de Google</h5>
-                      <p className="text-[11px] mb-4 text-gray-600">Crea una pestaña llamada <strong>Pacientes</strong> con estos encabezados en la <strong>Fila 1</strong>:</p>
-                      <div className="grid grid-cols-4 md:grid-cols-6 gap-2 text-[9px] font-mono">
-                        {["ID", "Fecha", "Nombre", "Edad", "Genero", "Peso", "Talla", "Motivo", "Suplementos", "Foto", "portionsJSON"].map(h => (
-                          <div key={h} className="p-2 bg-slate-50 border rounded text-center font-bold text-gray-500 shadow-inner">{h}</div>
-                        ))}
-                      </div>
-                    </div>
-
-                    <div className="bg-slate-950 rounded-[2.5rem] p-8 shadow-2xl relative border border-white/10">
-                      <div className="flex justify-between items-center mb-6">
-                        <h5 className="font-black text-emerald-400 text-xs uppercase tracking-widest">Código Servidor (Apps Script)</h5>
-                        <span className="text-[8px] text-slate-500 font-bold uppercase italic">Copia y pega en: Extensiones &gt; Apps Script</span>
-                      </div>
-                      <pre className="text-[10px] font-mono text-emerald-100/70 leading-relaxed overflow-x-auto h-80 p-6 rounded-2xl bg-black/40 border border-white/5 thin-scrollbar">
-                        {`/**
- * NUTRI HEALTH V2.8 PRO - SERVER ENGINE
- */
-const SPREADSHEET_ID = 'TU_ID_DE_SHEETS_AQUÍ';
-
-function doPost(e) {
-  const ss = SpreadsheetApp.openById(SPREADSHEET_ID);
-  const sheet = ss.getSheetByName("Pacientes");
-  const data = JSON.parse(e.postData.contents);
-  
-  if (data.action === 'delete') {
-    const values = sheet.getDataRange().getValues();
-    for (let i = 1; i < values.length; i++) {
-      if (values[i][0] == data.ID) { sheet.deleteRow(i + 1); return ContentService.createTextOutput("Eliminado"); }
-    }
-  }
-
-  if (data.action === 'saveRoutines') {
-    const configSheet = ss.getSheetByName("Config") || ss.insertSheet("Config");
-    configSheet.getRange("A1:B1").setValues([["Clave", "Valor"]]);
-    configSheet.getRange("A2:B2").setValues([["workout_library", data.routinesJSON]]);
-    return ContentService.createTextOutput("Sincronizado");
-  }
-
-  const values = sheet.getDataRange().getValues();
-  const idToFind = data.ID;
-  let rowIndex = -1;
-  for (let i = 1; i < values.length; i++) { if (values[i][0] == idToFind) { rowIndex = i + 1; break; } }
-
-  const rowData = [data.ID, data.fecha, data.nombre, data.edad, data.genero, data.peso, data.talla, data.motivoConsulta, data.suplementos, data.foto, data.portionsJSON];
-  if (rowIndex !== -1) { sheet.getRange(rowIndex, 1, 1, rowData.length).setValues([rowData]); } 
-  else { sheet.appendRow(rowData); }
-  return ContentService.createTextOutput("Exito");
-}
-
-function doGet(e) {
-  const ss = SpreadsheetApp.openById(SPREADSHEET_ID);
-  const action = e.parameter.action;
-  if (action === 'getHistory') {
-    const sheet = ss.getSheetByName("Pacientes");
-    const rows = sheet.getDataRange().getValues();
-    const headers = rows.shift();
-    const json = rows.map(row => {
-      let obj = {}; headers.forEach((h, i) => obj[h] = row[i]); return obj;
-    });
-    return ContentService.createTextOutput(JSON.stringify(json)).setMimeType(ContentService.MimeType.JSON);
-  }
-  if (action === 'getRoutines') {
-    const configSheet = ss.getSheetByName("Config");
-    if (!configSheet) return ContentService.createTextOutput("");
-    const values = configSheet.getDataRange().getValues();
-    const row = values.find(r => r[0] === "workout_library");
-    return ContentService.createTextOutput(row ? row[1] : "");
-  }
-}`}
-                      </pre>
-                    </div>
-                  </div>
-                )}
               </div>
 
               {/* Footer Modal Unificado */}
@@ -7407,7 +7517,7 @@ function doGet(e) {
               vista, no escondidos tras un botón de 24 px. */}
           {infoAcceso?.tipo === 'trial' && typeof diasTrialRestantes === 'number' && (
             <div className="bg-gradient-to-r from-amber-400 to-orange-400 text-amber-950 px-4 py-2 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs font-bold shrink-0 z-20">
-              <span>Estás en tu prueba gratuita: te quedan <strong className="font-black">{diasTrialRestantes} {diasTrialRestantes === 1 ? 'día' : 'días'}</strong>.</span>
+              <span>Estás en tu prueba gratuita: te quedan <strong className="font-black">{diasTrialRestantes} {diasTrialRestantes === 1 ? 'día' : 'días'}</strong>. Tu prueba incluye el plan Estándar; las herramientas Plus se activan al contratar el plan Plus.</span>
               <button onClick={() => setShowPlanesModal(true)} className="px-3 py-1 bg-white/90 hover:bg-white text-amber-900 rounded-full text-[11px] font-black shadow-sm transition-colors">Ver planes</button>
               {/* Ronda 2 (N12): si la prueba está por vencer y hay captura
                   sin guardar, se avisa AQUÍ, antes del callejón del muro. */}
@@ -7464,7 +7574,7 @@ function doGet(e) {
 
               {/* Arreglo #4: cobrar con TEXTO, no solo un icono «$» */}
               <button onClick={() => setShowFinanceModal(true)} className="flex items-center gap-1 px-2 py-1.5 bg-green-600 text-white rounded-md text-[11px] font-black shadow-sm" title="Cobrar la consulta">
-                <DollarSign className="w-4 h-4" /> Cobrar
+                <DollarSign className="w-4 h-4" /> {t('ui_cobrar', 'Cobrar')}
               </button>
               <button onClick={openSettings} className="text-gray-500 hover:text-emerald-600 p-1.5 bg-gray-50 rounded-md border border-gray-100">
                 <Settings className="w-4 h-4" />
@@ -7513,7 +7623,7 @@ function doGet(e) {
 
               {/* Arreglo #4: cobrar con TEXTO, no solo un icono «$» */}
               <button onClick={() => setShowFinanceModal(true)} className="flex items-center gap-1.5 px-3 py-1.5 bg-green-600 text-white rounded-md text-xs font-black hover:bg-green-700 shadow-sm transition-colors" title="Cobrar la consulta">
-                <DollarSign className="w-4 h-4" /> Cobrar
+                <DollarSign className="w-4 h-4" /> {t('ui_cobrar', 'Cobrar')}
               </button>
               <button onClick={openSettings} className="flex items-center justify-center p-1.5 text-gray-500 hover:text-emerald-600 bg-gray-50 rounded-md border border-gray-200" title="Ajustes">
                 <Settings className="w-4 h-4" />
@@ -7553,10 +7663,115 @@ function doGet(e) {
                   </button>
                 </div>
               )}
+              {/* PANTALLA DE INICIO (ronda 4, punto 4): al entrar se ve
+                  el día, no el formulario: citas de hoy, buscador,
+                  paciente nuevo a un toque y el tablero. El expediente
+                  completo sigue a un toque, en el menú lateral. */}
+              {activeTab === 'inicio' && (
+                <div className="space-y-3 animate-in fade-in">
+                  <div className="bg-white p-4 sm:p-5 rounded-2xl shadow-sm border border-gray-100">
+                    <h2 className="text-xl font-black text-gray-800">{t('home_hola', 'Hola')}{professionalName && professionalName !== 'EL NUTRIÓLOGO' ? `, ${professionalName}` : ''}</h2>
+                    <p className="text-xs font-medium text-gray-500 mt-0.5">{t('home_subtitulo', 'Este es el resumen de tu consulta hoy.')}</p>
+                    <div className="flex flex-col sm:flex-row gap-2 mt-4">
+                      <button
+                        onClick={() => setShowNewConfirm(true)}
+                        className="flex-1 py-3.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-2xl font-black text-sm shadow-md flex items-center justify-center gap-2 transition-colors"
+                      >
+                        <PlusCircle className="w-5 h-5" /> {t('ui_nuevo_paciente', 'Nuevo Paciente')}
+                      </button>
+                      <div className="relative flex-1">
+                        <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
+                          <Search className="w-4 h-4 text-emerald-500" />
+                        </div>
+                        <input
+                          type="text"
+                          value={busquedaInicio}
+                          onChange={(e) => setBusquedaInicio(e.target.value)}
+                          onKeyDown={(e) => { if (e.key === 'Enter') { setHistorySearchTerm(busquedaInicio); setShowHistoryModal(true); } }}
+                          placeholder={t('home_buscar', 'Buscar paciente por nombre, fecha, folio o teléfono…')}
+                          className="w-full h-full pl-11 pr-4 py-3 border-2 border-gray-100 rounded-2xl focus:border-emerald-500 focus:ring-0 text-sm shadow-sm font-medium"
+                        />
+                      </div>
+                      <button
+                        onClick={() => { setHistorySearchTerm(busquedaInicio); setShowHistoryModal(true); }}
+                        className="px-5 py-3 bg-white border-2 border-emerald-600 text-emerald-700 rounded-2xl font-black text-sm hover:bg-emerald-50 transition-colors"
+                      >
+                        Buscar
+                      </button>
+                    </div>
+                  </div>
+
+                  <BusinessDashboard historyData={historyData} historialParcial={!historialListo} />
+
+                  <div className="bg-purple-50 border border-purple-100 rounded-2xl p-4">
+                    <p className="text-[10px] font-black uppercase tracking-widest text-purple-700 mb-2 flex items-center">
+                      <CalendarDays className="w-3.5 h-3.5 mr-1.5" /> {t('home_citas_hoy', 'Citas de hoy')} · {formatoFechaLegible(hoyISOValor)}
+                    </p>
+                    {citasDeHoy.length === 0 ? (
+                      <p className="text-xs font-medium text-purple-900/60">{t('home_sin_citas', 'No tienes citas para hoy.')}</p>
+                    ) : (
+                      <div className="flex flex-col gap-1.5">
+                        {citasDeHoy.map((c, i) => (
+                          <div key={i} className="flex items-center justify-between bg-white rounded-xl px-3 py-2 border border-purple-100">
+                            <button onClick={() => solicitarCargaPaciente(c.registro, false)} className="text-xs font-bold text-gray-700 text-left">
+                              {c.registro.nombre || c.registro.Nombre || 'Paciente'}
+                              <span className="text-purple-600 font-black ml-2">{c.extras.agendaTime || 'Sin hora'}</span>
+                            </button>
+                            <button
+                              onClick={() => reagendarPaciente(c.registro)}
+                              className="px-3 py-1.5 bg-purple-600 text-white rounded-lg text-[10px] font-black uppercase hover:bg-purple-700 transition-colors shrink-0"
+                            >
+                              {t('home_reagendar', 'Reagendar')}
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  {(() => {
+                    const pendientesCobro = cobrosPendientesDe(historyData);
+                    if (pendientesCobro.length === 0) return null;
+                    const totalPorCobrar = pendientesCobro.reduce((acc, x) => acc + (parseFloat(x.finance.monto) || 0), 0);
+                    return (
+                      <button
+                        onClick={() => { setCobranzaAbierta(true); setShowHistoryModal(true); }}
+                        className="w-full bg-orange-50 border border-orange-200 rounded-2xl p-4 flex items-center justify-between hover:border-orange-300 transition-colors"
+                      >
+                        <span className="text-xs font-black text-orange-700 flex items-center">
+                          <Wallet className="w-4 h-4 mr-2" /> Cobranza pendiente: {pendientesCobro.length} {pendientesCobro.length === 1 ? 'cobro' : 'cobros'} · ${totalPorCobrar.toFixed(2)} MXN por cobrar
+                        </span>
+                        <ChevronRight className="w-4 h-4 text-orange-400" />
+                      </button>
+                    );
+                  })()}
+
+                  {historyData.length > 0 && (
+                    <div className="bg-white p-4 rounded-2xl shadow-sm border border-gray-100">
+                      <p className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-2">{t('home_recientes', 'Pacientes recientes')}</p>
+                      <div className="flex flex-col divide-y divide-gray-50">
+                        {(() => {
+                          const unicos = new Map();
+                          historyData.forEach(p => {
+                            const clave = p.pacienteUid || p.paciente_uid || (p.nombre || p.Nombre || 'Sin Nombre').trim().toLowerCase();
+                            if (!unicos.has(clave)) unicos.set(clave, p);
+                          });
+                          return Array.from(unicos.values()).slice(0, 6).map((p, i) => (
+                            <div key={i} className="flex items-center justify-between py-2">
+                              <span className="text-sm font-bold text-gray-700">{p.nombre || p.Nombre || 'Sin Nombre'}</span>
+                              <button onClick={() => solicitarCargaPaciente(p, false)} className="px-3 py-1.5 bg-emerald-50 text-emerald-700 border border-emerald-100 rounded-lg text-[11px] font-black hover:bg-emerald-100 transition-colors">{t('home_abrir', 'Abrir')}</button>
+                            </div>
+                          ));
+                        })()}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
               {/* INGRESOS A LA VISTA (arreglo #4): el tablero ya no vive solo
                   dentro del modal Historial; también está en la pantalla
                   principal, en la pestaña de Historia Clínica. */}
-              {activeTab === 'historia' && <BusinessDashboard historyData={historyData} />}
+              {activeTab === 'historia' && <BusinessDashboard historyData={historyData} historialParcial={!historialListo} />}
               {activeTab === 'historia' && renderHistoria()}
               {activeTab === 'antropo' && renderAntropometria()}
               {activeTab === 'get' && renderGET()}
@@ -7633,6 +7848,9 @@ function doGet(e) {
                       <div className="flex flex-col animate-in fade-in duration-300">
                         <p className="text-xs text-gray-600 mt-2 font-medium text-center">
                           Te quedan <strong className="text-emerald-600 text-xl mx-1">{diasTrialRestantes}</strong> días de prueba.
+                        </p>
+                        <p className="text-[11px] text-gray-500 font-medium text-center mt-1 leading-snug">
+                          Tu prueba incluye el plan Estándar; las herramientas Plus se activan al contratar el plan Plus.
                         </p>
 
                         {esContextoPlay ? (

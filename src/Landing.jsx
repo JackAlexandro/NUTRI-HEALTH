@@ -134,6 +134,11 @@ export default function Landing({ onLogin, onRegister }) {
           <p className="mt-5 text-xs sm:text-sm font-bold text-slate-400 uppercase tracking-widest">
             14 días de prueba gratis · Sin tarjeta · Cancela cuando quieras
           </p>
+          {/* Ronda 4 (punto 1): la prueba es del plan Estándar y se dice
+              desde la portada, sin sorpresas al entrar. */}
+          <p className="mt-3 text-xs sm:text-sm font-semibold text-slate-500 max-w-xl mx-auto">
+            Tu prueba incluye el plan Estándar; las herramientas Plus se activan al contratar el plan Plus.
+          </p>
         </div>
       </section>
 
@@ -174,7 +179,8 @@ export default function Landing({ onLogin, onRegister }) {
             </h2>
             <p className="text-slate-500 font-medium text-base sm:text-lg">
               Empieza con <strong className="text-[#006045]">14 días de prueba gratuita</strong> y
-              elige tu plan cuando estés listo. El pago se realiza dentro de la app, de forma segura con Mercado Pago.
+              elige tu plan cuando estés listo. La prueba incluye el plan Estándar; las herramientas Plus
+              se activan al contratar el plan Plus. El pago se realiza dentro de la app, de forma segura con Mercado Pago.
             </p>
           </div>
 
