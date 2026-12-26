@@ -1361,6 +1361,15 @@ const verificarNip = async (userId, nip) => {
   return (await nipHash(nip, guardado.salt)) === guardado.hash;
 };
 
+// Ronda 14 (punto 2): la pantalla de bloqueo NO muestra el correo
+// completo de la cuenta (queda a la vista de quien pase frente al
+// aparato del mostrador). Se enmascara: primeras letras + dominio.
+const enmascararCorreo = (correo) => {
+  const partes = String(correo || '').split('@');
+  if (partes.length !== 2 || !partes[1]) return '***';
+  return `${partes[0].slice(0, 2)}***@${partes[1]}`;
+};
+
 // Pantalla de bloqueo: pide el NIP del usuario actual. Tras 5 intentos
 // fallidos sale del bloqueo y exige el ingreso completo (correo + contraseña).
 const PantallaBloqueo = ({ email, userId, onUnlock, onUsePassword, onSignOut }) => {
@@ -1400,7 +1409,7 @@ const PantallaBloqueo = ({ email, userId, onUnlock, onUsePassword, onSignOut }) 
             NUTRI <span className="text-emerald-500">HEALTH</span>
           </h2>
           <p className="text-xs font-bold text-gray-400 mt-1 uppercase tracking-widest">{t('nip_pantalla_bloqueada', 'Pantalla bloqueada')}</p>
-          {email && <p className="text-xs font-medium text-gray-500 mt-3">{email}</p>}
+          {email && <p className="text-xs font-medium text-gray-500 mt-3">{enmascararCorreo(email)}</p>}
           <p className="text-xs text-gray-400 mt-1">{t('nip_escribe', 'Escribe tu NIP de 4 dígitos para desbloquear.')}</p>
         </div>
 
@@ -2464,7 +2473,14 @@ function MainApp({ externoEmail, userId, onLogout }) {
   // folio entre los registros de ESTA cuenta + 1. Antes el folio salía del id
   // global de la tabla compartida y «saltaba» entre cuentas.
   const siguienteFolio = historyData.reduce((max, r) => Math.max(max, folioDeRegistro(r)), 0) + 1;
-  const displayId = formatExpedienteId(folioActual || siguienteFolio);
+  // Ronda 14 (punto 3): el folio se asigna SOLO AL GUARDAR (la RPC
+  // asignar_folio se invoca en handleSave, o en la sincronización de la
+  // cola offline). Un formulario aún NO guardado no tiene folio: ni la
+  // barra superior ni el documento/PDF muestran el «siguiente» folio
+  // como si ya existiera (antes el PDF de un formulario vacío salía con
+  // un EX-#### que no existía en la base y la serie quedaba con huecos).
+  const displayId = folioActual ? formatExpedienteId(folioActual) : t('folio_sin_asignar', 'Sin folio');
+  const folioParaArchivo = folioActual ? formatExpedienteId(folioActual) : 'Sin_folio';
 
   // Sincronización de Rutinas Cloud
   const syncRoutinesToSheets = async (dataToSave) => {
@@ -3043,6 +3059,29 @@ function MainApp({ externoEmail, userId, onLogout }) {
     ejecutarBorradoReal(entrada.registro);
   };
 
+  // Ronda 14 (punto 4): cuando el borrado de un registro se hace
+  // EFECTIVO, si el borrador local del formulario corresponde a ESE
+  // registro, el borrador se limpia: ya no «recuerda» a un paciente que
+  // ya no existe. Si el borrado se deshace, esta función nunca corre y
+  // el borrador se conserva. También corre al ejecutar los borrados en
+  // ventana durante el cierre de sesión (vaciarBorradosPendientes pasa
+  // por ejecutarBorradoReal).
+  const limpiarBorradorSiEsDe = (registro) => {
+    const dbId = registro.dbId || registro.id;
+    const coincide = (f) => !!f && (
+      (dbId != null && f.currentRecordId != null && Number(f.currentRecordId) === Number(dbId))
+      || (registro._localId && f.pendienteLocalId && f.pendienteLocalId === registro._localId)
+    );
+    try {
+      const raw = localStorage.getItem(`nutri_borrador_${userId}`);
+      if (raw && coincide(JSON.parse(raw)?.formulario)) {
+        localStorage.removeItem(`nutri_borrador_${userId}`);
+      }
+    } catch (e) { /* sin almacenamiento */ }
+    if (coincide(borradorPendienteRef.current?.formulario)) borradorPendienteRef.current = null;
+    setBorradorRecuperable(prev => (coincide(prev?.formulario) ? null : prev));
+  };
+
   // Ronda 8 (punto 10): el BORRADO REAL de un registro (en la nube o
   // solo en este dispositivo). Ya no lo invoca la confirmación: primero
   // corre la ventana de deshacer de executeDelete. Devuelve true si el
@@ -3058,6 +3097,7 @@ function MainApp({ externoEmail, userId, onLogout }) {
       regPendientesRef.current = regPendientesRef.current.filter(x => x.localId !== registro._localId);
       persistirRegPendientes();
       if (pendienteLocalIdRef.current === registro._localId) setPendienteLocalId(null);
+      limpiarBorradorSiEsDe(registro);
       return true;
     }
 
@@ -3077,6 +3117,7 @@ function MainApp({ externoEmail, userId, onLogout }) {
         regPendientesRef.current = regPendientesRef.current.filter(x => !(x.dbId != null && Number(x.dbId) === Number(dbIdBorrado)));
         persistirRegPendientes();
       }
+      limpiarBorradorSiEsDe(registro);
       return true;
     } catch (error) {
       console.error("Error al borrar:", error);
@@ -3486,7 +3527,10 @@ function MainApp({ externoEmail, userId, onLogout }) {
         XLSX.writeFile(libro, `pacientes-nutri-health-${fecha}.xlsx`);
       }
       setShowExportModal(false);
-      setAlertMessage(t('exportar_ok', { defaultValue: 'Se exportaron {{n}} registros de pacientes.{{aviso}}', n: registrosExportables.length, aviso: avisoFotos }));
+      // Ronda 14 (punto 5): singular cuidado — «Se exportó 1 registro…».
+      setAlertMessage(registrosExportables.length === 1
+        ? t('exportar_ok_uno', { defaultValue: 'Se exportó 1 registro de pacientes.{{aviso}}', aviso: avisoFotos })
+        : t('exportar_ok', { defaultValue: 'Se exportaron {{n}} registros de pacientes.{{aviso}}', n: registrosExportables.length, aviso: avisoFotos }));
     } catch (e) {
       console.error("Error al exportar pacientes:", e);
       setAlertMessage(t('exportar_error', 'No se pudo generar el archivo de exportación. Inténtalo de nuevo.'));
@@ -3518,6 +3562,11 @@ function MainApp({ externoEmail, userId, onLogout }) {
     setFechaConsultaActual(isNewConsultation ? hoyISO() : fechaAISO(d.fechaISO || d.fecha || d.Fecha, d.creadoEn || d.dbCreatedAt || d.created_at));
     setFolioActual(isNewConsultation ? null : (folioDeRegistro({ ...d, dbId: p.dbId }) || null));
     setCreadoEnActual(d.creadoEn || null);
+    // Ronda 14 (punto 6): si el registro YA trae datos ISAK capturados
+    // (diámetros, brazo flexionado, supraespinal…), el módulo abre
+    // ACTIVO en su expediente: no hay que re-activarlo en cada visita.
+    const tieneDatosISAK = ['pliegueSupraespinal', 'pliegueAbdominal', 'circBrazoFlex', 'circPantorrilla', 'diamHumero']
+      .some(k => parseFloat(d[k]) > 0);
 
     // Fase Storage: la foto guardada puede ser una referencia de
     // Storage; el formulario muestra su URL firmada temporal y la
@@ -3602,15 +3651,16 @@ function MainApp({ externoEmail, userId, onLogout }) {
               countryCode: '+52', phone: '', recall: '', agendaDate: '', agendaTime: '', pesoMeta: '', workoutGoal: '', workoutRoutine: '',
               labs: { glucosa: '', colesterol: '', trigliceridos: '', notas: '' }, labsFeedback: '',
               finance: { monto: '', metodo: 'Efectivo', estado: 'Pagado', notas: '' }, brands: [], activeRecipes: [], showISAK: false, groceryCost: '', groceryCost2: '',
-              ...heredados
+              ...heredados,
+              ...(tieneDatosISAK ? { showISAK: true } : {})
             });
           } else {
-            setExtras(prev => ({ ...prev, ...parsed.extras }));
+            setExtras(prev => ({ ...prev, ...parsed.extras, ...(tieneDatosISAK ? { showISAK: true } : {}) }));
           }
         } else if (isNewConsultation) {
           // Sin extras guardados: tampoco se arrastra lo que el formulario
           // anterior tuviera capturado en finanzas o agenda.
-          setExtras(prev => ({ ...prev, agendaDate: '', agendaTime: '', finance: { monto: '', metodo: 'Efectivo', estado: 'Pagado', notas: '' } }));
+          setExtras(prev => ({ ...prev, agendaDate: '', agendaTime: '', finance: { monto: '', metodo: 'Efectivo', estado: 'Pagado', notas: '' }, ...(tieneDatosISAK ? { showISAK: true } : {}) }));
         }
 
         // Cuestionario Clínico
@@ -3666,6 +3716,10 @@ function MainApp({ externoEmail, userId, onLogout }) {
     if (f.portions) setPortions(f.portions);
     if (f.distribution) setDistribution(f.distribution);
     if (f.extras) setExtras(prev => ({ ...prev, ...f.extras }));
+    // Ronda 14 (punto 6): un borrador con datos ISAK también abre el módulo activo.
+    if (f.antropo && ['pliegueSupraespinal', 'pliegueAbdominal', 'circBrazoFlex', 'circPantorrilla', 'diamHumero'].some(k => parseFloat(f.antropo[k]) > 0)) {
+      setExtras(prev => ({ ...prev, showISAK: true }));
+    }
     if (Array.isArray(f.medicalHistory)) setMedicalHistory(f.medicalHistory);
     setMenuText(f.menuText || '');
     setMenuText2(f.menuText2 || '');
@@ -4053,7 +4107,7 @@ function MainApp({ externoEmail, userId, onLogout }) {
 
       const opt = {
         margin: [10, 10, 15, 10],
-        filename: `Plan_${patient.nombre ? patient.nombre.trim().replace(/\s+/g, '_') : 'Paciente'}_${displayId}.pdf`,
+        filename: `Plan_${patient.nombre ? patient.nombre.trim().replace(/\s+/g, '_') : 'Paciente'}_${folioParaArchivo}.pdf`,
         image: { type: 'jpeg', quality: 0.98 },
         html2canvas: { scale: 2, useCORS: true, letterRendering: true },
         pagebreak: { mode: ['css', 'legacy'] },
@@ -5194,6 +5248,27 @@ function MainApp({ externoEmail, userId, onLogout }) {
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <div className="lg:col-span-2 space-y-6">
+
+            {/* Ronda 14 (punto 6): el módulo ISAK se VE dentro del flujo
+                de Antropometría aunque esté apagado: encabezado presente,
+                explicación breve de para qué sirve y el botón de activar
+                evidente. Antes solo aparecía un botón sin contexto y los
+                campos (diámetros, brazo flexionado, supraespinal) parecían
+                no existir. No se fuerza: quien no lo activa sigue igual. */}
+            <div className={`p-5 rounded-2xl shadow-sm border ${extras.showISAK ? 'bg-purple-50 border-purple-200' : 'bg-white border-purple-200 border-dashed'}`}>
+              <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+                <div className="flex-1">
+                  <h3 className="text-sm font-black text-purple-800 uppercase tracking-widest">{t('isak_titulo', 'Módulo ISAK — medidas avanzadas')}</h3>
+                  <p className="text-xs text-gray-500 font-medium leading-snug mt-1">{t('isak_intro', 'Actívalo para capturar los diámetros óseos (húmero y fémur), el brazo flexionado y el pliegue supraespinal: con esas medidas la app calcula el somatotipo de Heath-Carter de tu paciente. Si no lo activas, esos campos quedan fuera y el resto de la antropometría funciona igual.')}</p>
+                </div>
+                <button
+                  onClick={() => handleExtrasChange('showISAK', !extras.showISAK)}
+                  className={`shrink-0 text-[11px] font-black px-4 py-2 rounded-full border transition-all ${extras.showISAK ? 'bg-purple-600 text-white border-purple-600 shadow-md' : 'bg-purple-600 text-white border-purple-600 hover:bg-purple-700 shadow-md'}`}
+                >
+                  {extras.showISAK ? t('isak_activo', 'MÓDULO ISAK ACTIVO') : t('isak_activar', 'ACTIVAR MÓDULO ISAK')}
+                </button>
+              </div>
+            </div>
 
             {/* SECCIÓN 1: PLIEGUES */}
             <div className="bg-white p-5 rounded-2xl shadow-sm border border-gray-100">
@@ -6420,8 +6495,12 @@ function MainApp({ externoEmail, userId, onLogout }) {
         )}
 
         {/* SIDEBAR */}
-        <aside className={`bg-emerald-800 text-white w-64 flex flex-col transition-transform duration-300 ease-in-out z-20 absolute lg:relative lg:translate-x-0 h-full ${isMobileMenuOpen ? 'translate-x-0' : '-translate-x-full'}`}>
-          <div className="p-4 text-center border-b border-emerald-700/50">
+        {/* Ronda 14 (punto 1): la sidebar ENTERA se desplaza como UNA sola
+            columna (patrón probado en Nexa): sin cajones internos con tope
+            de altura que escondan acciones. «Bloquear» y «Cerrar sesión»
+            quedan siempre alcanzables con el scroll único del menú. */}
+        <aside className={`bg-emerald-800 text-white w-64 flex flex-col overflow-y-auto transition-transform duration-300 ease-in-out z-20 absolute lg:relative lg:translate-x-0 h-full ${isMobileMenuOpen ? 'translate-x-0' : '-translate-x-full'}`}>
+          <div className="p-4 text-center border-b border-emerald-700/50 shrink-0">
             <div className="w-10 h-10 bg-white rounded-full flex items-center justify-center mx-auto mb-2 text-emerald-800">
               <Activity className="w-5 h-5" />
             </div>
@@ -6429,7 +6508,7 @@ function MainApp({ externoEmail, userId, onLogout }) {
             <p className="text-emerald-200 text-[10px] mt-1">{t('marca_expediente', 'Expediente Clínico')}</p>
           </div>
 
-          <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
+          <nav className="px-3 py-4 space-y-1 shrink-0">
             {navItems.map((item) => {
               const Icon = item.icon;
               const isActive = activeTab === item.id;
@@ -6447,7 +6526,7 @@ function MainApp({ externoEmail, userId, onLogout }) {
             })}
           </nav>
 
-          <div className="p-3 border-t border-emerald-700/50 space-y-2 overflow-y-auto max-h-64">
+          <div className="p-3 border-t border-emerald-700/50 space-y-2 shrink-0">
             {/* Ronda 6 (punto 12): acceso rápido a idioma y tema SIN ir
                 a Ajustes — los mismos controles de la configuración,
                 en el pie del menú lateral. */}
@@ -7008,7 +7087,7 @@ function MainApp({ externoEmail, userId, onLogout }) {
                       el texto general de espera de siempre. */}
                   <Loader2 className="w-4 h-4 shrink-0 mt-0.5 animate-spin" />
                   <span>{(totalRegistrosNube && totalRegistrosNube > historyData.length)
-                    ? t('exp_progreso', { defaultValue: 'Descargando tu historial: {{x}} de {{y}} registros… La exportación se habilita cuando la descarga termine, para que el archivo no salga incompleto.', x: historyData.length, y: totalRegistrosNube })
+                    ? t('exp_progreso', { defaultValue: 'Descargando tu historial: {{x}} de {{y}} {{registro}}… La exportación se habilita cuando la descarga termine, para que el archivo no salga incompleto.', x: historyData.length, y: totalRegistrosNube, registro: totalRegistrosNube === 1 ? t('exp_registro', 'registro') : t('exp_registros', 'registros') })
                     : t('exp_descargando', { defaultValue: 'Tu historial todavía se está descargando de la nube (por ahora se ven {{n}} {{registro}} de la caché de este dispositivo). La exportación se habilita cuando la sincronización termine, para que el archivo no salga incompleto.', n: historyData.length, registro: historyData.length === 1 ? t('exp_registro', 'registro') : t('exp_registros', 'registros') })}</span>
                 </p>
               )}
