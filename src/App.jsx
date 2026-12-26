@@ -14,6 +14,7 @@ import { GoogleGenerativeAI } from "@google/generative-ai";
 
 import { useTranslation } from 'react-i18next';
 import i18n from './i18n';
+import { SOPORTE_EMAIL, SOPORTE_MAILTO } from './soporte';
 
 // 1. Asegúrate de que esta línea esté completa y escrita así:
 import { createClient } from '@supabase/supabase-js';
@@ -759,9 +760,9 @@ const GUIA_NIVEL_AF = [
   { nivel: 'Deportista', valor: 80, desc: 'entrenamiento intenso o doble sesión', claveN: 'af_n_deportista', claveD: 'af_d_deportista' }
 ];
 const GUIA_NIVEL_ETA = [
-  { nivel: 'Bajo', valor: 5, claveN: 'eta_n_bajo' },
-  { nivel: 'Habitual', valor: 10, claveN: 'eta_n_habitual' },
-  { nivel: 'Alta en proteína', valor: 15, claveN: 'eta_n_alta' }
+  { nivel: 'Bajo', valor: 5, desc: 'dieta baja en proteína o con ayunos frecuentes', claveN: 'eta_n_bajo', claveD: 'eta_d_bajo' },
+  { nivel: 'Habitual', valor: 10, desc: 'dieta mixta típica', claveN: 'eta_n_habitual', claveD: 'eta_d_habitual' },
+  { nivel: 'Alta en proteína', valor: 15, desc: 'dieta alta en proteína (la proteína gasta más energía al digerirse)', claveN: 'eta_n_alta', claveD: 'eta_d_alta' }
 ];
 
 // 🧾 COMPARATIVA DE PLANES (arreglo #5): la misma explicación clara de la
@@ -947,6 +948,16 @@ function MuroDePago({ children, accesoReal, correoUsuario, infoAcceso, onReverif
             </p>
           </div>
         )}
+
+        {/* Ronda 6 (punto 1): canal de soporte visible también en el
+            muro de pago — un problema de cobro o de acceso tiene a
+            dónde escribir sin salir de la plataforma. */}
+        <p className="text-sm text-gray-500 font-medium mt-6">
+          <Mail className="w-4 h-4 inline-block mr-1.5 -mt-0.5 text-emerald-600" />
+          <strong className="text-gray-700">{t('soporte_titulo', '¿Necesitas ayuda?')}</strong>{' '}
+          {t('soporte_texto', 'Escríbenos y te ayudamos con tu cuenta, tu plan o cualquier duda de la plataforma:')}{' '}
+          <a href={SOPORTE_MAILTO} className="font-bold text-emerald-700 underline underline-offset-2">{SOPORTE_EMAIL}</a>
+        </p>
       </div>
     </div>
   );
@@ -1126,6 +1137,9 @@ const LoginNutriHealth = ({ onComplete, isDarkMode, initialUser, initialMode, on
           {/* Input de Nombre (Solo visible en registro) */}
           {authMode === 'register' && (
             <div>
+              {/* Ronda 6 (punto 4): etiqueta FIJA sobre el campo, no
+                  solo el texto de ejemplo que se borra al escribir. */}
+              <label className="block text-xs font-bold text-gray-500 mb-1 ml-1">{t('auth_lab_nombre', 'Nombre profesional')}</label>
               <input
                 type="text"
                 placeholder={t('auth_ph_nombre', 'Tu Nombre Profesional')}
@@ -1140,17 +1154,22 @@ const LoginNutriHealth = ({ onComplete, isDarkMode, initialUser, initialMode, on
           )}
 
           {authMode !== 'reset' && (
-            <input
-              type="email"
-              placeholder={authMode === 'forgot' ? t('auth_ph_correo_escribe', 'Escribe tu correo...') : t('auth_ph_correo', 'Tu correo registrado')}
-              className="w-full p-4 rounded-xl border-2 border-gray-50 bg-gray-50 text-center"
-              value={userData.email}
-              onChange={e => setUserData({ ...userData, email: e.target.value })}
-            />
+            <div>
+              <label className="block text-xs font-bold text-gray-500 mb-1 ml-1">{t('auth_lab_correo', 'Correo electrónico')}</label>
+              <input
+                type="email"
+                placeholder={authMode === 'forgot' ? t('auth_ph_correo_escribe', 'Escribe tu correo...') : t('auth_ph_correo', 'Tu correo registrado')}
+                className="w-full p-4 rounded-xl border-2 border-gray-50 bg-gray-50 text-center"
+                value={userData.email}
+                onChange={e => setUserData({ ...userData, email: e.target.value })}
+              />
+            </div>
           )}
 
           {authMode !== 'forgot' && (
-            <div className="relative">
+            <div>
+              <label className="block text-xs font-bold text-gray-500 mb-1 ml-1">{authMode === 'reset' ? t('auth_lab_nueva_pass', 'Nueva contraseña') : t('contrasena', 'Contraseña')}</label>
+              <div className="relative">
               <input
                 type={verPassword ? "text" : "password"}
                 placeholder={authMode === 'reset' ? t('reset_title', 'Nueva Contraseña') : t('contrasena', 'Contraseña')}
@@ -1167,11 +1186,14 @@ const LoginNutriHealth = ({ onComplete, isDarkMode, initialUser, initialMode, on
               >
                 {verPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
               </button>
+              </div>
             </div>
           )}
 
           {(authMode === 'reset' || authMode === 'register') && (
-            <div className="relative">
+            <div>
+              <label className="block text-xs font-bold text-gray-500 mb-1 ml-1">{authMode === 'reset' ? t('auth_lab_confirma_nueva', 'Confirma tu nueva contraseña') : t('auth_lab_confirma', 'Confirma tu contraseña')}</label>
+              <div className="relative">
               <input
                 type={verConfirmacion ? "text" : "password"}
                 placeholder={authMode === 'reset' ? t('auth_ph_confirmar_nueva', 'Confirmar Nueva Contraseña') : t('auth_ph_confirmar', 'Confirma tu contraseña')}
@@ -1188,6 +1210,7 @@ const LoginNutriHealth = ({ onComplete, isDarkMode, initialUser, initialMode, on
               >
                 {verConfirmacion ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
               </button>
+              </div>
             </div>
           )}
 
@@ -4819,6 +4842,9 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                 <div>
                   <label className="block text-xs font-bold text-gray-600 mb-1">{t('pliegue_suprailiaco', 'Suprailíaco')}</label>
                   <input type="number" name="pliegueSupra" value={antropo.pliegueSupra || ''} onChange={handleAntropoChange} className="mt-1 w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none transition-all" />
+                  {/* Ronda 6 (punto 11): suprailíaco y supraespinal se
+                      llaman casi igual; cada uno dice para qué se usa. */}
+                  <p className="text-[11px] text-gray-400 font-medium leading-snug mt-1">{t('pliegue_supra_uso', 'Este pliegue se usa para tu % de grasa (Siri).')}</p>
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-gray-600 mb-1">{t('pliegue_bicipital', 'Bicipital')}</label>
@@ -4842,6 +4868,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                     <div className="animate-in slide-in-from-top-2">
                       <label className="block text-xs font-bold text-purple-700 mb-1">{t('pliegue_supraespinal', 'Supraespinal')}</label>
                       <input type="number" name="pliegueSupraespinal" value={antropo.pliegueSupraespinal || ''} onChange={handleAntropoChange} className="mt-1 w-full px-3 py-2 border border-purple-200 bg-purple-50/50 rounded-lg focus:ring-2 focus:ring-purple-500 outline-none" />
+                      <p className="text-[11px] text-purple-400 font-medium leading-snug mt-1">{t('pliegue_supraesp_uso', 'Este pliegue se usa para el somatotipo (endomorfia). Si falta, se aproxima con el suprailíaco.')}</p>
                     </div>
                     <div className="animate-in slide-in-from-top-2">
                       <label className="block text-xs font-bold text-purple-700 mb-1">{t('pliegue_abdominal', 'Abdominal')}</label>
@@ -4923,6 +4950,14 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                   <span className="text-xs font-bold uppercase">{t('res_grasa', 'Grasa Corporal')}</span>
                   <span className="text-xl font-black">{!bodyComp.valida ? '—' : `${bodyComp.siriFat.toFixed(1)}%`}</span>
                 </div>
+                {/* Ronda 6 (punto 8): la densidad corporal también se
+                    muestra como número (g/cm³), junto al % de grasa: es
+                    el valor que produce Siri y el profesional lo
+                    registra en su nota sin recalcularlo fuera. */}
+                <div className="bg-white/10 p-3 rounded-2xl backdrop-blur-sm border border-white/10 flex justify-between items-center">
+                  <span className="text-xs font-bold uppercase">{t('res_densidad', 'Densidad Corporal')}</span>
+                  <span className="text-xl font-black">{!bodyComp.valida ? '—' : `${bodyComp.densidad.toFixed(4)}`}<small className="text-[11px] font-bold opacity-80 ml-1">g/cm³</small></span>
+                </div>
                 <div className="bg-white/10 p-3 rounded-2xl backdrop-blur-sm border border-white/10 flex justify-between items-center">
                   <span className="text-xs font-bold uppercase">{t('res_masa_magra', 'Masa Magra')}</span>
                   <span className="text-xl font-black">{!bodyComp.valida ? '—' : `${bodyComp.leanMass.toFixed(1)}kg`}</span>
@@ -4946,22 +4981,22 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                 <h3 className="text-xs font-black uppercase tracking-widest mb-4 opacity-80 text-center">{t('somatotipo', 'Somatotipo')}</h3>
                 <div className="grid grid-cols-3 gap-2">
                   <div className="bg-white/10 p-2 rounded-xl text-center">
-                    <span className="block text-[10px] font-bold uppercase mb-1">Endo</span>
+                    <span className="block text-[11px] font-bold uppercase mb-1">Endo</span>
                     <span className="text-lg font-black">{somatotypeData.endomorphy.toFixed(1)}</span>
                   </div>
                   <div className="bg-white/10 p-2 rounded-xl text-center">
-                    <span className="block text-[10px] font-bold uppercase mb-1">Meso</span>
+                    <span className="block text-[11px] font-bold uppercase mb-1">Meso</span>
                     <span className="text-lg font-black">{somatotypeData.mesomorphy.toFixed(1)}</span>
                   </div>
                   <div className="bg-white/10 p-2 rounded-xl text-center">
-                    <span className="block text-[10px] font-bold uppercase mb-1">Ecto</span>
+                    <span className="block text-[11px] font-bold uppercase mb-1">Ecto</span>
                     <span className="text-lg font-black">{somatotypeData.ectomorphy.toFixed(1)}</span>
                   </div>
                 </div>
                 {/* Ronda 5 (punto 9): la somatocarta — el punto del
                     paciente en el triángulo de Heath-Carter, no solo
                     los tres números. */}
-                <p className="text-[10px] font-black uppercase tracking-widest text-purple-100/80 text-center mt-3">{t('somato_carta', 'Somatocarta')}</p>
+                <p className="text-[11px] font-black uppercase tracking-widest text-purple-100/80 text-center mt-3">{t('somato_carta', 'Somatocarta')}</p>
                 <SomatoCarta endo={somatotypeData.endomorphy} meso={somatotypeData.mesomorphy} ecto={somatotypeData.ectomorphy} />
                 {/* Ronda 4 (punto 5): el método se declara en pantalla, con
                     el mismo estilo de nota que la de Durnin-Womersley. */}
@@ -5083,6 +5118,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                   <button
                     key={nivel.nivel}
                     type="button"
+                    title={t(nivel.claveD, nivel.desc)}
                     onClick={() => handleEnergyChange({ target: { name: 'eta', value: String(nivel.valor) } })}
                     className={`px-2.5 py-1.5 rounded-full text-[11px] font-bold border transition-all ${Number(energySettings.eta) === nivel.valor ? 'bg-orange-500 text-white border-orange-500 shadow-sm' : 'bg-gray-50 text-gray-600 border-gray-200 hover:bg-orange-50 hover:border-orange-300'}`}
                   >
@@ -5090,6 +5126,12 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                   </button>
                 ))}
               </div>
+              {/* Ronda 6 (punto 2): el ETA trae la MISMA guía completa
+                  que el AF: cada nivel con su descripción visible bajo
+                  los botones, no solo el nombre y el %. */}
+              <p className="text-[11px] text-gray-400 font-medium leading-snug mt-1">
+                {GUIA_NIVEL_ETA.map(n => `${t(n.claveN, n.nivel)}: ${t(n.claveD, n.desc)}`).join(' · ')}
+              </p>
             </div>
           </div>
         </div>
@@ -5464,10 +5506,17 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
               <button
                 onClick={handleGenerateMenuAI}
                 disabled={isGeneratingMenu}
-                className="w-full md:w-auto md:h-full flex items-center justify-center px-4 py-3 bg-gradient-to-r from-emerald-500 to-teal-600 text-white rounded-xl text-sm font-bold disabled:opacity-70 self-stretch"
+                className="w-full md:w-auto md:h-full flex flex-col items-center justify-center gap-0.5 px-4 py-3 bg-gradient-to-r from-emerald-500 to-teal-600 text-white rounded-xl text-sm font-bold disabled:opacity-70 self-stretch"
               >
-                {isGeneratingMenu ? <Loader2 className="w-5 h-5 mr-2 animate-spin" /> : <Sparkles className="w-5 h-5 mr-2" />}
-                {isGeneratingMenu ? t('menu_generando', 'Generando...') : t('menu_generar', 'Generar Menú')}
+                <span className="flex items-center">
+                  {isGeneratingMenu ? <Loader2 className="w-5 h-5 mr-2 animate-spin" /> : <Sparkles className="w-5 h-5 mr-2" />}
+                  {isGeneratingMenu ? t('menu_generando', 'Generando...') : t('menu_generar', 'Generar Menú')}
+                </span>
+                {/* Ronda 6 (punto 10): la IA avisa ANTES del toque que
+                    necesita internet; el resto de la app no lo necesita. */}
+                <span className="flex items-center gap-1 text-[10px] font-bold opacity-90">
+                  <WifiOff className="w-3 h-3" /> {t('ia_requiere_internet', 'Requiere internet')}
+                </span>
               </button>
             </div>
           </div>
@@ -5596,11 +5645,11 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
     const imc = (pesoNum > 0 && tallaM > 0) ? (pesoNum / (tallaM * tallaM)).toFixed(1) : '—';
     const getImcClass = (val) => {
       const v = parseFloat(val);
-      if (Number.isNaN(v)) return "Sin capturar";
-      if (v < 18.5) return "Bajo Peso";
-      if (v < 25) return "Normal";
-      if (v < 30) return "Sobrepeso";
-      return "Obesidad";
+      if (Number.isNaN(v)) return t('pdf_sin_capturar', 'Sin capturar');
+      if (v < 18.5) return t('pdf_imc_bajo', 'Bajo Peso');
+      if (v < 25) return t('pdf_imc_normal', 'Normal');
+      if (v < 30) return t('pdf_imc_sobrepeso', 'Sobrepeso');
+      return t('pdf_imc_obesidad', 'Obesidad');
     };
     const imcClass = getImcClass(imc);
 
@@ -5641,14 +5690,14 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
           <div className="flex items-center justify-between border-b-4 border-emerald-600 pb-6">
             <div>
               <h1 className="text-3xl font-black text-emerald-800 tracking-tighter uppercase">{professionalName}</h1>
-              <p className="text-[10px] font-bold text-gray-400 uppercase tracking-[0.3em] mt-1">Asesoría Nutricional y Deportiva Especializada</p>
+              <p className="text-[10px] font-bold text-gray-400 uppercase tracking-[0.3em] mt-1">{t('pdf_asesoria', 'Asesoría Nutricional y Deportiva Especializada')}</p>
             </div>
             <div className="text-right">
-              <p className="font-black text-2xl text-slate-800 uppercase tracking-tight">{patient.nombre || 'Expediente'}</p>
-              <p className="text-[10px] text-slate-500 font-bold uppercase">Consulta: {formatoFechaLegible(fechaConsultaActual)}</p>
+              <p className="font-black text-2xl text-slate-800 uppercase tracking-tight">{patient.nombre || t('pdf_expediente', 'Expediente')}</p>
+              <p className="text-[10px] text-slate-500 font-bold uppercase">{t('pdf_consulta', 'Consulta:')} {formatoFechaLegible(fechaConsultaActual)}</p>
               {tieneCita && (
                 <p className="text-[10px] text-purple-600 font-black mt-1 uppercase bg-purple-50 px-2 py-0.5 rounded-lg inline-block">
-                  PRÓXIMA CITA: {extras.agendaDate} {extras.agendaTime ? `@ ${extras.agendaTime}` : ''}
+                  {t('pdf_proxima_cita', 'PRÓXIMA CITA:')} {extras.agendaDate} {extras.agendaTime ? `@ ${extras.agendaTime}` : ''}
                 </p>
               )}
             </div>
@@ -5656,26 +5705,26 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
 
           {/* 1. DATOS GENERALES Y CLÍNICOS */}
           <section className="break-inside-avoid h-auto">
-            <h2 className="text-[11px] font-black text-white bg-slate-800 px-3 py-1 inline-block uppercase tracking-widest mb-3">1. Datos Generales y Antecedentes</h2>
+            <h2 className="text-[11px] font-black text-white bg-slate-800 px-3 py-1 inline-block uppercase tracking-widest mb-3">{t('pdf_s1_titulo', '1. Datos Generales y Antecedentes')}</h2>
             <div className="grid grid-cols-5 gap-4 mb-4">
               <div className="border-l-2 border-emerald-500 pl-2">
-                <span className="text-[8px] font-bold text-gray-400 uppercase block">Edad</span>
-                <span className="text-xs font-black">{patient.edad === '' || patient.edad === null ? '—' : `${patient.edad} años`}</span>
+                <span className="text-[9px] font-bold text-gray-400 uppercase block">{t('pdf_edad', 'Edad')}</span>
+                <span className="text-xs font-black">{patient.edad === '' || patient.edad === null ? '—' : `${patient.edad} ${t('pdf_anios', 'años')}`}</span>
               </div>
               <div className="border-l-2 border-emerald-500 pl-2">
-                <span className="text-[8px] font-bold text-gray-400 uppercase block">Género</span>
+                <span className="text-[9px] font-bold text-gray-400 uppercase block">{t('pdf_genero', 'Género')}</span>
                 <span className="text-xs font-black">{patient.genero || '—'}</span>
               </div>
               <div className="border-l-2 border-emerald-500 pl-2">
-                <span className="text-[8px] font-bold text-gray-400 uppercase block">Peso</span>
+                <span className="text-[9px] font-bold text-gray-400 uppercase block">{t('pdf_peso', 'Peso')}</span>
                 <span className="text-xs font-black">{patient.peso === '' || patient.peso === null ? '—' : `${patient.peso} kg`}</span>
               </div>
               <div className="border-l-2 border-emerald-500 pl-2">
-                <span className="text-[8px] font-bold text-gray-400 uppercase block">Talla</span>
+                <span className="text-[9px] font-bold text-gray-400 uppercase block">{t('pdf_talla', 'Talla')}</span>
                 <span className="text-xs font-black">{patient.talla === '' || patient.talla === null ? '—' : `${patient.talla} cm`}</span>
               </div>
               <div className="border-l-2 border-blue-500 pl-2">
-                <span className="text-[8px] font-bold text-blue-400 uppercase block">Peso Meta</span>
+                <span className="text-[9px] font-bold text-blue-400 uppercase block">{t('pdf_peso_meta', 'Peso Meta')}</span>
                 <span className="text-xs font-black text-blue-700">{extras.pesoMeta || '--'} kg</span>
               </div>
             </div>
@@ -5683,13 +5732,13 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {patient.motivoConsulta && (
                 <div className="bg-gray-50 p-4 rounded-2xl border border-gray-100 h-auto font-medium">
-                  <p className="font-bold text-emerald-800 mb-1 uppercase text-[9px]">Notas Clínicas:</p>
+                  <p className="font-bold text-emerald-800 mb-1 uppercase text-[9px]">{t('pdf_notas_clinicas', 'Notas Clínicas:')}</p>
                   <p className="text-[11px] text-gray-700 leading-relaxed italic">"{patient.motivoConsulta}"</p>
                 </div>
               )}
               {tieneSuplementos && (
                 <div className="bg-blue-50 p-4 rounded-2xl border border-blue-100 h-auto">
-                  <p className="font-bold text-blue-800 mb-1 uppercase text-[9px] flex items-center"><Zap size={12} className="mr-1" /> Plan de Suplementación:</p>
+                  <p className="font-bold text-blue-800 mb-1 uppercase text-[9px] flex items-center"><Zap size={12} className="mr-1" /> {t('pdf_suplementacion', 'Plan de Suplementación:')}</p>
                   <div className="text-[11px] text-gray-700 whitespace-pre-wrap leading-relaxed font-medium">{patient.suplementos}</div>
                 </div>
               )}
@@ -5698,71 +5747,71 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
 
           {/* 2. COMPOSICIÓN E ISAK */}
           <section className="break-inside-avoid h-auto">
-            <h2 className="text-[11px] font-black text-white bg-slate-800 px-3 py-1 inline-block uppercase tracking-widest mb-3">2. Composición e Indicadores ISAK</h2>
+            <h2 className="text-[11px] font-black text-white bg-slate-800 px-3 py-1 inline-block uppercase tracking-widest mb-3">{t('pdf_s2_titulo', '2. Composición e Indicadores ISAK')}</h2>
             <div className="grid grid-cols-3 gap-4 h-auto">
               <div className="bg-emerald-600 p-4 rounded-3xl text-white flex flex-col justify-center items-center shadow-md">
-                <span className="text-[9px] font-bold opacity-80 uppercase block">Grasa Corporal</span>
-                <p className="text-4xl font-black">{bodyComp?.valida ? `${bodyComp.siriFat.toFixed(1)}%` : 'Sin capturar'}</p>
-                <p className="text-[9px] mt-1 font-bold bg-white/20 px-2 py-0.5 rounded-full uppercase">Masa Magra: {bodyComp?.valida ? `${bodyComp.leanMass.toFixed(1)}kg` : 'sin capturar'}</p>
+                <span className="text-[11px] font-bold opacity-80 uppercase block">{t('pdf_grasa', 'Grasa Corporal')}</span>
+                <p className="text-4xl font-black">{bodyComp?.valida ? `${bodyComp.siriFat.toFixed(1)}%` : t('pdf_sin_capturar', 'Sin capturar')}</p>
+                <p className="text-[9px] mt-1 font-bold bg-white/20 px-2 py-0.5 rounded-full uppercase">{t('pdf_masa_magra', 'Masa Magra:')} {bodyComp?.valida ? `${bodyComp.leanMass.toFixed(1)}kg` : t('pdf_sin_capturar_min', 'sin capturar')}</p>
               </div>
               <div className="bg-slate-100 p-4 rounded-3xl border border-slate-200 flex flex-col justify-center items-center">
-                <span className="text-[9px] font-bold text-slate-400 uppercase block">IMC (Estado)</span>
+                <span className="text-[11px] font-bold text-slate-400 uppercase block">{t('pdf_imc_estado', 'IMC (Estado)')}</span>
                 <p className="text-xl font-black text-slate-800">{imc} <small className="text-[10px]">kg/m²</small></p>
 
                 {/* REEMPLAZO BLINDADO: Filtro inteligente para atletas */}
                 <p className="text-[10px] font-bold text-emerald-600 uppercase mt-1 text-center">
                   {esAtletico
-                    ? "ATLÉTICO (ALTA MASA MAGRA)"
+                    ? t('pdf_atletico', 'ATLÉTICO (ALTA MASA MAGRA)')
                     : imcClass}
                 </p>
 
               </div>
               <div className="bg-purple-600 p-4 rounded-3xl text-white flex flex-col justify-center items-center shadow-md">
-                <span className="text-[9px] font-bold opacity-80 uppercase block">Somatotipo</span>
+                <span className="text-[11px] font-bold opacity-80 uppercase block">{t('pdf_somatotipo', 'Somatotipo')}</span>
                 <div className="flex space-x-3 text-center">
-                  <div><p className="text-[7px] font-bold">ENDO</p><p className="text-lg font-black">{somatotypeData?.endomorphy?.toFixed(1) || 0}</p></div>
-                  <div><p className="text-[7px] font-bold">MESO</p><p className="text-lg font-black">{somatotypeData?.mesomorphy?.toFixed(1) || 0}</p></div>
-                  <div><p className="text-[7px] font-bold">ECTO</p><p className="text-lg font-black">{somatotypeData?.ectomorphy?.toFixed(1) || 0}</p></div>
+                  <div><p className="text-[8px] font-bold">ENDO</p><p className="text-lg font-black">{somatotypeData?.endomorphy?.toFixed(1) || 0}</p></div>
+                  <div><p className="text-[8px] font-bold">MESO</p><p className="text-lg font-black">{somatotypeData?.mesomorphy?.toFixed(1) || 0}</p></div>
+                  <div><p className="text-[8px] font-bold">ECTO</p><p className="text-lg font-black">{somatotypeData?.ectomorphy?.toFixed(1) || 0}</p></div>
                 </div>
               </div>
             </div>
 
             {/* TABLA DETALLADA DE MEDIDAS (NUEVO) */}
             <div className="mt-4 bg-slate-50 rounded-2xl border border-slate-200 p-4">
-              <h3 className="text-[9px] font-black text-slate-700 uppercase tracking-widest border-b border-slate-200 pb-1 mb-2">Registro de Medidas Antropométricas</h3>
-              <div className="grid grid-cols-3 gap-4 text-[9px]">
+              <h3 className="text-[10px] font-black text-slate-700 uppercase tracking-widest border-b border-slate-200 pb-1 mb-2">{t('pdf_medidas_titulo', 'Registro de Medidas Antropométricas')}</h3>
+              <div className="grid grid-cols-3 gap-4 text-[10px]">
                 {/* Pliegues */}
                 <div>
-                  <p className="font-bold text-emerald-700 mb-1">PLIEGUES (mm)</p>
+                  <p className="font-bold text-emerald-700 mb-1">{t('pdf_pliegues', 'PLIEGUES (mm)')}</p>
                   <ul className="text-slate-600 space-y-0.5">
-                    {antropo?.pliegueTri ? <li>Tricipital: <b>{antropo.pliegueTri}</b></li> : null}
-                    {antropo?.pliegueSub ? <li>Subescapular: <b>{antropo.pliegueSub}</b></li> : null}
-                    {antropo?.pliegueSupra ? <li>Suprailíaco: <b>{antropo.pliegueSupra}</b></li> : null}
-                    {antropo?.pliegueBici ? <li>Bicipital: <b>{antropo.pliegueBici}</b></li> : null}
-                    {antropo?.pliegueSupraespinal ? <li>Supraespinal: <b>{antropo.pliegueSupraespinal}</b></li> : null}
-                    {antropo?.pliegueAbdominal ? <li>Abdominal: <b>{antropo.pliegueAbdominal}</b></li> : null}
-                    {antropo?.pliegueMuslo ? <li>Muslo: <b>{antropo.pliegueMuslo}</b></li> : null}
-                    {antropo?.plieguePantorrilla ? <li>Pantorrilla: <b>{antropo.plieguePantorrilla}</b></li> : null}
+                    {antropo?.pliegueTri ? <li>{t('pdf_tricipital', 'Tricipital')}: <b>{antropo.pliegueTri}</b></li> : null}
+                    {antropo?.pliegueSub ? <li>{t('pdf_subescapular', 'Subescapular')}: <b>{antropo.pliegueSub}</b></li> : null}
+                    {antropo?.pliegueSupra ? <li>{t('pdf_suprailíaco', 'Suprailíaco')}: <b>{antropo.pliegueSupra}</b></li> : null}
+                    {antropo?.pliegueBici ? <li>{t('pdf_bicipital', 'Bicipital')}: <b>{antropo.pliegueBici}</b></li> : null}
+                    {antropo?.pliegueSupraespinal ? <li>{t('pdf_supraespinal', 'Supraespinal')}: <b>{antropo.pliegueSupraespinal}</b></li> : null}
+                    {antropo?.pliegueAbdominal ? <li>{t('pdf_abdominal', 'Abdominal')}: <b>{antropo.pliegueAbdominal}</b></li> : null}
+                    {antropo?.pliegueMuslo ? <li>{t('pdf_muslo', 'Muslo')}: <b>{antropo.pliegueMuslo}</b></li> : null}
+                    {antropo?.plieguePantorrilla ? <li>{t('pdf_pantorrilla', 'Pantorrilla')}: <b>{antropo.plieguePantorrilla}</b></li> : null}
                   </ul>
                 </div>
                 {/* Circunferencias */}
                 <div>
-                  <p className="font-bold text-blue-700 mb-1">CIRCUNFERENCIAS (cm)</p>
+                  <p className="font-bold text-blue-700 mb-1">{t('pdf_circunferencias', 'CIRCUNFERENCIAS (cm)')}</p>
                   <ul className="text-slate-600 space-y-0.5">
-                    {antropo?.circCintura ? <li>Cintura: <b>{antropo.circCintura}</b></li> : null}
-                    {antropo?.circCadera ? <li>Cadera: <b>{antropo.circCadera}</b></li> : null}
-                    {antropo?.circBrazo ? <li>Brazo Relajado: <b>{antropo.circBrazo}</b></li> : null}
-                    {antropo?.circBrazoFlex ? <li>Brazo Flexionado: <b>{antropo.circBrazoFlex}</b></li> : null}
-                    {antropo?.circPantorrilla ? <li>Pantorrilla: <b>{antropo.circPantorrilla}</b></li> : null}
+                    {antropo?.circCintura ? <li>{t('pdf_cintura', 'Cintura')}: <b>{antropo.circCintura}</b></li> : null}
+                    {antropo?.circCadera ? <li>{t('pdf_cadera', 'Cadera')}: <b>{antropo.circCadera}</b></li> : null}
+                    {antropo?.circBrazo ? <li>{t('pdf_brazo_relajado', 'Brazo Relajado')}: <b>{antropo.circBrazo}</b></li> : null}
+                    {antropo?.circBrazoFlex ? <li>{t('pdf_brazo_flex', 'Brazo Flexionado')}: <b>{antropo.circBrazoFlex}</b></li> : null}
+                    {antropo?.circPantorrilla ? <li>{t('pdf_pantorrilla', 'Pantorrilla')}: <b>{antropo.circPantorrilla}</b></li> : null}
                   </ul>
                 </div>
                 {/* Diámetros */}
                 <div>
-                  <p className="font-bold text-purple-700 mb-1">DIÁMETROS (cm)</p>
+                  <p className="font-bold text-purple-700 mb-1">{t('pdf_diametros', 'DIÁMETROS (cm)')}</p>
                   <ul className="text-slate-600 space-y-0.5">
-                    {antropo?.diamMuneca ? <li>Muñeca: <b>{antropo.diamMuneca}</b></li> : null}
-                    {antropo?.diamHumero ? <li>Húmero: <b>{antropo.diamHumero}</b></li> : null}
-                    {antropo?.diamFemur ? <li>Fémur: <b>{antropo.diamFemur}</b></li> : null}
+                    {antropo?.diamMuneca ? <li>{t('pdf_muneca', 'Muñeca')}: <b>{antropo.diamMuneca}</b></li> : null}
+                    {antropo?.diamHumero ? <li>{t('pdf_humero', 'Húmero')}: <b>{antropo.diamHumero}</b></li> : null}
+                    {antropo?.diamFemur ? <li>{t('pdf_femur', 'Fémur')}: <b>{antropo.diamFemur}</b></li> : null}
                   </ul>
                 </div>
               </div>
@@ -5772,23 +5821,23 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
           {/* 3. ALIMENTACIÓN (Elasticidad Total) */}
           {(tieneMenuA || tieneMenuB || tieneNotas) && (
             <section className="h-auto">
-              <h2 className="text-[11px] font-black text-white bg-slate-800 px-3 py-1 inline-block uppercase tracking-widest mb-3">3. Guía de Alimentación Diaria</h2>
+              <h2 className="text-[11px] font-black text-white bg-slate-800 px-3 py-1 inline-block uppercase tracking-widest mb-3">{t('pdf_s3_titulo', '3. Guía de Alimentación Diaria')}</h2>
               <div className="space-y-4">
                 {tieneMenuA && (
                   <div className="p-6 bg-white border-2 border-emerald-100 rounded-[2.5rem] shadow-sm relative h-auto">
-                    <div className="absolute top-0 right-10 p-2 bg-emerald-500 text-white font-black text-[9px] rounded-b-xl uppercase tracking-widest">Opción Principal</div>
+                    <div className="absolute top-0 right-10 p-2 bg-emerald-500 text-white font-black text-[9px] rounded-b-xl uppercase tracking-widest">{t('pdf_opcion_principal', 'Opción Principal')}</div>
                     <div className="text-[12px] leading-relaxed text-slate-800 whitespace-pre-wrap font-medium">{menuText}</div>
                   </div>
                 )}
                 {tieneMenuB && (
                   <div className="p-6 bg-white border-2 border-teal-100 rounded-[2.5rem] shadow-sm relative h-auto">
-                    <div className="absolute top-0 right-10 p-2 bg-teal-500 text-white font-black text-[9px] rounded-b-xl uppercase tracking-widest">Opción Sugerida</div>
+                    <div className="absolute top-0 right-10 p-2 bg-teal-500 text-white font-black text-[9px] rounded-b-xl uppercase tracking-widest">{t('pdf_opcion_sugerida', 'Opción Sugerida')}</div>
                     <div className="text-[12px] leading-relaxed text-slate-800 whitespace-pre-wrap font-medium">{menuText2}</div>
                   </div>
                 )}
                 {tieneNotas && (
                   <div className="p-4 bg-amber-50 rounded-2xl border border-amber-100 h-auto">
-                    <p className="text-[9px] font-black text-amber-700 mb-1 uppercase tracking-widest">Notas Especiales:</p>
+                    <p className="text-[9px] font-black text-amber-700 mb-1 uppercase tracking-widest">{t('pdf_notas_especiales', 'Notas Especiales:')}</p>
                     <div className="text-[11px] text-gray-700 whitespace-pre-wrap font-medium italic">{notesText}</div>
                   </div>
                 )}
@@ -5799,22 +5848,22 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
           {/* 4. PLUS: LABORATORIOS Y COMPRAS */}
           {(tieneLabs || tieneSuper) && (
             <section className="h-auto break-inside-avoid">
-              <h2 className="text-[11px] font-black text-white bg-slate-800 px-3 py-1 inline-block uppercase tracking-widest mb-3">4. Laboratorios y Complementos</h2>
+              <h2 className="text-[11px] font-black text-white bg-slate-800 px-3 py-1 inline-block uppercase tracking-widest mb-3">{t('pdf_s4_titulo', '4. Laboratorios y Complementos')}</h2>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {tieneLabs && (
                   <div className="p-4 bg-red-50 border border-red-100 rounded-3xl">
-                    <p className="font-black text-red-700 mb-2 uppercase text-[9px] flex items-center"><TestTube size={14} className="mr-2" /> Marcadores en Sangre</p>
+                    <p className="font-black text-red-700 mb-2 uppercase text-[9px] flex items-center"><TestTube size={14} className="mr-2" /> {t('pdf_marcadores', 'Marcadores en Sangre')}</p>
                     <div className="grid grid-cols-3 gap-2 mb-3">
-                      <div className="bg-white p-2 rounded-xl text-center border border-red-50 shadow-sm"><p className="text-[7px] font-bold text-gray-400 uppercase">Glucosa</p><p className="text-xs font-black text-red-600">{extras.labs?.glucosa || '--'} <small className="text-[7px]">mg/dL</small></p></div>
-                      <div className="bg-white p-2 rounded-xl text-center border border-red-50 shadow-sm"><p className="text-[7px] font-bold text-gray-400 uppercase">Colest.</p><p className="text-xs font-black text-red-600">{extras.labs?.colesterol || '--'} <small className="text-[7px]">mg/dL</small></p></div>
-                      <div className="bg-white p-2 rounded-xl text-center border border-red-50 shadow-sm"><p className="text-[7px] font-bold text-gray-400 uppercase">Triglic.</p><p className="text-xs font-black text-red-600">{extras.labs?.trigliceridos || '--'} <small className="text-[7px]">mg/dL</small></p></div>
+                      <div className="bg-white p-2 rounded-xl text-center border border-red-50 shadow-sm"><p className="text-[8px] font-bold text-gray-400 uppercase">{t('pdf_glucosa', 'Glucosa')}</p><p className="text-xs font-black text-red-600">{extras.labs?.glucosa || '--'} <small className="text-[7px]">mg/dL</small></p></div>
+                      <div className="bg-white p-2 rounded-xl text-center border border-red-50 shadow-sm"><p className="text-[8px] font-bold text-gray-400 uppercase">{t('pdf_colesterol', 'Colest.')}</p><p className="text-xs font-black text-red-600">{extras.labs?.colesterol || '--'} <small className="text-[7px]">mg/dL</small></p></div>
+                      <div className="bg-white p-2 rounded-xl text-center border border-red-50 shadow-sm"><p className="text-[8px] font-bold text-gray-400 uppercase">{t('pdf_trigliceridos', 'Triglic.')}</p><p className="text-xs font-black text-red-600">{extras.labs?.trigliceridos || '--'} <small className="text-[7px]">mg/dL</small></p></div>
                     </div>
                     {extras.labsFeedback && <p className="text-[10px] text-gray-800 font-bold bg-white/50 p-2 rounded-xl italic leading-tight">{extras.labsFeedback}</p>}
                   </div>
                 )}
                 {tieneSuper && (
                   <div className="bg-slate-50 p-5 rounded-3xl border border-slate-200 h-auto">
-                    <p className="font-black text-slate-800 mb-3 uppercase text-[9px] border-b pb-1">Lista de Súper Inteligente:</p>
+                    <p className="font-black text-slate-800 mb-3 uppercase text-[9px] border-b pb-1">{t('pdf_lista_super', 'Lista de Súper Inteligente:')}</p>
                     <div className="text-[10px] text-slate-600 whitespace-pre-wrap leading-tight font-medium">{groceryListText}</div>
                   </div>
                 )}
@@ -5825,9 +5874,9 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
           {/* 5. ENTRENAMIENTO */}
           {tieneRutina && (
             <section className="h-auto">
-              <h2 className="text-[11px] font-black text-white bg-slate-800 px-3 py-1 inline-block uppercase tracking-widest mb-3">5. Programación de Entrenamiento</h2>
+              <h2 className="text-[11px] font-black text-white bg-slate-800 px-3 py-1 inline-block uppercase tracking-widest mb-3">{t('pdf_s5_titulo', '5. Programación de Entrenamiento')}</h2>
               <div className="p-6 bg-slate-900 text-white rounded-[2rem] border border-slate-800 shadow-xl h-auto">
-                <p className="font-black text-emerald-400 mb-3 uppercase text-[9px] flex items-center tracking-widest"><Dumbbell size={14} className="mr-2" /> Plan Sugerido:</p>
+                <p className="font-black text-emerald-400 mb-3 uppercase text-[9px] flex items-center tracking-widest"><Dumbbell size={14} className="mr-2" /> {t('pdf_plan_sugerido', 'Plan Sugerido:')}</p>
                 <div className="text-[11px] leading-relaxed text-slate-300 whitespace-pre-wrap font-mono font-medium">{extras.workoutRoutine}</div>
               </div>
             </section>
@@ -5838,11 +5887,11 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
             <div className="flex justify-between items-end">
               <div className="text-left">
                 <p className="text-[11px] font-black text-slate-800 uppercase tracking-widest">{professionalName}</p>
-                <p className="text-[9px] text-gray-400 font-bold uppercase tracking-tighter">Nutriólogo Clínico • {location}</p>
+                <p className="text-[9px] text-gray-400 font-bold uppercase tracking-tighter">{t('pdf_nutriologo', 'Nutriólogo Clínico')} • {location}</p>
               </div>
               <div className="text-right">
                 <p className="text-[10px] font-black text-emerald-600 tracking-tighter">NUTRI HEALTH V2.0 PRO</p>
-                <p className="text-[8px] text-gray-300 font-bold uppercase">Expediente Clínico Certificado</p>
+                <p className="text-[8px] text-gray-300 font-bold uppercase">{t('pdf_expediente_cert', 'Expediente Clínico Certificado')}</p>
               </div>
             </div>
           </div>
@@ -5969,6 +6018,19 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
           </nav>
 
           <div className="p-3 border-t border-emerald-700/50 space-y-2 overflow-y-auto max-h-64">
+            {/* Ronda 6 (punto 12): acceso rápido a idioma y tema SIN ir
+                a Ajustes — los mismos controles de la configuración,
+                en el pie del menú lateral. */}
+            <div className="flex items-center gap-2">
+              <div className="flex flex-1 bg-emerald-900/60 p-1 rounded-lg border border-emerald-600/40" role="group" aria-label={t('aj_idioma', 'Idioma')}>
+                <button type="button" onClick={() => { setIdioma('es'); subirAjustesNube({ ...ajustesActuales(), idioma: 'es' }); }} className={`flex-1 py-1 rounded-md text-[11px] font-black transition-all ${idioma === 'es' ? 'bg-white text-emerald-800 shadow' : 'text-emerald-200'}`}>ES</button>
+                <button type="button" onClick={() => { setIdioma('en'); subirAjustesNube({ ...ajustesActuales(), idioma: 'en' }); }} className={`flex-1 py-1 rounded-md text-[11px] font-black transition-all ${idioma === 'en' ? 'bg-white text-emerald-800 shadow' : 'text-emerald-200'}`}>EN</button>
+              </div>
+              <div className="flex flex-1 bg-emerald-900/60 p-1 rounded-lg border border-emerald-600/40" role="group" aria-label={t('aj_tema', 'Tema')}>
+                <button type="button" onClick={() => { setTemaOscuro(false); subirAjustesNube({ ...ajustesActuales(), temaOscuro: false }); }} className={`flex-1 py-1 rounded-md text-[11px] font-black transition-all ${!temaOscuro ? 'bg-white text-emerald-800 shadow' : 'text-emerald-200'}`}>{t('aj_tema_claro', 'Claro')}</button>
+                <button type="button" onClick={() => { setTemaOscuro(true); subirAjustesNube({ ...ajustesActuales(), temaOscuro: true }); }} className={`flex-1 py-1 rounded-md text-[11px] font-black transition-all flex items-center justify-center gap-1 ${temaOscuro ? 'bg-slate-800 text-white shadow' : 'text-emerald-200'}`}><Moon className="w-3 h-3" /> {t('aj_tema_oscuro', 'Oscuro')}</button>
+              </div>
+            </div>
             <div className="grid grid-cols-3 gap-2">
               <button onClick={() => { setShowHelpModal(true); setHelpView('selection'); setIsMobileMenuOpen(false); }} title={t('titulo_ayuda_guias', 'Ayuda y Guías')} className="flex flex-col items-center justify-center p-2 bg-emerald-800 hover:bg-emerald-700 border border-emerald-600/50 rounded-lg transition-colors text-[10px] font-medium text-emerald-100">
                 <ShieldQuestion className="w-4 h-4 mb-1 text-emerald-300" fill="rgba(16, 185, 129, 0.2)" /> {t('ui_ayuda', 'Ayuda')}
@@ -7662,6 +7724,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
 
                 {/* --- ÍNDICE PRINCIPAL --- */}
                 {helpView === 'selection' && (
+                  <>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-6 animate-in zoom-in-95 duration-300">
                     <button onClick={() => setHelpView('quick')} className="group p-8 border-2 border-emerald-50 bg-emerald-50/20 rounded-[2rem] hover:border-emerald-500 hover:bg-white transition-all shadow-sm text-left">
                       <Zap className="w-12 h-12 text-emerald-500 mb-4 group-hover:scale-110 transition-transform" />
@@ -7686,6 +7749,23 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                         contenido de desarrollador (despliegue, Sheets y
                         código Apps Script), no ayuda para el usuario. */}
                   </div>
+
+                  {/* Ronda 6 (punto 1): canal de soporte visible también
+                      en la Ayuda — el manual no resuelve todo, y el
+                      usuario tiene a dónde escribir sin salir de la app. */}
+                  <div className="mt-6 p-6 bg-emerald-800 rounded-[2rem] text-white flex flex-col sm:flex-row items-center gap-4 shadow-sm">
+                    <div className="w-12 h-12 rounded-2xl bg-white/10 flex items-center justify-center shrink-0">
+                      <Mail className="w-6 h-6 text-emerald-300" />
+                    </div>
+                    <div className="text-center sm:text-left">
+                      <h4 className="font-black uppercase tracking-tight">{t('soporte_titulo', '¿Necesitas ayuda?')}</h4>
+                      <p className="text-sm text-emerald-100 font-medium leading-relaxed">
+                        {t('soporte_texto', 'Escríbenos y te ayudamos con tu cuenta, tu plan o cualquier duda de la plataforma:')}{' '}
+                        <a href={SOPORTE_MAILTO} className="font-bold text-white underline underline-offset-2">{SOPORTE_EMAIL}</a>
+                      </p>
+                    </div>
+                  </div>
+                  </>
                 )}
 
                 {/* --- 1. FUNDAMENTOS CLÍNICOS PARA EL PRINCIPIANTE --- */}
@@ -8332,9 +8412,16 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
               {expandedTool === 'labs' && (
                 <div className="p-3 border-t border-gray-100 bg-red-50/30 text-xs space-y-2">
                   <div className="mb-3 flex gap-2">
-                    <label className="flex-1 py-2 bg-red-100 text-red-700 rounded-md font-bold text-center cursor-pointer hover:bg-red-200 transition-colors text-xs flex justify-center items-center shadow-sm">
-                      {isScanningOCR ? <Loader2 className="w-3 h-3 animate-spin mr-1.5" /> : <Scan className="w-3 h-3 mr-1.5" />}
-                      {isScanningOCR ? t('labs_escaneando', 'Escaneando...') : t('labs_subir', 'Subir PDF/Foto')}
+                    <label className="flex-1 py-2 bg-red-100 text-red-700 rounded-md font-bold text-center cursor-pointer hover:bg-red-200 transition-colors text-xs flex flex-col justify-center items-center shadow-sm gap-0.5">
+                      <span className="flex items-center">
+                        {isScanningOCR ? <Loader2 className="w-3 h-3 animate-spin mr-1.5" /> : <Scan className="w-3 h-3 mr-1.5" />}
+                        {isScanningOCR ? t('labs_escaneando', 'Escaneando...') : t('labs_subir', 'Subir PDF/Foto')}
+                      </span>
+                      {/* Ronda 6 (punto 10): el OCR también avisa antes
+                          del toque que necesita internet. */}
+                      <span className="flex items-center gap-1 text-[10px] font-bold opacity-80">
+                        <WifiOff className="w-3 h-3" /> {t('ia_requiere_internet', 'Requiere internet')}
+                      </span>
                       <input type="file" accept="image/*,.pdf" className="hidden" onChange={handleFileUploadOCR} disabled={isScanningOCR} />
                     </label>
                   </div>
@@ -8356,8 +8443,11 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                     <label className="text-[10px] font-bold text-gray-500">{t('labs_otras', 'Otras notas')}</label>
                     <textarea placeholder={t('labs_ph', 'Valores adicionales...')} value={extras.labs.notas} onChange={(e) => handleExtrasChange('notas', e.target.value, true)} className="mt-1 p-2 border rounded shadow-inner w-full resize-none h-16 bg-white"></textarea>
                   </div>
-                  <button onClick={handleAnalyzeLabsAI} disabled={isAnalyzingLabs} className="w-full py-2 bg-red-600 text-white font-bold rounded border hover:bg-red-700 flex justify-center items-center transition-colors shadow-sm mt-2">
-                    {isAnalyzingLabs ? <Loader2 className="w-3 h-3 animate-spin mr-1.5" /> : <Sparkles className="w-3 h-3 mr-1.5" />} {t('labs_asistente', 'Asistente IA')}
+                  <button onClick={handleAnalyzeLabsAI} disabled={isAnalyzingLabs} className="w-full py-2 bg-red-600 text-white font-bold rounded border hover:bg-red-700 flex flex-col justify-center items-center transition-colors shadow-sm mt-2 gap-0.5">
+                    <span className="flex items-center">{isAnalyzingLabs ? <Loader2 className="w-3 h-3 animate-spin mr-1.5" /> : <Sparkles className="w-3 h-3 mr-1.5" />} {t('labs_asistente', 'Asistente IA')}</span>
+                    <span className="flex items-center gap-1 text-[10px] font-bold opacity-85">
+                      <WifiOff className="w-3 h-3" /> {t('ia_requiere_internet', 'Requiere internet')}
+                    </span>
                   </button>
                   {extras.labsFeedback && (
                     <div className="mt-3 p-3 bg-white border border-red-100 rounded-lg text-gray-800 shadow-sm leading-relaxed border-l-2 border-l-red-500">
@@ -8647,6 +8737,25 @@ export default function App() {
   const [authView, setAuthView] = useState('landing');
   const [authMode, setAuthMode] = useState('login'); // modo inicial del acceso: 'login' | 'register'
   const [checkingSession, setCheckingSession] = useState(true);
+
+  // Ronda 6 (punto 9): sin sesión, la portada y el acceso respetan el
+  // tema GUARDADO en este dispositivo (la preferencia por cuenta que la
+  // app guarda como nutri_tema_<userId>): si alguna cuenta de este
+  // aparato quedó en oscuro, las pantallas públicas se muestran en
+  // oscuro y no hay salto visual al entrar o salir. Un visitante que
+  // nunca ha entrado no tiene preferencia guardada y ve el tema claro.
+  // Con sesión manda el efecto de MainApp (tema de la cuenta activa).
+  useEffect(() => {
+    if (sessionUser) return;
+    let oscuro = false;
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && k.startsWith('nutri_tema_') && localStorage.getItem(k) === 'oscuro') { oscuro = true; break; }
+      }
+    } catch (e) { /* sin almacenamiento: tema claro */ }
+    document.documentElement.classList.toggle('dark', oscuro);
+  }, [sessionUser, authView]);
 
   // Si ya existe una sesión viva de Supabase, el usuario entra directo a la app.
   // Si viene de un correo de recuperación (type=recovery), NO se entra directo:
