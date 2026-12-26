@@ -6070,9 +6070,20 @@ function MainApp({ externoEmail, userId, onLogout }) {
     // «Sin capturar», igual que la grasa de Siri, y la sección no se
     // titula «Indicadores ISAK» cuando el ISAK no se usó. Es el espejo
     // de la bandera `bodyComp.valida`.
+    // Ronda 12 (punto 3) + recorrido real de la ronda 13: la puerta pide
+    // TODOS los insumos que la fórmula de Heath-Carter realmente usa
+    // (diámetros de húmero y fémur, circunferencias de brazo relajado y
+    // pantorrilla, y los pliegues supraespinal y de pantorrilla). Sin
+    // cualquiera de ellos, algún componente sale de un cero —la
+    // mesomorfia caía a su piso 0.1 sin la circunferencia de brazo— y el
+    // documento lo presentaría como medido: por eso la tarjeta dice
+    // «Sin capturar» hasta que el juego está completo.
     const somatoValido = parseFloat(antropo?.diamHumero) > 0
+      && parseFloat(antropo?.diamFemur) > 0
+      && parseFloat(antropo?.circBrazo) > 0
       && parseFloat(antropo?.circPantorrilla) > 0
-      && parseFloat(antropo?.pliegueSupraespinal) > 0;
+      && parseFloat(antropo?.pliegueSupraespinal) > 0
+      && parseFloat(antropo?.plieguePantorrilla) > 0;
 
     // Lógica de validación de contenido (Elasticidad)
     const tieneCita = extras.agendaDate && extras.agendaDate.trim() !== "";
