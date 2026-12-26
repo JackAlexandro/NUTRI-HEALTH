@@ -4,7 +4,7 @@ import {
   ClipboardList, Ruler, Calculator, Utensils, TrendingUp, Sparkles,
   Check, MonitorSmartphone, ShieldCheck, Zap, ArrowRight, HeartPulse, Mail
 } from 'lucide-react';
-import { SOPORTE_EMAIL, SOPORTE_MAILTO } from './soporte';
+import { SOPORTE_EMAIL, SOPORTE_MAILTO, SOPORTE_PLAZO_TEXTO } from './soporte';
 
 // ============================================================================
 // PORTADA PÚBLICA DE NUTRI HEALTH
@@ -374,6 +374,7 @@ export default function Landing({ onLogin, onRegister }) {
           <Mail size={15} className="inline-block mr-1.5 -mt-0.5 text-emerald-400" />
           {t('soporte_titulo', '¿Necesitas ayuda?')} {t('soporte_texto', 'Escríbenos y te ayudamos con tu cuenta, tu plan o cualquier duda de la plataforma:')}{' '}
           <a href={SOPORTE_MAILTO} className="text-white underline underline-offset-2 hover:text-emerald-300 transition-colors">{SOPORTE_EMAIL}</a>
+          {' · '}{t('soporte_plazo', SOPORTE_PLAZO_TEXTO)}
         </p>
         <p className="text-center text-[11px] font-medium text-emerald-200/50 mt-7 nh-px">
           © {new Date().getFullYear()} {t('land_derechos', 'Nutri Health. Todos los derechos reservados.')}
