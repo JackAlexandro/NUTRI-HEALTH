@@ -9,21 +9,23 @@ import {
   Home, Moon, Wallet
 } from 'lucide-react';
 
-// 1. Asegúrate de que el import esté presente
+// Cliente del motor de IA de Google (Gemini)
 import { GoogleGenerativeAI } from "@google/generative-ai";
+
+// Generador de PDF del documento del paciente (html2canvas + jsPDF)
+import html2pdf from 'html2pdf.js';
 
 import { useTranslation } from 'react-i18next';
 import i18n from './i18n';
 import { SOPORTE_EMAIL, SOPORTE_MAILTO, SOPORTE_PLAZO_TEXTO } from './soporte';
 
-// 1. Asegúrate de que esta línea esté completa y escrita así:
+// Cliente de Supabase: la URL y la llave anónima llegan por variables
+// de entorno (VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY).
 import { createClient } from '@supabase/supabase-js';
 
-// 2. CONFIGURACIÓN DE TUS CREDENCIALES
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
 const supabaseKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
 
-// 3. CREACIÓN DEL CLIENTE (Aquí es donde te marcaba el error)
 export const supabase = createClient(supabaseUrl, supabaseKey);
 
 // Portada pública (landing) para visitantes sin sesión
@@ -56,7 +58,6 @@ const modelIA = {
     const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${geminiApiKey}`;
 
     try {
-      console.log("🤖 Conectando directo al Motor Gemini 2.5 Flash...");
       const response = await fetch(url, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -85,7 +86,6 @@ const modelIA = {
       
       // PLAN B INTEGRADO: Intento de rescate con el modelo Pro genérico
       try {
-        console.log("🔄 Intentando rescate con Gemini Pro Genérico...");
         const backupUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-pro:generateContent?key=${geminiApiKey}`;
         const backupResponse = await fetch(backupUrl, {
           method: "POST",
@@ -733,24 +733,6 @@ const BusinessDashboard = ({ historyData, historialParcial = false }) => {
   );
 };
 
-const InteractiveCalendar = () => {
-  return (
-    <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-200 mt-2">
-      <h3 className="font-bold flex items-center text-gray-800 mb-4"><Calendar className="w-4 h-4 mr-2 text-purple-500" /> Agenda Semanal</h3>
-      <div className="grid grid-cols-7 gap-1 text-center text-[10px]">
-        {['L', 'M', 'M', 'J', 'V', 'S', 'D'].map((day, i) => (
-          <div key={i} className="font-bold text-gray-500 bg-gray-50 py-1 rounded">{day}</div>
-        ))}
-        {Array.from({ length: 28 }).map((_, i) => (
-          <div key={i} className="h-10 border border-gray-100 rounded hover:bg-purple-50 cursor-pointer p-0.5 flex flex-col justify-end">
-            {i === 12 && <div className="bg-purple-500 text-white rounded text-[8px] truncate p-0.5">10:00 Ana</div>}
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-};
-
 // 🌐 CONTEXTO PLAY: dentro de la app Android (TWA de Google Play) no debe
 // mostrarse ningún botón, enlace o flujo hacia el checkout de Mercado Pago.
 // La marca se activa por el referrer android-app:// de la TWA o con el
@@ -1013,15 +995,16 @@ function MuroDePago({ children, accesoReal, correoUsuario, infoAcceso, onReverif
 
 // 👆 HASTA AQUÍ TERMINA EL MURO DE PAGO
 
-// (Tu código actual debe continuar justo aquí abajo así:)
-// function MainApp() {
-//   const [activeTab, setActiveTab] = useState('historia');
-// ...
-
 // --- NUEVO COMPONENTE DE LOGIN CON RECUPERACIÓN DE CONTRASEÑA ---
 const LoginNutriHealth = ({ onComplete, isDarkMode, initialUser, initialMode, onBack }) => {
   const { t, i18n } = useTranslation();
-  const cambiarIdioma = (lng) => i18n.changeLanguage(lng);
+  // Ronda 12 (punto 7): el cambio de idioma de la puerta de entrada se
+  // guarda en el dispositivo, para que la portada y el acceso recuerden
+  // la elección sin necesidad de tener sesión.
+  const cambiarIdioma = (lng) => {
+    i18n.changeLanguage(lng);
+    try { localStorage.setItem('nutri_idioma_dispositivo', lng); } catch (e) { /* sin almacenamiento */ }
+  };
 
   // Agregamos el modo 'reset' para cuando el usuario ya viene del correo
   // initialMode permite abrir directo en 'register' desde la portada pública
@@ -1170,6 +1153,16 @@ const LoginNutriHealth = ({ onComplete, isDarkMode, initialUser, initialMode, on
   return (
     <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-emerald-900/95 overflow-hidden">
       <div className="w-full max-w-sm bg-white rounded-[3rem] shadow-2xl p-6 sm:p-10 relative z-10">
+
+        {/* Ronda 12 (punto 7): idioma ES/EN en la puerta de entrada —
+            el acceso y el registro se pueden leer en inglés sin tener
+            que entrar primero a la app. */}
+        <div className="flex justify-end mb-2">
+          <div className="flex bg-gray-100 p-1 rounded-lg" role="group" aria-label={t('aj_idioma', 'Idioma')}>
+            <button type="button" onClick={() => cambiarIdioma('es')} className={`px-3 py-1 rounded-md text-[11px] font-black transition-all ${i18n.language === 'es' ? 'bg-white text-emerald-800 shadow' : 'text-gray-500'}`}>ES</button>
+            <button type="button" onClick={() => cambiarIdioma('en')} className={`px-3 py-1 rounded-md text-[11px] font-black transition-all ${i18n.language === 'en' ? 'bg-white text-emerald-800 shadow' : 'text-gray-500'}`}>EN</button>
+          </div>
+        </div>
 
         <div className="text-center mb-8">
           <div className="w-16 h-16 bg-emerald-100 rounded-full flex items-center justify-center mx-auto mb-4 text-emerald-600 shadow-inner">
@@ -1452,7 +1445,7 @@ const leerCacheBiblioteca = (userId, legacyKey, defecto) => {
   } catch (e) { return defecto; }
 };
 
-function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que diga userId aquí
+function MainApp({ externoEmail, userId, onLogout }) {
   const { t, i18n } = useTranslation();
   const cambiarIdioma = (lng) => i18n.changeLanguage(lng);
 
@@ -2044,6 +2037,22 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
   const [isPrinting, setIsPrinting] = useState(false);
   const [isGeneratingPDF, setIsGeneratingPDF] = useState(false);
 
+  // Ronda 12 (punto 1): el documento del paciente SIEMPRE sale en su
+  // paleta clara, aunque la app esté en tema oscuro. La vista del
+  // documento usa clases claras que la capa `.dark` repinta; mientras
+  // el documento está en pantalla se retira la clase `dark` de <html>
+  // (así la pantalla, la captura de html2canvas y el papel salen
+  // claros) y al salir se restaura el tema de la cuenta. El bloque
+  // @media print de index.css es el segundo seguro.
+  useEffect(() => {
+    if (!isPrinting) return;
+    const teniaOscuro = document.documentElement.classList.contains('dark');
+    document.documentElement.classList.remove('dark');
+    return () => {
+      if (teniaOscuro) document.documentElement.classList.add('dark');
+    };
+  }, [isPrinting]);
+
   // --- 8. MODALES, NAVEGACIÓN Y CONFIGURACIÓN ---
   // Ronda 4 (punto 4): la app abre en «Inicio», no en el formulario.
   const [activeTab, setActiveTab] = useState('inicio');
@@ -2087,6 +2096,17 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
   // todos. Antes: una sola ventana (el segundo borrado ejecutaba el
   // primero al momento) y cerrar la app en la ventana perdía el borrado.
   const [borradosPendientes, setBorradosPendientes] = useState([]);
+  // Ronda 12 (punto 6): reloj de las ventanas de deshacer — mientras
+  // haya borrados en ventana, un pulso de 250 ms actualiza «ahora»
+  // para que cada barra muestre los segundos que le quedan y su
+  // barra de progreso; sin borrados en ventana no hay pulso.
+  const [ahoraDeshacer, setAhoraDeshacer] = useState(() => Date.now());
+  useEffect(() => {
+    if (borradosPendientes.length === 0) return;
+    setAhoraDeshacer(Date.now());
+    const id = setInterval(() => setAhoraDeshacer(Date.now()), 250);
+    return () => clearInterval(id);
+  }, [borradosPendientes.length]);
   const borradosPendientesRef = useRef([]);
   const borradoTimersRef = useRef({});
   const [showTemplatesModal, setShowTemplatesModal] = useState(false);
@@ -2206,7 +2226,14 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
     try { return !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches); } catch (e) { return false; }
   });
   const [idioma, setIdioma] = useState(() => {
-    try { return localStorage.getItem(`nutri_idioma_${userId}`) || 'es'; } catch (e) { return 'es'; }
+    // Ronda 12 (punto 7): si la cuenta no tiene idioma propio en este
+    // dispositivo, se hereda el que se haya elegido en la puerta de
+    // entrada, para que entrar no cambie el idioma de golpe.
+    try {
+      return localStorage.getItem(`nutri_idioma_${userId}`)
+        || localStorage.getItem('nutri_idioma_dispositivo')
+        || 'es';
+    } catch (e) { return 'es'; }
   });
   const ajustesNubeCargadosRef = useRef(false);
 
@@ -2220,7 +2247,10 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
   }, [temaOscuro, userId]);
 
   useEffect(() => {
-    try { localStorage.setItem(`nutri_idioma_${userId}`, idioma); } catch (e) { /* sin almacenamiento */ }
+    try {
+      localStorage.setItem(`nutri_idioma_${userId}`, idioma);
+      localStorage.setItem('nutri_idioma_dispositivo', idioma);
+    } catch (e) { /* sin almacenamiento */ }
     if (i18n.language !== idioma) i18n.changeLanguage(idioma);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [idioma]);
@@ -2283,7 +2313,6 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
 
     // 🌟 2. VERIFICACIÓN DE ADMINISTRADOR
     if (correoLimpio === adminEmail) {
-      console.log("🔓 Acceso de Administrador Autorizado.");
       setAccesoPermitido(true);
       setHasPlusPlan(true);
       setSuscripcionActiva(true);
@@ -2294,8 +2323,6 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
     }
 
     try {
-      console.log("📡 Consultando suscripción en Supabase para:", correoLimpio);
-
       // 💳 3. VERIFICAR PAGO EN SUPABASE
       const { data, error } = await supabase
         .from('suscripciones')
@@ -2305,9 +2332,6 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
         .order('id', { ascending: false }) // 👈 NUEVO: Ordena del más nuevo al más viejo
         .limit(1)                          // 👈 NUEVO: Toma solo el primero
         .maybeSingle();
-
-      // 👇 ESTE LOG ES TU MEJOR AMIGO AHORITA 👇
-      console.log("🔍 RESULTADO REAL DE SUPABASE:", { data, error });
 
       if (error) {
         console.error("❌ Error en consulta Supabase:", error);
@@ -2321,8 +2345,6 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
       const esPlanPlus = !!data && typeof data.plan_actual === 'string' && data.plan_actual.toLowerCase().includes('plus');
 
       if (suscripcionVigente) {
-        console.log("✅ Suscripción activa encontrada:", data.plan_actual);
-
         setSuscripcionActiva(true);
         setPlanActual(data.plan_actual);
         setAccesoPermitido(true);
@@ -2330,8 +2352,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
         setDiasTrialRestantes('PRO');
         setInfoAcceso({ tipo: esPlanPlus ? 'plus' : 'estandar', fechaVencimiento: data.fecha_vencimiento || null });
       } else {
-        // Si data es null, la consola dirá que no encontró nada
-        console.log("⏳ No se encontró pago en la BD, aplicando lógica de Trial.");
+        // Sin suscripción vigente: aplica la lógica de prueba (trial).
         setSuscripcionActiva(false);
         setPlanActual(null);
 
@@ -2394,7 +2415,6 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
         const diasRestantes = Math.max(0, 14 - diasTranscurridos);
 
         setDiasTrialRestantes(diasRestantes);
-        console.log(`📅 Días usados: ${diasTranscurridos}. ¿Trial válido?: ${esValidoTrial}`);
 
         setAccesoPermitido(esValidoTrial);
         setHasPlusPlan(false); // ⏳ El trial da acceso normal, nunca Plus
@@ -2429,21 +2449,11 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
 
   // --- 🔥 ARRANQUE AUTOMÁTICO CON SENSORES ---
   useEffect(() => {
-    // Esto se verá SÍ O SÍ en la consola apenas cargue la app
-    console.log("📡 INTENTO DE ARRANQUE:", {
-      autenticado: isAuthenticated,
-      email: usuarioEmail,
-      id: userId
-    });
-
     if (isAuthenticated && usuarioEmail && userId) {
-      console.log("✅ CONDICIONES CUMPLIDAS. Entrando...");
       verificarAcceso(usuarioEmail);
       fetchHistory();
     } else {
       console.warn("❌ BLOQUEADO: Falta información para iniciar.");
-      // Si quieres forzar la entrada mientras arreglamos el ID:
-      // verificarAcceso(usuarioEmail || "admin@test.com"); 
     }
   }, [isAuthenticated, usuarioEmail, userId]);
 
@@ -4016,6 +4026,12 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
     setShowPdfConfirm(true);
   };
 
+  // Ronda 12 (punto 2): «Descargar PDF» genera un PDF DE VERDAD con
+  // html2pdf.js importado en el paquete. Antes todo dependía de un
+  // `window.html2pdf` que nunca se cargaba, así que los tres botones
+  // caían siempre a window.print() (en la app de Android ese llamado
+  // puede no hacer nada y el documento nunca llegaba). window.print()
+  // queda SOLO como respaldo si la generación lanza error.
   const executePDFDownload = () => {
     setIsGeneratingPDF(true);
     setIsPrinting(true);
@@ -4023,22 +4039,32 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
     setTimeout(() => {
       const element = document.getElementById('pdf-content');
 
-      if (window.html2pdf && element) {
-        const opt = {
-          margin: [10, 10, 15, 10],
-          // Dentro de executePDFDownload, busca 'filename:' y cámbialo por esto:
-          filename: `Plan_${patient.nombre ? patient.nombre.trim().replace(/\s+/g, '_') : 'Paciente'}_${displayId}.pdf`,
-          image: { type: 'jpeg', quality: 0.98 },
-          html2canvas: { scale: 2, useCORS: true, letterRendering: true },
-          pagebreak: { mode: ['css', 'legacy'] },
-          jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
-        };
+      const terminar = () => {
+        setIsPrinting(false);
+        setIsGeneratingPDF(false);
+      };
+      const respaldoImprimir = () => {
+        try { window.print(); } catch (e) { /* sin diálogo de impresión disponible */ }
+        terminar();
+      };
 
-        const img = new Image();
-        img.src = WATERMARK_BASE64;
+      if (!element) { respaldoImprimir(); return; }
 
-        const finishPdf = (watermarkImgData) => {
-          window.html2pdf().set(opt).from(element).toPdf().get('pdf').then(function (pdf) {
+      const opt = {
+        margin: [10, 10, 15, 10],
+        filename: `Plan_${patient.nombre ? patient.nombre.trim().replace(/\s+/g, '_') : 'Paciente'}_${displayId}.pdf`,
+        image: { type: 'jpeg', quality: 0.98 },
+        html2canvas: { scale: 2, useCORS: true, letterRendering: true },
+        pagebreak: { mode: ['css', 'legacy'] },
+        jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
+      };
+
+      const img = new Image();
+      img.src = WATERMARK_BASE64;
+
+      const finishPdf = (watermarkImgData) => {
+        try {
+          html2pdf().set(opt).from(element).toPdf().get('pdf').then(function (pdf) {
             const totalPages = pdf.internal.getNumberOfPages();
             for (let i = 1; i <= totalPages; i++) {
               pdf.setPage(i);
@@ -4066,30 +4092,31 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
               );
             }
           }).save().then(() => {
-            setIsPrinting(false);
-            setIsGeneratingPDF(false);
+            terminar();
+          }).catch((err) => {
+            console.error('No se pudo generar el PDF; se ofrece imprimir.', err);
+            respaldoImprimir();
           });
-        };
+        } catch (err) {
+          console.error('No se pudo generar el PDF; se ofrece imprimir.', err);
+          respaldoImprimir();
+        }
+      };
 
-        img.onload = () => {
-          const canvas = document.createElement('canvas');
-          canvas.width = img.width;
-          canvas.height = img.height;
-          const ctx = canvas.getContext('2d');
-          ctx.drawImage(img, 0, 0, img.width, img.height);
-          const imgData = canvas.toDataURL('image/png');
-          finishPdf(imgData);
-        };
+      img.onload = () => {
+        const canvas = document.createElement('canvas');
+        canvas.width = img.width;
+        canvas.height = img.height;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, img.width, img.height);
+        const imgData = canvas.toDataURL('image/png');
+        finishPdf(imgData);
+      };
 
-        img.onerror = () => {
-          console.warn("No se pudo cargar la marca de agua debido a un bloqueo de seguridad. Generando sin ella.");
-          finishPdf(null);
-        };
-      } else {
-        window.print();
-        setIsPrinting(false);
-        setIsGeneratingPDF(false);
-      }
+      img.onerror = () => {
+        console.warn("No se pudo cargar la marca de agua debido a un bloqueo de seguridad. Generando sin ella.");
+        finishPdf(null);
+      };
     }, 800);
   };
 
@@ -5436,9 +5463,18 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                   </button>
                 ))}
               </div>
-              <p className="text-xs text-gray-500 font-medium leading-snug mt-1">
-                {GUIA_NIVEL_AF.map(n => `${t(n.claveN, n.nivel)}: ${t(n.claveD, n.desc)}`).join(' · ')}
-              </p>
+              {/* Ronda 12 (punto 9): la guía va como LISTA nivel por
+                  nivel (nombre · % · descripción en su propio
+                  renglón), no como un párrafo corrido ni escondida
+                  en el title de los chips, que en el celular no se
+                  puede ver. */}
+              <ul className="mt-1.5 space-y-1">
+                {GUIA_NIVEL_AF.map(n => (
+                  <li key={n.nivel} className="text-xs text-gray-500 font-medium leading-snug">
+                    <span className="font-bold text-gray-600">{t(n.claveN, n.nivel)} · {n.valor}%:</span> {t(n.claveD, n.desc)}
+                  </li>
+                ))}
+              </ul>
             </div>
 
             {/* ETA */}
@@ -5474,10 +5510,16 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
               </div>
               {/* Ronda 6 (punto 2): el ETA trae la MISMA guía completa
                   que el AF: cada nivel con su descripción visible bajo
-                  los botones, no solo el nombre y el %. */}
-              <p className="text-xs text-gray-500 font-medium leading-snug mt-1">
-                {GUIA_NIVEL_ETA.map(n => `${t(n.claveN, n.nivel)}: ${t(n.claveD, n.desc)}`).join(' · ')}
-              </p>
+                  los botones, no solo el nombre y el %.
+                  Ronda 12 (punto 9): como LISTA nivel por nivel, ya
+                  no como párrafo corrido. */}
+              <ul className="mt-1.5 space-y-1">
+                {GUIA_NIVEL_ETA.map(n => (
+                  <li key={n.nivel} className="text-xs text-gray-500 font-medium leading-snug">
+                    <span className="font-bold text-gray-600">{t(n.claveN, n.nivel)} · {n.valor}%:</span> {t(n.claveD, n.desc)}
+                  </li>
+                ))}
+              </ul>
             </div>
           </div>
         </div>
@@ -6020,6 +6062,18 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
       && parseFloat(bodyComp.siriFat) <= limiteGrasaAtletico
       && parseFloat(somatotypeData?.mesomorphy) >= 5.0;
 
+    // Ronda 12 (punto 3): el somatotipo SOLO se imprime como medido si
+    // están capturados sus insumos ISAK (diámetro de húmero,
+    // circunferencia de pantorrilla y pliegue supraespinal). Sin ellos
+    // el cálculo rellena con ceros y la mesomorfia sale recortada al
+    // mínimo (0.1) como si fuera un resultado: el documento ahora dice
+    // «Sin capturar», igual que la grasa de Siri, y la sección no se
+    // titula «Indicadores ISAK» cuando el ISAK no se usó. Es el espejo
+    // de la bandera `bodyComp.valida`.
+    const somatoValido = parseFloat(antropo?.diamHumero) > 0
+      && parseFloat(antropo?.circPantorrilla) > 0
+      && parseFloat(antropo?.pliegueSupraespinal) > 0;
+
     // Lógica de validación de contenido (Elasticidad)
     const tieneCita = extras.agendaDate && extras.agendaDate.trim() !== "";
     const tieneSuplementos = patient.suplementos && patient.suplementos.trim() !== "";
@@ -6100,7 +6154,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
 
           {/* 2. COMPOSICIÓN E ISAK */}
           <section className="break-inside-avoid h-auto">
-            <h2 className="text-[11px] font-black text-white bg-slate-800 px-3 py-1 inline-block uppercase tracking-widest mb-3">{t('pdf_s2_titulo', '2. Composición e Indicadores ISAK')}</h2>
+            <h2 className="text-[11px] font-black text-white bg-slate-800 px-3 py-1 inline-block uppercase tracking-widest mb-3">{somatoValido ? t('pdf_s2_titulo', '2. Composición e Indicadores ISAK') : t('pdf_s2_titulo_sin_isak', '2. Composición Corporal')}</h2>
             <div className="grid grid-cols-3 gap-4 h-auto">
               <div className="bg-emerald-600 p-4 rounded-3xl text-white flex flex-col justify-center items-center shadow-md">
                 <span className="text-[11px] font-bold opacity-80 uppercase block">{t('pdf_grasa', 'Grasa Corporal')}</span>
@@ -6125,11 +6179,15 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
               </div>
               <div className="bg-purple-600 p-4 rounded-3xl text-white flex flex-col justify-center items-center shadow-md">
                 <span className="text-[11px] font-bold opacity-80 uppercase block">{t('pdf_somatotipo', 'Somatotipo')}</span>
-                <div className="flex space-x-3 text-center">
-                  <div><p className="text-[10px] font-bold">ENDO</p><p className="text-lg font-black">{somatotypeData?.endomorphy?.toFixed(1) || 0}</p></div>
-                  <div><p className="text-[10px] font-bold">MESO</p><p className="text-lg font-black">{somatotypeData?.mesomorphy?.toFixed(1) || 0}</p></div>
-                  <div><p className="text-[10px] font-bold">ECTO</p><p className="text-lg font-black">{somatotypeData?.ectomorphy?.toFixed(1) || 0}</p></div>
-                </div>
+                {somatoValido ? (
+                  <div className="flex space-x-3 text-center">
+                    <div><p className="text-[10px] font-bold">ENDO</p><p className="text-lg font-black">{somatotypeData?.endomorphy?.toFixed(1) || 0}</p></div>
+                    <div><p className="text-[10px] font-bold">MESO</p><p className="text-lg font-black">{somatotypeData?.mesomorphy?.toFixed(1) || 0}</p></div>
+                    <div><p className="text-[10px] font-bold">ECTO</p><p className="text-lg font-black">{somatotypeData?.ectomorphy?.toFixed(1) || 0}</p></div>
+                  </div>
+                ) : (
+                  <p className="text-lg font-black">{t('pdf_sin_capturar', 'Sin capturar')}</p>
+                )}
               </div>
             </div>
 
@@ -7350,17 +7408,30 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
           ventana sobrevive al cierre de la app. */}
       {borradosPendientes.length > 0 && (
         <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-[110] flex flex-col items-center gap-2 max-w-[92vw]">
-          {borradosPendientes.map((b) => (
-            <div key={b.clave} className="flex items-center gap-3 bg-slate-900 text-white pl-4 pr-2 py-2 rounded-2xl shadow-2xl border border-slate-700 max-w-[92vw]">
-              <span className="text-xs font-bold leading-snug truncate">{t('eliminado_deshacer', 'Registro eliminado.')}{b.registro?.nombre || b.registro?.Nombre ? ` ${b.registro.nombre || b.registro.Nombre}` : ''}</span>
-              <button
-                onClick={() => deshacerBorrado(b.clave)}
-                className="px-3 py-2 bg-emerald-600 hover:bg-emerald-500 rounded-xl text-xs font-black uppercase tracking-wide transition-colors shrink-0"
-              >
-                {t('deshacer_btn', 'Deshacer')}
-              </button>
-            </div>
-          ))}
+          {borradosPendientes.map((b) => {
+            // Ronda 12 (punto 6): la barra dice CUÁNTO queda de la
+            // ventana (segundos + progreso), calculado desde el
+            // vencimiento guardado de ESTA entrada.
+            const restantes = Math.max(0, Math.ceil((b.venceEn - ahoraDeshacer) / 1000));
+            const progreso = Math.max(0, Math.min(100, ((b.venceEn - ahoraDeshacer) / 10000) * 100));
+            return (
+              <div key={b.clave} className="flex flex-col gap-1.5 bg-slate-900 text-white px-4 py-2.5 rounded-2xl shadow-2xl border border-slate-700 max-w-[92vw] min-w-[270px]">
+                <div className="flex items-center gap-3">
+                  <span className="text-xs font-bold leading-snug truncate">{t('eliminado_deshacer', 'Registro eliminado.')}{b.registro?.nombre || b.registro?.Nombre ? ` ${b.registro.nombre || b.registro.Nombre}` : ''}</span>
+                  <span className="text-[11px] font-black text-amber-300 whitespace-nowrap">{t('del_quedan', { seg: restantes, defaultValue: 'Quedan {{seg}} s' })}</span>
+                  <button
+                    onClick={() => deshacerBorrado(b.clave)}
+                    className="px-3 py-2 bg-emerald-600 hover:bg-emerald-500 rounded-xl text-xs font-black uppercase tracking-wide transition-colors shrink-0"
+                  >
+                    {t('deshacer_btn', 'Deshacer')}
+                  </button>
+                </div>
+                <div className="h-1 rounded-full bg-slate-700 overflow-hidden">
+                  <div className="h-full bg-amber-400 transition-all duration-200" style={{ width: `${progreso}%` }} />
+                </div>
+              </div>
+            );
+          })}
         </div>
       )}
 
@@ -7372,10 +7443,23 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                 <Trash2 className="w-8 h-8 text-red-600" />
               </div>
               <h3 className="text-lg font-black text-gray-800 uppercase">{t('del_titulo', '¿Eliminar registro?')}</h3>
-              <p className="text-xs text-gray-500 mt-2 font-medium">
-                {t('del_texto', 'Esta acción es permanente y no podrás recuperar los datos de')} <span className="font-black text-red-600">{patientToDelete?.nombre}</span>.
+              {/* Ronda 12 (punto 5): UNA sola idea con el mismo peso
+                  visual — antes el titular gritaba «permanente, no
+                  podrás recuperar» y la salida («puedes deshacerlo»)
+                  iba en letra chica gris: quien lee rápido se quedaba
+                  con el miedo. Ahora las dos frases van en el mismo
+                  tamaño y peso. */}
+              <p className="text-sm text-gray-600 mt-2 font-medium">
+                {t('del2_texto', 'Estás a punto de borrar la consulta de')} <span className="font-black text-red-600">{patientToDelete?.nombre || patientToDelete?.Nombre}</span>.
               </p>
-              <p className="text-xs text-gray-400 mt-1.5 font-medium">{t('del_deshacer_nota', 'Podrás deshacerlo durante unos segundos.')}</p>
+              {(patientToDelete?.ID || patientToDelete?.id || patientToDelete?.registroId) && (
+                <span className="block mt-3 text-xs font-mono bg-red-50 text-red-800 p-2 rounded border border-red-200 text-center font-bold tracking-widest">
+                  {formatExpedienteId(patientToDelete.ID || patientToDelete.id || patientToDelete.registroId)}
+                </span>
+              )}
+              <p className="text-sm text-gray-600 mt-2 font-medium">
+                {t('del2_nota', 'El registro se eliminará en unos segundos.')} {t('del_deshacer_nota', 'Mientras tanto, puedes deshacerlo.')}
+              </p>
               <div className="flex gap-3 mt-6">
                 <button
                   onClick={() => { setShowDeleteConfirm(false); setPatientToDelete(null); }}
@@ -7473,41 +7557,12 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
           </div>
         )}
 
-        {/* MODAL CONFIRMAR ELIMINACIÓN */}
-        {showDeleteConfirm && (
-          <div className="fixed inset-0 bg-black/50 z-[60] flex items-center justify-center animate-in fade-in px-4">
-            <div className="bg-white rounded-xl p-5 max-w-sm w-full shadow-xl">
-              <h3 className="text-lg font-bold text-red-600 mb-2 flex items-center">
-                <Trash2 className="w-5 h-5 mr-2" /> {t('del_titulo', '¿Eliminar registro?')}
-              </h3>
-              <p className="text-sm text-gray-600 mb-5">
-                {t('del2_texto', 'Estás a punto de borrar la consulta de')} <strong>{patientToDelete?.Nombre || patientToDelete?.nombre}</strong> {t('del2_del', 'del')} {patientToDelete?.Fecha || patientToDelete?.fecha}.
-                {(patientToDelete?.ID || patientToDelete?.id || patientToDelete?.registroId) && (
-                  <span className="block mt-3 text-xs font-mono bg-red-50 text-red-800 p-2 rounded border border-red-200 text-center font-bold tracking-widest">
-                    {formatExpedienteId(patientToDelete.ID || patientToDelete.id || patientToDelete.registroId)}
-                  </span>
-                )}
-                <br />{t('del2_nota', 'El registro se eliminará en unos segundos.')} {t('del_deshacer_nota', 'Mientras tanto, puedes deshacerlo.')}
-              </p>
-              <div className="flex space-x-2">
-                <button
-                  onClick={() => { setShowDeleteConfirm(false); setPatientToDelete(null); }}
-                  className="flex-1 px-3 py-1.5 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 text-sm font-medium transition-colors"
-                  disabled={isDeleting}
-                >
-                  {t('ui_cancelar', 'Cancelar')}
-                </button>
-                <button
-                  onClick={executeDelete}
-                  className="flex-1 px-3 py-1.5 bg-red-600 text-white rounded-lg hover:bg-red-700 text-sm font-medium flex justify-center items-center transition-colors"
-                  disabled={isDeleting}
-                >
-                  {isDeleting ? <Loader2 className="w-4 h-4 animate-spin" /> : t('del_si_eliminar', 'Sí, eliminar')}
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
+        {/* Ronda 12 (punto 5): el segundo modal de confirmación de
+            borrado que vivía aquí se eliminó — estaba ligado al mismo
+            estado que el de arriba (z-[100]) y quedaba SIEMPRE oculto
+            debajo de él: la corrección de redacción de la ronda 11 se
+            le aplicó a este, que nadie veía, y el visible siguió con
+            el texto contradictorio. Ahora hay UN solo diálogo. */}
 
         {/* MODAL CONFIRMAR PDF Y GUARDAR */}
         {showPdfConfirm && (
@@ -8200,7 +8255,20 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                         <div className="bg-emerald-100 text-emerald-700 w-12 h-12 rounded-2xl flex items-center justify-center font-black text-xl shrink-0">04</div>
                         <div>
                           <h5 className="font-black text-gray-800 uppercase text-sm mb-2">{t('ayuda_q4_t', 'Paso 4: El Cuadro Dietosintético')}</h5>
-                          <p className="text-xs text-gray-600 leading-relaxed">{t('ayuda_q4_a', 'Asigna el % de Macros (Ej: 20% Prot, 25% Lip, 55% HC). Al terminar, presiona')} <strong>{t('cd_cuadrar', 'Cuadrar')}</strong>{t('ayuda_q4_b', '. El software calculará por ti cuántas porciones de fruta, carne o cereales debe comer al día para cumplir esa meta exacta. ¡Te ahorra 20 minutos de cálculos manuales!')}</p>
+                          {/* Ronda 12 (punto 8): el Paso 4 manda a presionar
+                              «Cuadrar», pero ese botón SOLO existe con el
+                              Modo Asistido encendido. El texto ahora se
+                              adapta: apagado, lo dice y explica dónde
+                              activarlo, en vez de mandar a un botón
+                              invisible. */}
+                          <p className="text-xs text-gray-600 leading-relaxed">
+                            {showGuides
+                              ? <>{t('ayuda_q4_a', 'Asigna el % de Macros (Ej: 20% Prot, 25% Lip, 55% HC). Al terminar, presiona')} <strong>{t('cd_cuadrar', 'Cuadrar')}</strong>{t('ayuda_q4_b', '. El software calculará por ti cuántas porciones de fruta, carne o cereales debe comer al día para cumplir esa meta exacta. ¡Te ahorra 20 minutos de cálculos manuales!')}</>
+                              : <>{t('ayuda_q4_a_off', 'Asigna el % de Macros (Ej: 20% Prot, 25% Lip, 55% HC). Con el Modo Asistido encendido, al terminar presionas el botón')} <strong>{t('cd_cuadrar', 'Cuadrar')}</strong>{t('ayuda_q4_b', '. El software calculará por ti cuántas porciones de fruta, carne o cereales debe comer al día para cumplir esa meta exacta. ¡Te ahorra 20 minutos de cálculos manuales!')}</>}
+                          </p>
+                          {!showGuides && (
+                            <p className="text-xs font-bold text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 mt-2 leading-relaxed">{t('ayuda_q4_off_nota', 'Este paso usa el Asistente de Cuadre del Modo Asistido: si está apagado, el botón «Cuadrar» no aparece. Activa el Modo Asistido en Ajustes para verlo en el Cuadro Dietosintético.')}</p>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -9168,6 +9236,33 @@ export default function App() {
     document.documentElement.classList.toggle('dark', oscuro);
   }, [sessionUser, authView]);
 
+  // Ronda 12 (punto 7): sin sesión, la portada y el acceso respetan el
+  // idioma guardado en este dispositivo (el del interruptor de la
+  // puerta o el de cualquier cuenta que ya entró aquí); si no hay
+  // ninguno, manda el idioma del navegador cuando es inglés. Con
+  // sesión manda el idioma de la cuenta (efecto de MainApp).
+  useEffect(() => {
+    if (sessionUser) return;
+    let lng = null;
+    try {
+      lng = localStorage.getItem('nutri_idioma_dispositivo');
+      if (lng !== 'es' && lng !== 'en') {
+        lng = null;
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i);
+          if (k && k.startsWith('nutri_idioma_')) {
+            const v = localStorage.getItem(k);
+            if (v === 'es' || v === 'en') { lng = v; break; }
+          }
+        }
+      }
+    } catch (e) { /* sin almacenamiento: se intenta el idioma del navegador */ }
+    if (lng !== 'es' && lng !== 'en') {
+      try { lng = (navigator.language || '').toLowerCase().startsWith('en') ? 'en' : 'es'; } catch (e) { lng = 'es'; }
+    }
+    if (i18n.language !== lng) i18n.changeLanguage(lng);
+  }, [sessionUser, authView]);
+
   // Si ya existe una sesión viva de Supabase, el usuario entra directo a la app.
   // Si viene de un correo de recuperación (type=recovery), NO se entra directo:
   // se muestra el acceso para que el login cambie a modo 'reset' como siempre.
@@ -9245,4 +9340,3 @@ export default function App() {
     />
   );
 }
-console.log("Despierta Vercel V2.8");
