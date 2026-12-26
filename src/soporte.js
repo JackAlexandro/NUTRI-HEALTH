@@ -12,3 +12,9 @@
 // ============================================================================
 export const SOPORTE_EMAIL = import.meta.env.VITE_ADMIN_EMAIL || 'jackalexandro180@gmail.com';
 export const SOPORTE_MAILTO = `mailto:${SOPORTE_EMAIL}`;
+// Ronda 8 (punto 4): compromiso de respuesta VISIBLE junto al contacto en
+// la portada, el muro de pago y la Ayuda — el usuario sabe cuándo esperar
+// respuesta. El correo dedicado sigue siendo decisión de Alex; por ahora
+// el canal es el de arriba. Para cambiar el plazo, edita SOLO este texto
+// (la clave i18n `soporte_plazo` lo usa como valor por defecto).
+export const SOPORTE_PLAZO_TEXTO = 'Respondemos en 24–48 h hábiles';

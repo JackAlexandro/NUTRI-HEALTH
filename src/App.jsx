@@ -5,7 +5,7 @@ import {
   Database, ExternalLink, Settings, UserSearch, Search, Edit, Camera, Trash2, Upload, RefreshCcw, RefreshCw, Eye, EyeOff, MapPin, LineChart, LogOut,
   FileSpreadsheet, FileCode,
   TestTube, MessageCircle, Clock, CalendarDays, Calendar, Dumbbell, ChevronDown, ChevronUp, DollarSign, ShoppingCart, Hash, BarChart, ShoppingBag,
-  Scan, Tag, Bookmark, FolderOpen, PanelRightOpen, PanelRightClose, Sparkles, WifiOff,
+  Scan, Tag, Bookmark, FolderOpen, PanelRightOpen, PanelRightClose, Sparkles, WifiOff, Wifi, FlaskConical,
   Home, Moon, Wallet
 } from 'lucide-react';
 
@@ -14,7 +14,7 @@ import { GoogleGenerativeAI } from "@google/generative-ai";
 
 import { useTranslation } from 'react-i18next';
 import i18n from './i18n';
-import { SOPORTE_EMAIL, SOPORTE_MAILTO } from './soporte';
+import { SOPORTE_EMAIL, SOPORTE_MAILTO, SOPORTE_PLAZO_TEXTO } from './soporte';
 
 // 1. Asegúrate de que esta línea esté completa y escrita así:
 import { createClient } from '@supabase/supabase-js';
@@ -327,6 +327,41 @@ const getRecordExtras = (record) => {
   }
 };
 
+// Ronda 8 (punto 3): el PACIENTE DE PRÁCTICA lleva su marca dentro de
+// extras (esPractica) en la misma ruta. Es un registro normal —se guarda,
+// se edita y se borra igual—, pero queda FUERA de finanzas (tablero y
+// cobranza) y de las exportaciones: existe para aprender sin riesgo.
+const esRegistroPractica = (record) => getRecordExtras(record)?.esPractica === true;
+
+// Ronda 8 (punto 8): el aviso «Requiere internet» de las funciones de IA
+// REACCIONA al estado real de la conexión. Con conexión es una nota
+// discreta; sin conexión se convierte en la advertencia que importa:
+// «Sin conexión: la IA no está disponible». Antes era un letrero fijo
+// que se mostraba igual siempre y se aprendía a ignorar.
+const AvisoInternet = () => {
+  const { t } = useTranslation();
+  const [enLineaIA, setEnLineaIA] = useState(() => (typeof navigator !== 'undefined' ? navigator.onLine : true));
+  useEffect(() => {
+    const alConectar = () => setEnLineaIA(true);
+    const alDesconectar = () => setEnLineaIA(false);
+    window.addEventListener('online', alConectar);
+    window.addEventListener('offline', alDesconectar);
+    return () => { window.removeEventListener('online', alConectar); window.removeEventListener('offline', alDesconectar); };
+  }, []);
+  if (!enLineaIA) {
+    return (
+      <span className="inline-flex items-center gap-1 text-[11px] font-black bg-amber-400 text-amber-950 px-2 py-0.5 rounded-full shadow-sm">
+        <WifiOff className="w-3 h-3" /> {t('ia_sin_conexion', 'Sin conexión: la IA no está disponible')}
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex items-center gap-1 text-[11px] font-bold opacity-75">
+      <Wifi className="w-3 h-3" /> {t('ia_requiere_internet', 'Requiere internet')}
+    </span>
+  );
+};
+
 // La fecha del registro es la fecha real de guardado: handleSave la genera al
 // guardar (insertar o editar) y queda en `datos.fecha` / columna `fecha`.
 // Llega como texto localizado (p. ej. "12/24/2026" en-US o "24/12/2026"
@@ -618,13 +653,18 @@ const folioDeRegistro = (r) => {
 // Ronda 4 (punto 2): COBRANZA PENDIENTE — los registros cuyo cobro quedó
 // en estado «Pendiente» y con monto, del más reciente al más viejo. Es
 // la lista de quién debe y cuánto; el tablero solo suma lo «Pagado».
+// Ronda 8 (punto 3): el paciente de PRÁCTICA nunca aparece en cobranza.
 const cobrosPendientesDe = (historyData) => (historyData || [])
+  .filter(r => !esRegistroPractica(r))
   .map(r => ({ registro: r, finance: getRecordFinance(r) }))
   .filter(x => x.finance && String(x.finance.estado || '').trim().toLowerCase() === 'pendiente' && (parseFloat(x.finance.monto) || 0) > 0)
   .sort((a, b) => (folioDeRegistro(b.registro) || 0) - (folioDeRegistro(a.registro) || 0));
 
 const BusinessDashboard = ({ historyData, historialParcial = false }) => {
   const { t } = useTranslation();
+  // Ronda 8 (punto 3): el paciente de PRÁCTICA no cuenta en ninguna
+  // cifra del tablero (ni ingresos, ni pacientes activos, ni consultas).
+  historyData = (historyData || []).filter(r => !esRegistroPractica(r));
   // «Ingresos del Mes»: solo dinero realmente cobrado (estado «Pagado»).
   // Ronda 5 (punto 2): el ingreso se atribuye al mes de la FECHA DE
   // PAGO del cobro (finance.fechaPago), no al de la consulta: un
@@ -762,7 +802,10 @@ const GUIA_NIVEL_AF = [
 const GUIA_NIVEL_ETA = [
   { nivel: 'Bajo', valor: 5, desc: 'dieta baja en proteína o con ayunos frecuentes', claveN: 'eta_n_bajo', claveD: 'eta_d_bajo' },
   { nivel: 'Habitual', valor: 10, desc: 'dieta mixta típica', claveN: 'eta_n_habitual', claveD: 'eta_d_habitual' },
-  { nivel: 'Alta en proteína', valor: 15, desc: 'dieta alta en proteína (la proteína gasta más energía al digerirse)', claveN: 'eta_n_alta', claveD: 'eta_d_alta' }
+  { nivel: 'Alta en proteína', valor: 15, desc: 'dieta alta en proteína (la proteína gasta más energía al digerirse)', claveN: 'eta_n_alta', claveD: 'eta_d_alta' },
+  // Ronda 8 (punto 7): la guía cubre TODO el rango del control (0–20 %);
+  // el tramo 16–20 % ya no queda sin referencia, igual que en el AF.
+  { nivel: 'Muy alta en proteína', valor: 20, desc: 'dieta muy alta en proteína (el tramo máximo del efecto térmico)', claveN: 'eta_n_muyalta', claveD: 'eta_d_muyalta' }
 ];
 
 // 🧾 COMPARATIVA DE PLANES (arreglo #5): la misma explicación clara de la
@@ -817,7 +860,7 @@ function ComparativaPlanes({ correoUsuario, esContextoPlay }) {
         )}
       </div>
       <div className="border-2 border-emerald-600 bg-emerald-50/60 rounded-2xl p-4 flex flex-col relative">
-        <span className="absolute -top-2.5 right-4 bg-amber-400 text-emerald-950 text-[9px] font-black uppercase tracking-widest px-2 py-0.5 rounded-full">{t('plan_mas_completo', 'Más completo')}</span>
+        <span className="absolute -top-2.5 right-4 bg-amber-400 text-emerald-950 text-[10px] font-black uppercase tracking-widest px-2 py-0.5 rounded-full">{t('plan_mas_completo', 'Más completo')}</span>
         <h3 className="font-black text-emerald-900">Plus</h3>
         <p className="text-xs font-bold text-emerald-600/70 mb-2">{t('plan_plus_desc', 'Toda la plataforma, sin límites')}</p>
         <p className="mb-3"><span className="text-2xl font-black text-emerald-900">$799</span> <span className="text-xs font-bold text-emerald-600/70">{t('mxn_mes', 'MXN / mes')}</span></p>
@@ -957,6 +1000,7 @@ function MuroDePago({ children, accesoReal, correoUsuario, infoAcceso, onReverif
           <strong className="text-gray-700">{t('soporte_titulo', '¿Necesitas ayuda?')}</strong>{' '}
           {t('soporte_texto', 'Escríbenos y te ayudamos con tu cuenta, tu plan o cualquier duda de la plataforma:')}{' '}
           <a href={SOPORTE_MAILTO} className="font-bold text-emerald-700 underline underline-offset-2">{SOPORTE_EMAIL}</a>
+          {' · '}{t('soporte_plazo', SOPORTE_PLAZO_TEXTO)}
         </p>
       </div>
     </div>
@@ -984,7 +1028,10 @@ const LoginNutriHealth = ({ onComplete, isDarkMode, initialUser, initialMode, on
   const [successMsg, setSuccessMsg] = useState('');
   // Arreglo #10: ojito para ver la contraseña mientras se escribe.
   const [verPassword, setVerPassword] = useState(false);
-  const [verConfirmacion, setVerConfirmacion] = useState(false);
+  // Ronda 8 (punto 11): en registro y restablecer hay DOS campos de
+  // contraseña y UN solo control «Mostrar contraseñas» para ambos (antes
+  // cada campo traía su propio ojito y se podían dejar desparejados).
+  const [verPasswords, setVerPasswords] = useState(false);
   // Ronda 3 (#7): si el error al entrar es «correo no confirmado», junto
   // al error aparece el botón para reenviar el correo de confirmación
   // (antes el usuario quedaba atorado si el primer correo se perdía).
@@ -1171,12 +1218,13 @@ const LoginNutriHealth = ({ onComplete, isDarkMode, initialUser, initialMode, on
               <label className="block text-xs font-bold text-gray-500 mb-1 ml-1">{authMode === 'reset' ? t('auth_lab_nueva_pass', 'Nueva contraseña') : t('contrasena', 'Contraseña')}</label>
               <div className="relative">
               <input
-                type={verPassword ? "text" : "password"}
+                type={((authMode === 'reset' || authMode === 'register') ? verPasswords : verPassword) ? "text" : "password"}
                 placeholder={authMode === 'reset' ? t('reset_title', 'Nueva Contraseña') : t('contrasena', 'Contraseña')}
                 className="w-full p-4 rounded-xl border-2 border-gray-50 bg-gray-50 text-center pr-12"
                 value={userData.password}
                 onChange={e => setUserData({ ...userData, password: e.target.value })}
               />
+              {!(authMode === 'reset' || authMode === 'register') && (
               <button
                 type="button"
                 onClick={() => setVerPassword(v => !v)}
@@ -1186,6 +1234,7 @@ const LoginNutriHealth = ({ onComplete, isDarkMode, initialUser, initialMode, on
               >
                 {verPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
               </button>
+              )}
               </div>
             </div>
           )}
@@ -1195,23 +1244,27 @@ const LoginNutriHealth = ({ onComplete, isDarkMode, initialUser, initialMode, on
               <label className="block text-xs font-bold text-gray-500 mb-1 ml-1">{authMode === 'reset' ? t('auth_lab_confirma_nueva', 'Confirma tu nueva contraseña') : t('auth_lab_confirma', 'Confirma tu contraseña')}</label>
               <div className="relative">
               <input
-                type={verConfirmacion ? "text" : "password"}
+                type={verPasswords ? "text" : "password"}
                 placeholder={authMode === 'reset' ? t('auth_ph_confirmar_nueva', 'Confirmar Nueva Contraseña') : t('auth_ph_confirmar', 'Confirma tu contraseña')}
-                className="w-full p-4 rounded-xl border-2 border-gray-50 bg-gray-50 text-center pr-12"
+                className="w-full p-4 rounded-xl border-2 border-gray-50 bg-gray-50 text-center"
                 value={userData.confirmPassword}
                 onChange={e => setUserData({ ...userData, confirmPassword: e.target.value })}
               />
-              <button
-                type="button"
-                onClick={() => setVerConfirmacion(v => !v)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 p-1.5 text-gray-400 hover:text-emerald-600"
-                title={verConfirmacion ? t('auth_ocultar_pass', 'Ocultar contraseña') : t('auth_ver_pass', 'Ver contraseña')}
-                aria-label={verConfirmacion ? t('auth_ocultar_pass', 'Ocultar contraseña') : t('auth_ver_pass', 'Ver contraseña')}
-              >
-                {verConfirmacion ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
-              </button>
               </div>
             </div>
+          )}
+
+          {/* Ronda 8 (punto 11): un solo control para ver u ocultar
+              AMBAS contraseñas a la vez. */}
+          {(authMode === 'reset' || authMode === 'register') && (
+            <button
+              type="button"
+              onClick={() => setVerPasswords(v => !v)}
+              className="flex items-center justify-center gap-2 w-full text-xs font-bold text-gray-500 hover:text-emerald-600 transition-colors py-1"
+              aria-pressed={verPasswords}
+            >
+              {verPasswords ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />} {t('auth_mostrar_passwords', 'Mostrar contraseñas')}
+            </button>
           )}
 
           {/* Arreglo #10: errores y avisos en letra legible (12 px), sin gritar en mayúsculas */}
@@ -1960,6 +2013,11 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
     finance: { monto: '', metodo: 'Efectivo', estado: 'Pagado', notas: '' }, brands: [], activeRecipes: [], showISAK: false, groceryCost: '', groceryCost2: ''
   });
 
+  // Ronda 8 (punto 3): ¿el registro abierto en el formulario es el de
+  // PRÁCTICA? La marca vive en extras.esPractica y viaja con el guardado
+  // (misma ruta portionsJSON → extras que el resto de los extras).
+  const esPracticaActual = extras?.esPractica === true;
+
   // --- 7. ESTADOS DE CARGA Y PROCESOS ---
   const [isSaving, setIsSaving] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -2007,6 +2065,14 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
   const [showFinanceModal, setShowFinanceModal] = useState(false);
   // Ronda 2 (N1): confirmación explícita al guardar con datos base faltantes.
   const [showSaveValidation, setShowSaveValidation] = useState(false);
+  // Ronda 8 (punto 9): campo resaltado tras tocar «Completar los datos»
+  // en el aviso de faltantes — el aviso lleva al campo, no solo se cierra.
+  const [campoResaltado, setCampoResaltado] = useState(null);
+  // Ronda 8 (punto 10): borrado con deshacer — el registro sale de la
+  // lista al confirmar, pero el borrado real espera unos segundos con
+  // un botón «Deshacer» visible; si se deshace, no se borró nada.
+  const [borradoPendiente, setBorradoPendiente] = useState(null);
+  const borradoTimerRef = useRef(null);
   const [showTemplatesModal, setShowTemplatesModal] = useState(false);
   const [showLibModal, setShowLibModal] = useState(false);
   const [showNewConfirm, setShowNewConfirm] = useState(false);
@@ -2870,20 +2936,45 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
     }
   };
 
-  const executeDelete = async () => {
-    if (!patientToDelete) return;
+  // Ronda 8 (punto 9): «Completar los datos» LLEVA al primer campo
+  // faltante: cambia a la pestaña del formulario, desplaza la vista
+  // hasta el campo, lo enfoca y lo resalta unos segundos. Antes el
+  // botón solo cerraba el aviso y el campo había que buscarlo a mano.
+  const irAlCampoFaltante = () => {
+    const candidatos = [
+      ['peso', patient.peso],
+      ['talla', patient.talla],
+      ['edad', patient.edad],
+      ['genero', patient.genero]
+    ];
+    const primero = candidatos.find(([, v]) => v === '' || v === null || v === undefined)?.[0];
+    setShowSaveValidation(false);
+    if (!primero) return;
+    setActiveTab('historia');
+    setCampoResaltado(primero);
+    setTimeout(() => {
+      const el = document.querySelector(`[name="${primero}"]`);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        try { el.focus({ preventScroll: true }); } catch { /* el resaltado basta */ }
+      }
+      setTimeout(() => setCampoResaltado(null), 3200);
+    }, 90);
+  };
+
+  // Ronda 8 (punto 10): el BORRADO REAL de un registro (en la nube o
+  // solo en este dispositivo). Ya no lo invoca la confirmación: primero
+  // corre la ventana de deshacer de executeDelete.
+  const ejecutarBorradoReal = async (registro) => {
+    if (!registro) return;
 
     // Modo offline: un registro que solo vive en este dispositivo
-    // (pendiente de subir) se borra quitándolo de la cola y de la
-    // lista; en el servidor no hay nada que borrar.
-    if (patientToDelete._localId && !patientToDelete.dbId) {
-      regPendientesRef.current = regPendientesRef.current.filter(x => x.localId !== patientToDelete._localId);
+    // (pendiente de subir) se borra quitándolo de la cola; en el
+    // servidor no hay nada que borrar.
+    if (registro._localId && !registro.dbId) {
+      regPendientesRef.current = regPendientesRef.current.filter(x => x.localId !== registro._localId);
       persistirRegPendientes();
-      setHistoryData(prev => prev.filter(p => p._localId !== patientToDelete._localId));
-      if (pendienteLocalIdRef.current === patientToDelete._localId) setPendienteLocalId(null);
-      setAlertMessage(t('eliminado_dispositivo', '✅ Registro eliminado de este dispositivo (todavía no se había subido a tu nube).'));
-      setShowDeleteConfirm(false);
-      setPatientToDelete(null);
+      if (pendienteLocalIdRef.current === registro._localId) setPendienteLocalId(null);
       return;
     }
 
@@ -2892,28 +2983,69 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
       const { error } = await supabase
         .from('pacientes')
         .delete()
-        .eq('id', patientToDelete.dbId || patientToDelete.id);
+        .eq('id', registro.dbId || registro.id);
 
       if (error) throw error;
 
       // Si este registro tenía cambios offline en cola, ya no hay nada
       // que subir: la fila dejó de existir en el servidor.
-      const dbIdBorrado = patientToDelete.dbId || patientToDelete.id;
+      const dbIdBorrado = registro.dbId || registro.id;
       if (regPendientesRef.current.some(x => x.dbId != null && Number(x.dbId) === Number(dbIdBorrado))) {
         regPendientesRef.current = regPendientesRef.current.filter(x => !(x.dbId != null && Number(x.dbId) === Number(dbIdBorrado)));
         persistirRegPendientes();
       }
-
-      // Actualizamos la lista local para que desaparezca de la pantalla de inmediato
-      setHistoryData(prev => prev.filter(p => (p.dbId || p.id) !== (patientToDelete.dbId || patientToDelete.id)));
-
-      setAlertMessage(t('eliminado_nube', '✅ Registro eliminado de tu nube privada.'));
-      setShowDeleteConfirm(false);
-      setPatientToDelete(null);
     } catch (error) {
       console.error("Error al borrar:", error);
+      // El borrado falló: el registro VUELVE a la lista y se avisa —
+      // nunca desaparece en silencio sin haberse borrado.
+      setHistoryData(prev => (prev.some(p => (p.dbId || p.id) === (registro.dbId || registro.id)) ? prev : [registro, ...prev]));
       setAlertMessage(t('eliminado_error', '❌ Error: No se pudo eliminar el registro.'));
     }
+  };
+
+  // Confirmar el borrado: el registro sale de la lista AL MOMENTO y
+  // arranca una ventana de 10 segundos con «Deshacer» visible; el
+  // borrado real ocurre al vencer la ventana. Si ya había otro borrado
+  // en ventana, ese se ejecuta de inmediato (una sola ventana a la vez).
+  const executeDelete = () => {
+    if (!patientToDelete) return;
+    if (borradoTimerRef.current) {
+      clearTimeout(borradoTimerRef.current);
+      borradoTimerRef.current = null;
+      if (borradoPendiente) ejecutarBorradoReal(borradoPendiente.registro);
+    }
+    const registro = patientToDelete;
+    const esLocal = registro._localId && !registro.dbId;
+    const indice = historyDataRef.current.findIndex(p => esLocal ? p._localId === registro._localId : (p.dbId || p.id) === (registro.dbId || registro.id));
+    setHistoryData(prev => prev.filter(p => esLocal ? p._localId !== registro._localId : (p.dbId || p.id) !== (registro.dbId || registro.id)));
+    setBorradoPendiente({ registro, indice });
+    setShowDeleteConfirm(false);
+    setPatientToDelete(null);
+    borradoTimerRef.current = setTimeout(() => {
+      borradoTimerRef.current = null;
+      setBorradoPendiente(null);
+      ejecutarBorradoReal(registro);
+    }, 10000);
+  };
+
+  // Deshacer: el registro regresa a su lugar de la lista y el borrado
+  // real nunca ocurre.
+  const deshacerBorrado = () => {
+    if (borradoTimerRef.current) {
+      clearTimeout(borradoTimerRef.current);
+      borradoTimerRef.current = null;
+    }
+    if (borradoPendiente) {
+      const { registro, indice } = borradoPendiente;
+      setHistoryData(prev => {
+        if (prev.some(p => (p.dbId || p.id) === (registro.dbId || registro.id))) return prev;
+        const copia = [...prev];
+        const pos = indice >= 0 && indice <= copia.length ? indice : 0;
+        copia.splice(pos, 0, registro);
+        return copia;
+      });
+    }
+    setBorradoPendiente(null);
   };
 
   // --- 📜 CARGA DE HISTORIAL HÍBRIDO (CORREGIDO PARA HISTORIAL) ---
@@ -3170,29 +3302,31 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
     setIsExporting(true);
     const fecha = new Date().toISOString().slice(0, 10);
     let avisoFotos = '';
+    // Ronda 8 (punto 3): el paciente de PRÁCTICA NUNCA se exporta.
+    const registrosExportables = historyData.filter(r => !esRegistroPractica(r));
     try {
       if (formato === 'xml') {
         // Fase Storage: el XML completo sigue llevando la imagen
         // incrustada — las fotos que hoy son referencia se descargan
         // y se incrustan como data URI; las que no se puedan bajar
         // (sin conexión) se omiten y se avisa, nunca se truena.
-        const prep = await prepararRegistrosParaExportar(supabase, historyData);
+        const prep = await prepararRegistrosParaExportar(supabase, registrosExportables);
         if (prep.fotosFaltantes > 0) {
           avisoFotos = t('exportar_aviso_fotos', { defaultValue: ' ⚠️ {{n}} foto(s) no se pudieron incluir por falta de conexión; el resto del archivo va completo.', n: prep.fotosFaltantes });
         }
         const xml = construirXmlPacientes(prep.registros, usuarioEmail);
         descargarArchivo(xml, `pacientes-nutri-health-${fecha}.xml`, 'application/xml;charset=utf-8');
       } else if (formato === 'xml-ligero') {
-        const xml = construirXmlPacientes(historyData, usuarioEmail, { incluirFoto: false });
+        const xml = construirXmlPacientes(registrosExportables, usuarioEmail, { incluirFoto: false });
         descargarArchivo(xml, `pacientes-nutri-health-${fecha}-sin-foto.xml`, 'application/xml;charset=utf-8');
       } else {
         const XLSX = await import('xlsx');
-        const filas = construirFilasPacientes(historyData);
+        const filas = construirFilasPacientes(registrosExportables);
         const hoja = XLSX.utils.json_to_sheet(filas);
         hoja['!cols'] = Object.keys(filas[0] || {}).map((k) => ({
           wch: Math.min(48, Math.max(13, k.length + 3))
         }));
-        const resumen = XLSX.utils.aoa_to_sheet(construirResumenPacientes(historyData));
+        const resumen = XLSX.utils.aoa_to_sheet(construirResumenPacientes(registrosExportables));
         resumen['!cols'] = [{ wch: 34 }, { wch: 12 }, { wch: 18 }, { wch: 14 }];
         const libro = XLSX.utils.book_new();
         XLSX.utils.book_append_sheet(libro, resumen, 'Resumen');
@@ -3200,7 +3334,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
         XLSX.writeFile(libro, `pacientes-nutri-health-${fecha}.xlsx`);
       }
       setShowExportModal(false);
-      setAlertMessage(t('exportar_ok', { defaultValue: '✅ Se exportaron {{n}} registros de pacientes.{{aviso}}', n: historyData.length, aviso: avisoFotos }));
+      setAlertMessage(t('exportar_ok', { defaultValue: '✅ Se exportaron {{n}} registros de pacientes.{{aviso}}', n: registrosExportables.length, aviso: avisoFotos }));
     } catch (e) {
       console.error("Error al exportar pacientes:", e);
       setAlertMessage(t('exportar_error', '❌ No se pudo generar el archivo de exportación. Inténtalo de nuevo.'));
@@ -3854,6 +3988,59 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
     setActiveTab('historia');
     setShowNewConfirm(false);
     pendienteBaselineRef.current = true; // el formulario en blanco es la nueva base
+  };
+
+  // Ronda 8 (punto 3): PACIENTE DE PRÁCTICA — un ejemplo completo y
+  // ficticio, marcado como PRÁCTICA, para aprender tocando sin riesgo:
+  // queda fuera de finanzas y de las exportaciones, y se borra como
+  // cualquier registro. Si ya existe uno guardado, se ABRE ese (no se
+  // duplica). Los valores son inventados pero coherentes para que la
+  // composición corporal calcule de verdad.
+  const crearPacientePractica = () => {
+    const existente = historyDataRef.current.find(esRegistroPractica);
+    if (existente) {
+      solicitarCargaPaciente(existente);
+      return;
+    }
+    setShowHistoryModal(false);
+    setCurrentRecordId(null);
+    setPendienteLocalId(null);
+    setPacienteUidActual(null);
+    setFolioActual(null);
+    setFechaConsultaActual(hoyISO());
+    setCreadoEnActual(null);
+    fotoOrigenRef.current = null;
+    setPatient({
+      nombre: t('practica_nombre', 'Paciente de práctica (ejemplo)'),
+      edad: 35, genero: 'Femenino', peso: 65, talla: 162,
+      motivoConsulta: t('practica_motivo', 'Ejemplo para practicar: puedes tocar todo sin miedo.'),
+      suplementos: '', foto: ''
+    });
+    setAntropo({
+      pliegueTri: 18, pliegueSub: 16, pliegueSupra: 14, pliegueBici: 12,
+      pliegueSupraespinal: 11, pliegueAbdominal: 20, pliegueMuslo: 19, plieguePantorrilla: 12,
+      circBrazo: 28, circBrazoFlex: 29, circCintura: 78, circCadera: 98, circPantorrilla: 36,
+      diamMuneca: 5.2, diamHumero: 6.4, diamFemur: 9.1
+    });
+    setEnergySettings({ formula: 'harris', af: 10, eta: 10 });
+    setMacros({ protPercent: 20, lipPercent: 25, hcPercent: 55 });
+    setPortions(Object.keys(SMAE).reduce((acc, key) => ({ ...acc, [key]: 0 }), {}));
+    setDistribution(Object.keys(SMAE).reduce((acc, key) => ({ ...acc, [key]: { des: 0, col1: 0, com: 0, col2: 0, cen: 0 } }), {}));
+    setMenuText('');
+    setMenuText2('');
+    setMenuOptionsCount(1);
+    setNotesText('');
+    setGroceryListText('');
+    setGroceryListText2('');
+    setExtras({ countryCode: '+52', phone: '', recall: '', agendaDate: '', agendaTime: '', pesoMeta: '', workoutGoal: '', workoutRoutine: '', labs: { glucosa: '', colesterol: '', trigliceridos: '', notas: '' }, labsFeedback: '', finance: { monto: '', metodo: 'Efectivo', estado: 'Pagado', notas: '' }, brands: [], activeRecipes: [], showISAK: false, groceryCost: '', groceryCost2: '', esPractica: true });
+    setMedicalHistory(DEFAULT_MEDICAL_HISTORY);
+    setAiPromptModifier('');
+    setAiPortionsPromptModifier('');
+    setPortionsError(false);
+    setAiDistributionPromptModifier('');
+    setDistributionError(false);
+    setActiveTab('historia');
+    setAlertMessage(t('practica_listo', '🧪 Paciente de práctica listo: es un ejemplo inventado. Toca «Guardar Paciente» para conservarlo y practica sin miedo; no cuenta en finanzas ni en exportaciones.'));
   };
 
   const handleSaveTemplate = () => {
@@ -4638,6 +4825,15 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
     <div className="space-y-4 animate-in fade-in">
       <h2 className="text-xl font-bold text-gray-800 border-b pb-2">{t('clin_historia', 'Historia Clínica')}</h2>
 
+      {/* Ronda 8 (punto 3): mientras el expediente abierto es el de
+          PRÁCTICA, una banda lo recuerda en todo momento. */}
+      {esPracticaActual && (
+        <div className="bg-amber-100 border-2 border-amber-300 text-amber-900 rounded-xl px-4 py-3 flex items-start gap-2.5">
+          <FlaskConical className="w-5 h-5 shrink-0 mt-0.5" />
+          <p className="text-xs font-bold leading-relaxed">{t('practica_banner', '🧪 Este es el paciente de PRÁCTICA: un ejemplo inventado para aprender tocando. No cuenta en finanzas ni en exportaciones, y puedes borrarlo cuando quieras desde el historial.')}</p>
+        </div>
+      )}
+
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         <div className="lg:col-span-2 flex flex-col gap-4">
           <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-100">
@@ -4670,11 +4866,11 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-medium text-gray-600">{t('clin_edad', 'Edad (años)')}</label>
-                  <input type="number" name="edad" value={patient.edad} onChange={handlePatientChange} placeholder={t('ph_sin_capturar', 'Sin capturar')} className="mt-1 w-full px-2 py-1.5 text-sm border rounded-md" />
+                  <input type="number" name="edad" value={patient.edad} onChange={handlePatientChange} placeholder={t('ph_sin_capturar', 'Sin capturar')} className={`mt-1 w-full px-2 py-1.5 text-sm border rounded-md ${campoResaltado === 'edad' ? 'ring-4 ring-amber-400 border-amber-400' : ''}`} />
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-gray-600">{t('clin_genero', 'Género')}</label>
-                  <select name="genero" value={patient.genero} onChange={handlePatientChange} className="mt-1 w-full px-2 py-1.5 text-sm border rounded-md">
+                  <select name="genero" value={patient.genero} onChange={handlePatientChange} className={`mt-1 w-full px-2 py-1.5 text-sm border rounded-md ${campoResaltado === 'genero' ? 'ring-4 ring-amber-400 border-amber-400' : ''}`}>
                     <option value="">{t('ph_sin_capturar', 'Sin capturar')}</option>
                     <option value="Femenino">{t('opt_femenino', 'Femenino')}</option>
                     <option value="Masculino">{t('opt_masculino', 'Masculino')}</option>
@@ -4685,11 +4881,11 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                 <div>
                   <label className="block text-xs font-medium text-gray-600">{t('clin_peso_actual', 'Peso Actual (kg)')}</label>
-                  <input type="number" name="peso" value={patient.peso} onChange={handlePatientChange} placeholder={t('ph_sin_capturar', 'Sin capturar')} className="mt-1 w-full px-2 py-1.5 text-sm border rounded-md" />
+                  <input type="number" name="peso" value={patient.peso} onChange={handlePatientChange} placeholder={t('ph_sin_capturar', 'Sin capturar')} className={`mt-1 w-full px-2 py-1.5 text-sm border rounded-md ${campoResaltado === 'peso' ? 'ring-4 ring-amber-400 border-amber-400' : ''}`} />
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-gray-600">{t('clin_talla', 'Talla (cm)')}</label>
-                  <input type="number" name="talla" value={patient.talla} onChange={handlePatientChange} placeholder={t('ph_sin_capturar', 'Sin capturar')} className="mt-1 w-full px-2 py-1.5 text-sm border rounded-md" />
+                  <input type="number" name="talla" value={patient.talla} onChange={handlePatientChange} placeholder={t('ph_sin_capturar', 'Sin capturar')} className={`mt-1 w-full px-2 py-1.5 text-sm border rounded-md ${campoResaltado === 'talla' ? 'ring-4 ring-amber-400 border-amber-400' : ''}`} />
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-blue-600">{t('clin_peso_meta', 'Peso Meta (kg)')}</label>
@@ -5074,7 +5270,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                   adivina: cada nivel de actividad trae su valor sugerido
                   y un toque lo aplica. La fórmula NO cambia (GET = GEB +
                   AF% + ETA% con los valores que el profesional elija). */}
-              <p className="text-[11px] text-gray-500 font-medium leading-snug mt-1.5">
+              <p className="text-xs text-gray-500 font-medium leading-snug mt-1.5">
                 {t('get_guia_af', '¿Cómo es la vida de tu paciente? Toca su nivel y se aplica el % sugerido (es el extra sobre el metabolismo basal):')}
               </p>
               <div className="flex flex-wrap gap-1.5 mt-1.5">
@@ -5084,13 +5280,13 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                     type="button"
                     title={t(nivel.claveD, nivel.desc)}
                     onClick={() => handleEnergyChange({ target: { name: 'af', value: String(nivel.valor) } })}
-                    className={`px-2.5 py-1.5 rounded-full text-[11px] font-bold border transition-all ${Number(energySettings.af) === nivel.valor ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm' : 'bg-gray-50 text-gray-600 border-gray-200 hover:bg-emerald-50 hover:border-emerald-300'}`}
+                    className={`px-2.5 py-1.5 rounded-full text-xs font-bold border transition-all ${Number(energySettings.af) === nivel.valor ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm' : 'bg-gray-50 text-gray-600 border-gray-200 hover:bg-emerald-50 hover:border-emerald-300'}`}
                   >
                     {t(nivel.claveN, nivel.nivel)} · {nivel.valor}%
                   </button>
                 ))}
               </div>
-              <p className="text-[11px] text-gray-400 font-medium leading-snug mt-1">
+              <p className="text-xs text-gray-500 font-medium leading-snug mt-1">
                 {GUIA_NIVEL_AF.map(n => `${t(n.claveN, n.nivel)}: ${t(n.claveD, n.desc)}`).join(' · ')}
               </p>
             </div>
@@ -5110,7 +5306,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                 onChange={handleEnergyChange}
                 className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-emerald-500"
               />
-              <p className="text-[11px] text-gray-500 font-medium leading-snug mt-1.5">
+              <p className="text-xs text-gray-500 font-medium leading-snug mt-1.5">
                 {t('get_guia_eta', 'Es la energía que se gasta al digerir los alimentos. El valor habitual es 10%; sube cuando la dieta es alta en proteína:')}
               </p>
               <div className="flex flex-wrap gap-1.5 mt-1.5">
@@ -5120,7 +5316,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                     type="button"
                     title={t(nivel.claveD, nivel.desc)}
                     onClick={() => handleEnergyChange({ target: { name: 'eta', value: String(nivel.valor) } })}
-                    className={`px-2.5 py-1.5 rounded-full text-[11px] font-bold border transition-all ${Number(energySettings.eta) === nivel.valor ? 'bg-orange-500 text-white border-orange-500 shadow-sm' : 'bg-gray-50 text-gray-600 border-gray-200 hover:bg-orange-50 hover:border-orange-300'}`}
+                    className={`px-2.5 py-1.5 rounded-full text-xs font-bold border transition-all ${Number(energySettings.eta) === nivel.valor ? 'bg-orange-500 text-white border-orange-500 shadow-sm' : 'bg-gray-50 text-gray-600 border-gray-200 hover:bg-orange-50 hover:border-orange-300'}`}
                   >
                     {t(nivel.claveN, nivel.nivel)} · {nivel.valor}%
                   </button>
@@ -5129,7 +5325,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
               {/* Ronda 6 (punto 2): el ETA trae la MISMA guía completa
                   que el AF: cada nivel con su descripción visible bajo
                   los botones, no solo el nombre y el %. */}
-              <p className="text-[11px] text-gray-400 font-medium leading-snug mt-1">
+              <p className="text-xs text-gray-500 font-medium leading-snug mt-1">
                 {GUIA_NIVEL_ETA.map(n => `${t(n.claveN, n.nivel)}: ${t(n.claveD, n.desc)}`).join(' · ')}
               </p>
             </div>
@@ -5512,11 +5708,10 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                   {isGeneratingMenu ? <Loader2 className="w-5 h-5 mr-2 animate-spin" /> : <Sparkles className="w-5 h-5 mr-2" />}
                   {isGeneratingMenu ? t('menu_generando', 'Generando...') : t('menu_generar', 'Generar Menú')}
                 </span>
-                {/* Ronda 6 (punto 10): la IA avisa ANTES del toque que
-                    necesita internet; el resto de la app no lo necesita. */}
-                <span className="flex items-center gap-1 text-[10px] font-bold opacity-90">
-                  <WifiOff className="w-3 h-3" /> {t('ia_requiere_internet', 'Requiere internet')}
-                </span>
+                {/* Ronda 6 (punto 10) + Ronda 8 (punto 8): la IA avisa
+                    ANTES del toque que necesita internet, y el aviso
+                    reacciona a la conexión real (componente AvisoInternet). */}
+                <AvisoInternet />
               </button>
             </div>
           </div>
@@ -5628,7 +5823,11 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
         <div className="mt-4 flex flex-col md:flex-row justify-end space-y-2 md:space-y-0 md:space-x-3 border-t pt-4">
           <button onClick={() => setShowExportModal(true)} className="flex items-center justify-center px-4 py-2 bg-gray-100 text-gray-800 rounded-lg text-sm font-bold border border-gray-300 shadow-sm"><Download className="w-4 h-4 mr-2" /> {t('btn_exportar', 'Exportar registros')}</button>
           <button onClick={handleDownloadPDF} disabled={isGeneratingPDF} className="flex items-center justify-center px-4 py-2 bg-emerald-100 text-emerald-800 rounded-lg text-sm font-bold border border-emerald-300 shadow-sm">{isGeneratingPDF ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Download className="w-4 h-4 mr-2" />} {t('btn_descargar_pdf', 'Descargar PDF')}</button>
-          <button onClick={handleSave} disabled={isSaving} className="flex items-center justify-center px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-bold shadow-sm">{isSaving ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Save className="w-4 h-4 mr-2" />} {t('btn_guardar_paciente', 'Guardar Paciente')}</button>
+          {/* Ronda 8 (punto 2): UN SOLO guardado evidente — este botón,
+              el del menú lateral y el del aviso de cambios comparten
+              nombre («Guardar Paciente») y color (emerald): son la misma
+              acción y ahora también se ven y se llaman igual. */}
+          <button onClick={handleSave} disabled={isSaving} className="flex items-center justify-center px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-sm font-bold shadow-sm">{isSaving ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Save className="w-4 h-4 mr-2" />} {t('btn_guardar_paciente', 'Guardar Paciente')}</button>
         </div>
       </div>
     );
@@ -5713,7 +5912,11 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
               </div>
               <div className="border-l-2 border-emerald-500 pl-2">
                 <span className="text-[9px] font-bold text-gray-400 uppercase block">{t('pdf_genero', 'Género')}</span>
-                <span className="text-xs font-black">{patient.genero || '—'}</span>
+                {/* Ronda 8 (punto 5): el género es un valor de catálogo
+                    cerrado guardado en español («Masculino»/«Femenino»):
+                    al imprimir se traduce al idioma del documento SIN
+                    tocar el dato guardado. */}
+                <span className="text-xs font-black">{patient.genero === 'Masculino' ? t('opt_masculino', 'Masculino') : patient.genero === 'Femenino' ? t('opt_femenino', 'Femenino') : (patient.genero || '—')}</span>
               </div>
               <div className="border-l-2 border-emerald-500 pl-2">
                 <span className="text-[9px] font-bold text-gray-400 uppercase block">{t('pdf_peso', 'Peso')}</span>
@@ -5753,6 +5956,10 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                 <span className="text-[11px] font-bold opacity-80 uppercase block">{t('pdf_grasa', 'Grasa Corporal')}</span>
                 <p className="text-4xl font-black">{bodyComp?.valida ? `${bodyComp.siriFat.toFixed(1)}%` : t('pdf_sin_capturar', 'Sin capturar')}</p>
                 <p className="text-[9px] mt-1 font-bold bg-white/20 px-2 py-0.5 rounded-full uppercase">{t('pdf_masa_magra', 'Masa Magra:')} {bodyComp?.valida ? `${bodyComp.leanMass.toFixed(1)}kg` : t('pdf_sin_capturar_min', 'sin capturar')}</p>
+                {/* Ronda 8 (punto 6): la densidad corporal ya se veía en
+                    pantalla; ahora también sale en el documento, junto
+                    al % de grasa del que se deriva (Siri). */}
+                <p className="text-[9px] mt-1 font-bold bg-white/20 px-2 py-0.5 rounded-full uppercase">{t('pdf_densidad', 'Densidad corporal:')} {bodyComp?.valida ? `${bodyComp.densidad.toFixed(4)} g/cm³` : t('pdf_sin_capturar_min', 'sin capturar')}</p>
               </div>
               <div className="bg-slate-100 p-4 rounded-3xl border border-slate-200 flex flex-col justify-center items-center">
                 <span className="text-[11px] font-bold text-slate-400 uppercase block">{t('pdf_imc_estado', 'IMC (Estado)')}</span>
@@ -5769,9 +5976,9 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
               <div className="bg-purple-600 p-4 rounded-3xl text-white flex flex-col justify-center items-center shadow-md">
                 <span className="text-[11px] font-bold opacity-80 uppercase block">{t('pdf_somatotipo', 'Somatotipo')}</span>
                 <div className="flex space-x-3 text-center">
-                  <div><p className="text-[8px] font-bold">ENDO</p><p className="text-lg font-black">{somatotypeData?.endomorphy?.toFixed(1) || 0}</p></div>
-                  <div><p className="text-[8px] font-bold">MESO</p><p className="text-lg font-black">{somatotypeData?.mesomorphy?.toFixed(1) || 0}</p></div>
-                  <div><p className="text-[8px] font-bold">ECTO</p><p className="text-lg font-black">{somatotypeData?.ectomorphy?.toFixed(1) || 0}</p></div>
+                  <div><p className="text-[10px] font-bold">ENDO</p><p className="text-lg font-black">{somatotypeData?.endomorphy?.toFixed(1) || 0}</p></div>
+                  <div><p className="text-[10px] font-bold">MESO</p><p className="text-lg font-black">{somatotypeData?.mesomorphy?.toFixed(1) || 0}</p></div>
+                  <div><p className="text-[10px] font-bold">ECTO</p><p className="text-lg font-black">{somatotypeData?.ectomorphy?.toFixed(1) || 0}</p></div>
                 </div>
               </div>
             </div>
@@ -6066,7 +6273,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
               </button>
             </div>
             <button onClick={handleSave} disabled={isSaving} className="w-full flex items-center justify-center px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 disabled:bg-emerald-400 rounded-lg transition-colors text-sm font-medium">
-              {isSaving ? <Loader2 className="w-3 h-3 mr-2 animate-spin" /> : <Save className="w-3 h-3 mr-2" />} {isSaving ? t('ui_guardando', 'Guardando...') : t('ui_guardar', 'Guardar')}
+              {isSaving ? <Loader2 className="w-3 h-3 mr-2 animate-spin" /> : <Save className="w-3 h-3 mr-2" />} {isSaving ? t('ui_guardando', 'Guardando...') : t('btn_guardar_paciente', 'Guardar Paciente')}
             </button>
 
             <button onClick={handleBloquear} className="w-full flex items-center justify-center px-3 py-1.5 mt-2 bg-amber-50 text-amber-700 hover:bg-amber-100 rounded-lg transition-colors text-[11px] font-bold border border-amber-100">
@@ -6293,7 +6500,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                 {t('val_sin1', 'Sin esos datos no se puede calcular la energía')}{!bodyComp.valida ? t('val_sin2', ' ni la composición corporal: ambos quedarán como «sin capturar» en el expediente') : ''}{t('val_sin3', '. Puedes completar los datos o guardar de todos modos.')}
               </p>
               <div className="flex flex-col gap-2">
-                <button onClick={() => setShowSaveValidation(false)} className="w-full px-4 py-2.5 bg-emerald-600 text-white rounded-lg text-sm font-bold">{t('val_completar', 'Completar los datos')}</button>
+                <button onClick={irAlCampoFaltante} className="w-full px-4 py-2.5 bg-emerald-600 text-white rounded-lg text-sm font-bold">{t('val_completar', 'Completar los datos')}</button>
                 <button onClick={async () => { setShowSaveValidation(false); await handleSave(true); }} className="w-full px-4 py-2.5 bg-white border border-gray-300 text-gray-700 rounded-lg text-sm font-bold">{t('val_guardar_igual', 'Guardar de todos modos')}</button>
               </div>
             </div>
@@ -6543,7 +6750,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
               {historialListo ? (
                 <>
                   <p className="text-sm text-gray-600 mb-5">
-                    {t('exp_intro_1', 'Se descargarán')} <strong>{t('exp_intro_2', 'todos los registros de pacientes de tu cuenta')}</strong> {t('exp_intro_3', { defaultValue: '({{n}} {{registro}}). El archivo se genera en tu dispositivo; no se envía a ningún servicio externo. Elige el formato:', n: historyData.length, registro: historyData.length === 1 ? t('exp_registro', 'registro') : t('exp_registros', 'registros') })}
+                    {t('exp_intro_1', 'Se descargarán')} <strong>{t('exp_intro_2', 'todos los registros de pacientes de tu cuenta')}</strong> {t('exp_intro_3', { defaultValue: '({{n}} {{registro}}). El archivo se genera en tu dispositivo; no se envía a ningún servicio externo. Elige el formato:', n: historyData.filter(r => !esRegistroPractica(r)).length, registro: historyData.filter(r => !esRegistroPractica(r)).length === 1 ? t('exp_registro', 'registro') : t('exp_registros', 'registros') })}
                   </p>
                   {regSync.pendientes > 0 && (
                     // Modo offline: los registros aún sin subir SÍ vienen
@@ -6633,6 +6840,15 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                   >
                     {isLoadingHistory ? <Loader2 className="w-3 h-3 mr-2 animate-spin" /> : <RefreshCw className="w-3 h-3 mr-2" />}
                     {t('hist_actualizar', 'ACTUALIZAR')}
+                  </button>
+                  {/* Ronda 8 (punto 3): entrada al PACIENTE DE PRÁCTICA —
+                      si ya existe uno guardado, el botón lo ABRE. */}
+                  <button
+                    onClick={crearPacientePractica}
+                    className="ml-2 px-3 py-1.5 bg-amber-50 text-amber-700 rounded-xl text-[10px] font-black hover:bg-amber-100 flex items-center border border-amber-200 transition-all"
+                  >
+                    <FlaskConical className="w-3 h-3 mr-2" />
+                    {historyData.some(esRegistroPractica) ? t('practica_abrir', 'ABRIR PRÁCTICA') : t('practica_btn', 'PACIENTE DE PRÁCTICA')}
                   </button>
                 </h3>
                 <button onClick={() => setShowHistoryModal(false)} className="text-gray-400 hover:text-red-500 transition-colors p-2">
@@ -6877,15 +7093,22 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                                     {paciente.peso || paciente.Peso || "-"} KG
                                   </span>
                                   {paciente._pendienteSubida && (
-                                    <span className="text-[9px] bg-amber-100 text-amber-800 px-2 py-0.5 rounded-lg font-black border border-amber-200">
+                                    <span className="text-[10px] bg-amber-100 text-amber-800 px-2 py-0.5 rounded-lg font-black border border-amber-200">
                                       {t('hist_pendiente_subir', '⏳ Pendiente de subir')}
+                                    </span>
+                                  )}
+                                  {/* Ronda 8 (punto 3): el registro de
+                                      PRÁCTICA se distingue a primera vista. */}
+                                  {esRegistroPractica(paciente) && (
+                                    <span className="text-[10px] bg-amber-400 text-amber-950 px-2 py-0.5 rounded-lg font-black border border-amber-500">
+                                      🧪 {t('practica_insignia', 'PRÁCTICA')}
                                     </span>
                                   )}
                                 </div>
                               </div>
 
                               <p className="text-[11px] text-gray-500 line-clamp-2 italic mb-5">
-                                <span className="font-bold text-gray-700 not-italic uppercase text-[9px] mr-1">{t('hist_motivo', 'Motivo:')}</span>
+                                <span className="font-bold text-gray-700 not-italic uppercase text-[10px] mr-1">{t('hist_motivo', 'Motivo:')}</span>
                                 {paciente.motivoConsulta || paciente.Motivo || t('hist_seguimiento', 'Consulta de seguimiento')}
                               </p>
 
@@ -6971,7 +7194,22 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
           </div>
         )}
 
-        {/* 👇 AQUÍ ESTÁ EL CAMBIO: MODAL DE CONFIRMACIÓN PARA BORRAR 👇 */}
+        {/* Ronda 8 (punto 10): ventana de DESHACER tras borrar — el
+          registro ya salió de la lista, pero el borrado real espera
+          10 segundos; con este botón regresa sin perder nada. */}
+      {borradoPendiente && (
+        <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-[110] flex items-center gap-3 bg-slate-900 text-white pl-4 pr-2 py-2 rounded-2xl shadow-2xl border border-slate-700 max-w-[92vw]">
+          <span className="text-xs font-bold leading-snug">{t('eliminado_deshacer', 'Registro eliminado.')}</span>
+          <button
+            onClick={deshacerBorrado}
+            className="px-3 py-2 bg-emerald-600 hover:bg-emerald-500 rounded-xl text-xs font-black uppercase tracking-wide transition-colors shrink-0"
+          >
+            {t('deshacer_btn', 'Deshacer')}
+          </button>
+        </div>
+      )}
+
+      {/* 👇 AQUÍ ESTÁ EL CAMBIO: MODAL DE CONFIRMACIÓN PARA BORRAR 👇 */}
         {showDeleteConfirm && (
           <div className="fixed inset-0 bg-black/70 z-[100] flex items-center justify-center p-4 backdrop-blur-sm animate-in fade-in">
             <div className="bg-white rounded-3xl p-6 max-w-sm w-full shadow-2xl border border-red-100 text-center animate-in zoom-in-95">
@@ -7371,7 +7609,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                               </button>
                             )}
                             {selectedFolder === folder && (
-                              <button onClick={() => handleDeleteFolder(folder)} className="text-[9px] font-bold text-red-400 hover:text-red-600 text-center">{t('ui_eliminar', 'Eliminar')}</button>
+                              <button onClick={() => handleDeleteFolder(folder)} className="text-[10px] font-bold text-red-400 hover:text-red-600 text-center">{t('ui_eliminar', 'Eliminar')}</button>
                             )}
                           </div>
                         ))}
@@ -7762,6 +8000,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                       <p className="text-sm text-emerald-100 font-medium leading-relaxed">
                         {t('soporte_texto', 'Escríbenos y te ayudamos con tu cuenta, tu plan o cualquier duda de la plataforma:')}{' '}
                         <a href={SOPORTE_MAILTO} className="font-bold text-white underline underline-offset-2">{SOPORTE_EMAIL}</a>
+                        {' · '}{t('soporte_plazo', SOPORTE_PLAZO_TEXTO)}
                       </p>
                     </div>
                   </div>
@@ -7880,7 +8119,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                           ].map((box, i) => (
                             <div key={i} className="bg-white/10 p-3 rounded-2xl border border-white/10">
                               <p className="font-black text-[10px] text-blue-200 uppercase mb-1">{t(box.claveT, box.t)}</p>
-                              <p className="text-[9px] opacity-70 leading-tight">{t(box.claveD, box.d)}</p>
+                              <p className="text-[10px] opacity-80 leading-tight">{t(box.claveD, box.d)}</p>
                             </div>
                           ))}
                         </div>
@@ -8117,7 +8356,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                   <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0"></span>
                   <p className="text-xs font-bold text-emerald-800 flex-1">{t('dirty_texto', 'Tienes cambios sin guardar en esta consulta. Tu borrador se guarda solo en este dispositivo, pero aún no está en tu nube.')}</p>
                   <button onClick={handleSave} disabled={isSaving} className="px-3 py-2 bg-emerald-600 text-white rounded-xl text-[11px] font-black uppercase hover:bg-emerald-700 transition-colors shrink-0 flex items-center gap-1.5">
-                    {isSaving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />} {t('ui_guardar', 'Guardar')}
+                    {isSaving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />} {t('btn_guardar_paciente', 'Guardar Paciente')}
                   </button>
                 </div>
               )}
@@ -8157,6 +8396,15 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                         {t('home_buscar_btn', 'Buscar')}
                       </button>
                     </div>
+                    {/* Ronda 8 (punto 3): practicar sin riesgo, a un toque
+                        desde el Inicio — el ejemplo no cuenta en finanzas
+                        ni en exportaciones. */}
+                    <button
+                      onClick={crearPacientePractica}
+                      className="mt-2 w-full py-2.5 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 rounded-2xl font-black text-xs flex items-center justify-center gap-2 transition-colors"
+                    >
+                      <FlaskConical className="w-4 h-4" /> {historyData.some(esRegistroPractica) ? t('practica_abrir', 'Abrir práctica') : t('practica_btn', 'Paciente de práctica')}
+                    </button>
                   </div>
 
                   <BusinessDashboard historyData={historyData} historialParcial={!historialListo} />
@@ -8374,7 +8622,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
               <button onClick={() => toggleTool('graficas')} className="w-full p-3 flex justify-between items-center hover:bg-gray-50 transition-colors">
                 <span className="font-bold text-sm text-gray-700 flex items-center">
                   <LineChart className="w-4 h-4 mr-2 text-blue-500" /> {t('tool_evolucion', 'Evolución')}
-                  <span className="bg-gradient-to-r from-amber-400 to-orange-500 text-white text-[8px] font-black px-1.5 py-0.5 rounded-full uppercase tracking-widest shadow-sm flex items-center ml-2">Plus</span>
+                  <span className="bg-gradient-to-r from-amber-400 to-orange-500 text-white text-[10px] font-black px-1.5 py-0.5 rounded-full uppercase tracking-widest shadow-sm flex items-center ml-2">Plus</span>
                 </span>
                 {!hasPlusPlan ? <Lock className="w-4 h-4 text-gray-400" /> : (expandedTool === 'graficas' ? <ChevronUp className="w-4 h-4 text-gray-400" /> : <ChevronDown className="w-4 h-4 text-gray-400" />)}
               </button>
@@ -8405,7 +8653,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
               <button onClick={() => toggleTool('labs')} className="w-full p-3 flex justify-between items-center hover:bg-gray-50 transition-colors">
                 <span className="font-bold text-sm text-gray-700 flex items-center">
                   <TestTube className="w-4 h-4 mr-2 text-red-500" /> {t('tool_labs', 'Labs y OCR')}
-                  <span className="bg-gradient-to-r from-amber-400 to-orange-500 text-white text-[8px] font-black px-1.5 py-0.5 rounded-full uppercase tracking-widest shadow-sm flex items-center ml-2">Plus</span>
+                  <span className="bg-gradient-to-r from-amber-400 to-orange-500 text-white text-[10px] font-black px-1.5 py-0.5 rounded-full uppercase tracking-widest shadow-sm flex items-center ml-2">Plus</span>
                 </span>
                 {!hasPlusPlan ? <Lock className="w-4 h-4 text-gray-400" /> : (expandedTool === 'labs' ? <ChevronUp className="w-4 h-4 text-gray-400" /> : <ChevronDown className="w-4 h-4 text-gray-400" />)}
               </button>
@@ -8417,11 +8665,10 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                         {isScanningOCR ? <Loader2 className="w-3 h-3 animate-spin mr-1.5" /> : <Scan className="w-3 h-3 mr-1.5" />}
                         {isScanningOCR ? t('labs_escaneando', 'Escaneando...') : t('labs_subir', 'Subir PDF/Foto')}
                       </span>
-                      {/* Ronda 6 (punto 10): el OCR también avisa antes
-                          del toque que necesita internet. */}
-                      <span className="flex items-center gap-1 text-[10px] font-bold opacity-80">
-                        <WifiOff className="w-3 h-3" /> {t('ia_requiere_internet', 'Requiere internet')}
-                      </span>
+                      {/* Ronda 6 (punto 10) + Ronda 8 (punto 8): el OCR
+                          avisa antes del toque que necesita internet, con
+                          el aviso que reacciona a la conexión real. */}
+                      <AvisoInternet />
                       <input type="file" accept="image/*,.pdf" className="hidden" onChange={handleFileUploadOCR} disabled={isScanningOCR} />
                     </label>
                   </div>
@@ -8445,9 +8692,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                   </div>
                   <button onClick={handleAnalyzeLabsAI} disabled={isAnalyzingLabs} className="w-full py-2 bg-red-600 text-white font-bold rounded border hover:bg-red-700 flex flex-col justify-center items-center transition-colors shadow-sm mt-2 gap-0.5">
                     <span className="flex items-center">{isAnalyzingLabs ? <Loader2 className="w-3 h-3 animate-spin mr-1.5" /> : <Sparkles className="w-3 h-3 mr-1.5" />} {t('labs_asistente', 'Asistente IA')}</span>
-                    <span className="flex items-center gap-1 text-[10px] font-bold opacity-85">
-                      <WifiOff className="w-3 h-3" /> {t('ia_requiere_internet', 'Requiere internet')}
-                    </span>
+                    <AvisoInternet />
                   </button>
                   {extras.labsFeedback && (
                     <div className="mt-3 p-3 bg-white border border-red-100 rounded-lg text-gray-800 shadow-sm leading-relaxed border-l-2 border-l-red-500">
@@ -8499,7 +8744,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
               <button onClick={() => toggleTool('wa')} className="w-full p-3 flex justify-between items-center hover:bg-gray-50 transition-colors">
                 <span className="font-bold text-sm text-gray-700 flex items-center">
                   <MessageCircle className="w-4 h-4 mr-2 text-green-500" /> WhatsApp
-                  <span className="bg-gradient-to-r from-amber-400 to-orange-500 text-white text-[8px] font-black px-1.5 py-0.5 rounded-full uppercase tracking-widest shadow-sm flex items-center ml-2">Plus</span>
+                  <span className="bg-gradient-to-r from-amber-400 to-orange-500 text-white text-[10px] font-black px-1.5 py-0.5 rounded-full uppercase tracking-widest shadow-sm flex items-center ml-2">Plus</span>
                 </span>
                 {!hasPlusPlan ? <Lock className="w-4 h-4 text-gray-400" /> : (expandedTool === 'wa' ? <ChevronUp className="w-4 h-4 text-gray-400" /> : <ChevronDown className="w-4 h-4 text-gray-400" />)}
               </button>
@@ -8548,7 +8793,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
               <button onClick={() => toggleTool('recall')} className="w-full p-3 flex justify-between items-center hover:bg-gray-50 transition-colors">
                 <span className="font-bold text-sm text-gray-700 flex items-center">
                   <Clock className="w-4 h-4 mr-2 text-amber-500" /> Recall 24H
-                  <span className="bg-gradient-to-r from-amber-400 to-orange-500 text-white text-[8px] font-black px-1.5 py-0.5 rounded-full uppercase tracking-widest shadow-sm flex items-center ml-2">Plus</span>
+                  <span className="bg-gradient-to-r from-amber-400 to-orange-500 text-white text-[10px] font-black px-1.5 py-0.5 rounded-full uppercase tracking-widest shadow-sm flex items-center ml-2">Plus</span>
                 </span>
                 {!hasPlusPlan ? <Lock className="w-4 h-4 text-gray-400" /> : (expandedTool === 'recall' ? <ChevronUp className="w-4 h-4 text-gray-400" /> : <ChevronDown className="w-4 h-4 text-gray-400" />)}
               </button>
@@ -8578,7 +8823,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
               >
                 <span className="font-bold text-sm text-gray-700 flex items-center">
                   <Dumbbell className="w-4 h-4 mr-2 text-emerald-950" /> {t('tool_entrenamiento', 'Entrenamiento')}
-                  <span className="bg-gradient-to-r from-amber-400 to-orange-500 text-white text-[8px] font-black px-1.5 py-0.5 rounded-full uppercase tracking-widest shadow-sm flex items-center ml-2">Plus</span>
+                  <span className="bg-gradient-to-r from-amber-400 to-orange-500 text-white text-[10px] font-black px-1.5 py-0.5 rounded-full uppercase tracking-widest shadow-sm flex items-center ml-2">Plus</span>
                 </span>
                 {!hasPlusPlan ? <Lock className="w-4 h-4 text-gray-400" /> : <Maximize className="w-4 h-4 text-gray-400 group-hover:text-emerald-950 transition-colors" />}
               </button>
@@ -8589,7 +8834,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
               <button onClick={() => toggleTool('onboarding')} className="w-full p-3 flex justify-between items-center hover:bg-gray-50 transition-colors">
                 <span className="font-bold text-sm text-gray-700 flex items-center">
                   <FileText className="w-4 h-4 mr-2 text-indigo-500" /> {t('tool_preconsulta', 'Pre-Consulta')}
-                  <span className="bg-gradient-to-r from-amber-400 to-orange-500 text-white text-[8px] font-black px-1.5 py-0.5 rounded-full uppercase tracking-widest shadow-sm flex items-center ml-2">Plus</span>
+                  <span className="bg-gradient-to-r from-amber-400 to-orange-500 text-white text-[10px] font-black px-1.5 py-0.5 rounded-full uppercase tracking-widest shadow-sm flex items-center ml-2">Plus</span>
                 </span>
                 {!hasPlusPlan ? <Lock className="w-4 h-4 text-gray-400" /> : (expandedTool === 'onboarding' ? <ChevronUp className="w-4 h-4 text-gray-400" /> : <ChevronDown className="w-4 h-4 text-gray-400" />)}
               </button>
@@ -8633,7 +8878,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
               <button onClick={() => toggleTool('brands')} className="w-full p-3 flex justify-between items-center hover:bg-gray-50 transition-colors">
                 <span className="font-bold text-sm text-gray-700 flex items-center">
                   <Tag className="w-4 h-4 mr-2 text-pink-500" /> {t('tool_marcas', 'Marcas Comerciales')}
-                  <span className="bg-gradient-to-r from-amber-400 to-orange-500 text-white text-[8px] font-black px-1.5 py-0.5 rounded-full uppercase tracking-widest shadow-sm flex items-center ml-2">Plus</span>
+                  <span className="bg-gradient-to-r from-amber-400 to-orange-500 text-white text-[10px] font-black px-1.5 py-0.5 rounded-full uppercase tracking-widest shadow-sm flex items-center ml-2">Plus</span>
                 </span>
                 {!hasPlusPlan ? <Lock className="w-4 h-4 text-gray-400" /> : (expandedTool === 'brands' ? <ChevronUp className="w-4 h-4 text-gray-400" /> : <ChevronDown className="w-4 h-4 text-gray-400" />)}
               </button>
@@ -8680,7 +8925,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
               <button onClick={() => toggleTool('recipes')} className="w-full p-3 flex justify-between items-center hover:bg-gray-50 transition-colors">
                 <span className="font-bold text-sm text-gray-700 flex items-center">
                   <Bookmark className="w-4 h-4 mr-2 text-rose-500" /> {t('tool_recetario', 'Mi Recetario')}
-                  <span className="bg-gradient-to-r from-amber-400 to-orange-500 text-white text-[8px] font-black px-1.5 py-0.5 rounded-full uppercase tracking-widest shadow-sm flex items-center ml-2">Plus</span>
+                  <span className="bg-gradient-to-r from-amber-400 to-orange-500 text-white text-[10px] font-black px-1.5 py-0.5 rounded-full uppercase tracking-widest shadow-sm flex items-center ml-2">Plus</span>
                 </span>
                 {!hasPlusPlan ? <Lock className="w-4 h-4 text-gray-400" /> : (expandedTool === 'recipes' ? <ChevronUp className="w-4 h-4 text-gray-400" /> : <ChevronDown className="w-4 h-4 text-gray-400" />)}
               </button>
