@@ -6,7 +6,7 @@ import {
   FileSpreadsheet, FileCode,
   TestTube, MessageCircle, Clock, CalendarDays, Calendar, Dumbbell, ChevronDown, ChevronUp, DollarSign, ShoppingCart, Hash, BarChart, ShoppingBag,
   Scan, Tag, Bookmark, FolderOpen, PanelRightOpen, PanelRightClose, Sparkles, WifiOff, Wifi, FlaskConical,
-  Home, Moon, Wallet
+  Home, Moon, Wallet, Ban, Sprout, PiggyBank, Timer, Wheat, AlertTriangle, CloudUpload, Hourglass, Check
 } from 'lucide-react';
 
 // Cliente del motor de IA de Google (Gemini)
@@ -34,7 +34,7 @@ import Landing from './Landing.jsx';
 // Exportador de registros de pacientes (hoja de cálculo / XML), descarga local
 import { construirFilasPacientes, construirResumenPacientes, construirXmlPacientes, descargarArchivo } from './exportarPacientes.js';
 
-// 👇 CEREBRO DE IA ADAPTABLE PRO (EDICIÓN LANZAMIENTO) 👇
+// CEREBRO DE IA ADAPTABLE PRO (EDICIÓN LANZAMIENTO) 
 const geminiApiKey = import.meta.env.VITE_GEMINI_API_KEY;
 
 const modelIA = {
@@ -82,7 +82,7 @@ const modelIA = {
       };
 
     } catch (error) {
-      console.error("💀 Fallo total de IA (Fetch):", error.message);
+      console.error("Fallo total de IA (Fetch):", error.message);
       
       // PLAN B INTEGRADO: Intento de rescate con el modelo Pro genérico
       try {
@@ -105,7 +105,7 @@ const modelIA = {
           }
         };
       } catch (innerError) {
-        console.error("💀 Fallo crítico final:", innerError.message);
+        console.error("Fallo crítico final:", innerError.message);
         throw innerError;
       }
     }
@@ -166,11 +166,11 @@ const COMMON_BRANDS = [
 
 // --- ETIQUETAS RÁPIDAS PARA LA IA ---
 const QUICK_PROMPTS = [
-  { icon: '🚫', label: 'Sin Lácteos', claveL: 'qp_sin_lacteos', text: 'Dieta libre de lácteos y derivados.' },
-  { icon: '🌱', label: 'Vegano', claveL: 'qp_vegano', text: 'Dieta estrictamente vegana, sin productos de origen animal.' },
-  { icon: '💰', label: 'Económico', claveL: 'qp_economico', text: 'Priorizar ingredientes económicos y fáciles de conseguir.' },
-  { icon: '⏱️', label: 'Rápido', claveL: 'qp_rapido', text: 'Comidas rápidas de preparar (menos de 15 minutos).' },
-  { icon: '🌾', label: 'Sin Gluten', claveL: 'qp_sin_gluten', text: 'Dieta libre de gluten, apta para celíacos.' }
+  { icon: Ban, label: 'Sin Lácteos', claveL: 'qp_sin_lacteos', text: 'Dieta libre de lácteos y derivados.' },
+  { icon: Sprout, label: 'Vegano', claveL: 'qp_vegano', text: 'Dieta estrictamente vegana, sin productos de origen animal.' },
+  { icon: PiggyBank, label: 'Económico', claveL: 'qp_economico', text: 'Priorizar ingredientes económicos y fáciles de conseguir.' },
+  { icon: Timer, label: 'Rápido', claveL: 'qp_rapido', text: 'Comidas rápidas de preparar (menos de 15 minutos).' },
+  { icon: Wheat, label: 'Sin Gluten', claveL: 'qp_sin_gluten', text: 'Dieta libre de gluten, apta para celíacos.' }
 ];
 
 // --- OPCIONES DEL MENÚ LATERAL ---
@@ -473,7 +473,7 @@ const esErrorDeRed = (e) => {
   return m.includes('Failed to fetch') || m.includes('NetworkError') || m.includes('fetch failed') || /network/i.test(m);
 };
 
-// --- 📸 FOTOS DE PACIENTES EN SUPABASE STORAGE (Fase Storage) ---
+// --- FOTOS DE PACIENTES EN SUPABASE STORAGE (Fase Storage) ---
 // Hasta esta fase la foto de control viajaba como base64 DENTRO de
 // `datos` (cada foto pesaba ~10 KB en cada descarga del historial).
 // Ahora el JPEG ya comprimido por el canvas de siempre (calidad 0.75,
@@ -725,15 +725,16 @@ const BusinessDashboard = ({ historyData, historialParcial = false }) => {
           las cifras son parciales y se DICE: nunca números cortos en
           silencio. */}
       {historialParcial && (
-        <p className="mt-2 text-[11px] font-bold text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
-          {t('dash_parcial', '⏳ Calculando con tu historial parcial: estas cifras pueden crecer cuando termine de descargarse todo tu historial.')}
+        <p className="mt-2 text-[11px] font-bold text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 flex items-start gap-2">
+          <Hourglass className="w-3.5 h-3.5 shrink-0 mt-px" />
+          <span>{t('dash_parcial', 'Calculando con tu historial parcial: estas cifras pueden crecer cuando termine de descargarse todo tu historial.')}</span>
         </p>
       )}
     </div>
   );
 };
 
-// 🌐 CONTEXTO PLAY: dentro de la app Android (TWA de Google Play) no debe
+// CONTEXTO PLAY: dentro de la app Android (TWA de Google Play) no debe
 // mostrarse ningún botón, enlace o flujo hacia el checkout de Mercado Pago.
 // La marca se activa por el referrer android-app:// de la TWA o con el
 // interruptor ?play=1 (y se quita con ?play=0) y persiste en localStorage.
@@ -773,7 +774,7 @@ const nombrePlanVisible = (planActual, infoAcceso) => {
   return planActual || 'Nutri Health';
 };
 
-// 🎚️ GUÍA DE ACTIVIDAD Y ETA (ronda 3, #8): valores sugeridos estándar
+// GUÍA DE ACTIVIDAD Y ETA (ronda 3, #8): valores sugeridos estándar
 // para que el profesional elija el AF % / ETA % por el nivel de actividad
 // de su paciente en vez de adivinar un número. Son SOLO una guía de
 // captura: la fórmula del GET no cambia (GEB + AF% + ETA% con los valores
@@ -794,7 +795,7 @@ const GUIA_NIVEL_ETA = [
   { nivel: 'Muy alta en proteína', valor: 20, desc: 'dieta muy alta en proteína (el tramo máximo del efecto térmico)', claveN: 'eta_n_muyalta', claveD: 'eta_d_muyalta' }
 ];
 
-// 🧾 COMPARATIVA DE PLANES (arreglo #5): la misma explicación clara de la
+// COMPARATIVA DE PLANES (arreglo #5): la misma explicación clara de la
 // portada pública, reutilizada en el muro de pago y en el modal de planes.
 // En contexto Play NO muestra botones de pago (regla del PR #12).
 // Ronda 3 (#5): cada renglón se verificó contra los candados REALES del
@@ -993,7 +994,7 @@ function MuroDePago({ children, accesoReal, correoUsuario, infoAcceso, onReverif
   );
 }
 
-// 👆 HASTA AQUÍ TERMINA EL MURO DE PAGO
+// HASTA AQUÍ TERMINA EL MURO DE PAGO
 
 // --- NUEVO COMPONENTE DE LOGIN CON RECUPERACIÓN DE CONTRASEÑA ---
 const LoginNutriHealth = ({ onComplete, isDarkMode, initialUser, initialMode, onBack }) => {
@@ -1114,7 +1115,7 @@ const LoginNutriHealth = ({ onComplete, isDarkMode, initialUser, initialMode, on
         setSuccessMsg(t('auth_enlace_enviado', '¡Enlace enviado! Revisa tu bandeja de entrada.'));
 
       } else if (authMode === 'reset') {
-        // --- 🔐 AQUÍ ES DONDE SE CAMBIA LA CONTRASEÑA REALMENTE ---
+        // --- AQUÍ ES DONDE SE CAMBIA LA CONTRASEÑA REALMENTE ---
         if (userData.password !== userData.confirmPassword) {
           throw new Error(t('auth_pass_no_coinciden', 'Las contraseñas no coinciden'));
         }
@@ -1289,7 +1290,7 @@ const LoginNutriHealth = ({ onComplete, isDarkMode, initialUser, initialMode, on
           </button>
         </form>
 
-        {/* 👇 EL FOOTER INTELIGENTE 👇 */}
+        {/* EL FOOTER INTELIGENTE */}
         <div className="mt-6 text-center border-t border-gray-100 pt-4 flex flex-col gap-3">
           {authMode === 'login' ? (
             <>
@@ -1464,7 +1465,7 @@ function MainApp({ externoEmail, userId, onLogout }) {
 
 
   // --- 1. ACCESO, SEGURIDAD Y SaaS (SUPABASE + LLAVE MAESTRA) ---
-  const [accesoPermitido, setAccesoPermitido] = useState(null); // 👈 Empezamos en null para que muestre "Verificando..."
+  const [accesoPermitido, setAccesoPermitido] = useState(null); // Empezamos en null para que muestre "Verificando..."
   // Arreglo #5: el «porqué» del acceso (prueba activa / plan vencido /
   // prueba terminada) para que el muro de pago explique el caso real.
   const [infoAcceso, setInfoAcceso] = useState(null);
@@ -1476,7 +1477,7 @@ function MainApp({ externoEmail, userId, onLogout }) {
   const [showAjustesAvanzados, setShowAjustesAvanzados] = useState(false);
   const [usuarioEmail, setUsuarioEmail] = useState(externoEmail || "");
   const [hasPlusPlan, setHasPlusPlan] = useState(false);
-  const [isAuthenticated, setIsAuthenticated] = useState(true); // 👈 Si MainApp se montó, es porque ya está autenticado
+  const [isAuthenticated, setIsAuthenticated] = useState(true); // Si MainApp se montó, es porque ya está autenticado
 
   // --- BLOQUEO CON NIP Y CIERRE DE SESIÓN REAL ---
   const [isLocked, setIsLocked] = useState(false);
@@ -1523,10 +1524,10 @@ function MainApp({ externoEmail, userId, onLogout }) {
     setShowNipSetup(false);
     setIsLocked(true);
   };
-  // 👇 1. NUEVOS ESTADOS PARA EL BOTÓN "S" 👇
+  // 1. NUEVOS ESTADOS PARA EL BOTÓN "S" 
   const [diasTrialRestantes, setDiasTrialRestantes] = useState(0);
   const [mostrarInfoTrial, setMostrarInfoTrial] = useState(false);
-  // 👇 ESTADO PARA LA ANIMACIÓN DE PAGO 👇
+  // ESTADO PARA LA ANIMACIÓN DE PAGO 
   const [isRedirectingToPay, setIsRedirectingToPay] = useState(false);
 
   // --- 2. HISTORIAL Y BUSCADOR INTELIGENTE ---
@@ -2303,7 +2304,7 @@ function MainApp({ externoEmail, userId, onLogout }) {
   // --- 10. LÓGICA DE SUSCRIPCIÓN SaaS (ACTUALIZADA Y SEGURA) ---
   const verificarAcceso = async (emailDelUsuario) => {
     if (!emailDelUsuario) {
-      console.warn("⚠️ No se recibió email para verificar.");
+      console.warn("No se recibió email para verificar.");
       setAccesoPermitido(false);
       return;
     }
@@ -2311,7 +2312,7 @@ function MainApp({ externoEmail, userId, onLogout }) {
     const correoLimpio = emailDelUsuario.trim().toLowerCase();
     const adminEmail = import.meta.env.VITE_ADMIN_EMAIL?.toLowerCase() || "";
 
-    // 🌟 2. VERIFICACIÓN DE ADMINISTRADOR
+    // 2. VERIFICACIÓN DE ADMINISTRADOR
     if (correoLimpio === adminEmail) {
       setAccesoPermitido(true);
       setHasPlusPlan(true);
@@ -2323,25 +2324,25 @@ function MainApp({ externoEmail, userId, onLogout }) {
     }
 
     try {
-      // 💳 3. VERIFICAR PAGO EN SUPABASE
+      // 3. VERIFICAR PAGO EN SUPABASE
       const { data, error } = await supabase
         .from('suscripciones')
         .select('estado_pago, plan_actual, fecha_vencimiento')
         .eq('correo_nutriologo', correoLimpio)
         .or('estado_pago.eq.approved,estado_pago.eq.authorized')
-        .order('id', { ascending: false }) // 👈 NUEVO: Ordena del más nuevo al más viejo
-        .limit(1)                          // 👈 NUEVO: Toma solo el primero
+        .order('id', { ascending: false }) // NUEVO: Ordena del más nuevo al más viejo
+        .limit(1)                          // NUEVO: Toma solo el primero
         .maybeSingle();
 
       if (error) {
-        console.error("❌ Error en consulta Supabase:", error);
+        console.error("Error en consulta Supabase:", error);
         throw error;
       }
 
-      // 💳 3b. VIGENCIA: la suscripción solo cuenta si no ha vencido
+      // 3b. VIGENCIA: la suscripción solo cuenta si no ha vencido
       // (sin fecha_vencimiento registrada se considera vigente)
       const suscripcionVigente = !!data && (!data.fecha_vencimiento || new Date(data.fecha_vencimiento) >= new Date());
-      // ⭐ PLAN: Plus solo cuando plan_actual indica Plus
+      // PLAN: Plus solo cuando plan_actual indica Plus
       const esPlanPlus = !!data && typeof data.plan_actual === 'string' && data.plan_actual.toLowerCase().includes('plus');
 
       if (suscripcionVigente) {
@@ -2379,7 +2380,7 @@ function MainApp({ externoEmail, userId, onLogout }) {
 
         // --- AQUÍ SIGUE TU LÓGICA DE TRIAL (14 DÍAS) ---
 
-        // ⏳ 4. LÓGICA DE TRIAL DE 14 DÍAS — ANCLADA A LA CUENTA (arreglo #14)
+        // 4. LÓGICA DE TRIAL DE 14 DÍAS — ANCLADA A LA CUENTA (arreglo #14)
         // El inicio de la prueba vive en Supabase (tabla cuentas_prueba), no
         // en el navegador: el conteo es el mismo en todos los dispositivos y
         // no se reinicia limpiando datos locales. localStorage queda como
@@ -2417,7 +2418,7 @@ function MainApp({ externoEmail, userId, onLogout }) {
         setDiasTrialRestantes(diasRestantes);
 
         setAccesoPermitido(esValidoTrial);
-        setHasPlusPlan(false); // ⏳ El trial da acceso normal, nunca Plus
+        setHasPlusPlan(false); // El trial da acceso normal, nunca Plus
         setInfoAcceso(
           esValidoTrial
             ? { tipo: 'trial', diasRestantes }
@@ -2429,7 +2430,7 @@ function MainApp({ externoEmail, userId, onLogout }) {
         );
       }
     } catch (err) {
-      console.error("❌ Error crítico validando acceso:", err);
+      console.error("Error crítico validando acceso:", err);
       // Ronda 3 (hallazgo 3): «sin conexión» NO es «sin plan». Si la
       // verificación falló por RED (la consulta a suscripciones devolvió
       // un error de fetch o no hay conectividad), el muro muestra su
@@ -2447,13 +2448,13 @@ function MainApp({ externoEmail, userId, onLogout }) {
     }
   };
 
-  // --- 🔥 ARRANQUE AUTOMÁTICO CON SENSORES ---
+  // --- ARRANQUE AUTOMÁTICO CON SENSORES ---
   useEffect(() => {
     if (isAuthenticated && usuarioEmail && userId) {
       verificarAcceso(usuarioEmail);
       fetchHistory();
     } else {
-      console.warn("❌ BLOQUEADO: Falta información para iniciar.");
+      console.warn("BLOQUEADO: Falta información para iniciar.");
     }
   }, [isAuthenticated, usuarioEmail, userId]);
 
@@ -2756,7 +2757,7 @@ function MainApp({ externoEmail, userId, onLogout }) {
     return { kcal, prot, lip, hc };
   }, [portions]);
 
-  // --- 💾 FUNCIÓN DE GUARDADO (FIX: HISTORIAL CRONOLÓGICO) ---
+  // --- FUNCIÓN DE GUARDADO (FIX: HISTORIAL CRONOLÓGICO) ---
   const handleSave = async (confirmado = false) => {
     // Ronda 2 (N1): validación mínima ANTES de persistir. Sin nombre no
     // hay expediente que guardar; si faltan datos base se pide
@@ -2869,13 +2870,13 @@ function MainApp({ externoEmail, userId, onLogout }) {
           payload = await subirFotoSiAplica(supabase, payload, userId, esEdicion ? currentRecordId : localId);
         } catch (eFoto) {
           if (!esErrorDeRed(eFoto)) {
-            setAlertMessage(t('foto_no_subida', '❌ La foto no se pudo subir a tu nube privada. Tu captura sigue en pantalla y no se perdió: inténtalo de nuevo en un momento.'));
+            setAlertMessage(t('foto_no_subida', 'La foto no se pudo subir a tu nube privada. Tu captura sigue en pantalla y no se perdió: inténtalo de nuevo en un momento.'));
             return false;
           }
         }
       }
       if (esEdicion) {
-        // 📝 EDITAR: Corregir consulta existente (la fecha NO se mueve)
+        // EDITAR: Corregir consulta existente (la fecha NO se mueve)
         const { error } = await supabase
           .from('pacientes')
           .update({
@@ -2887,7 +2888,7 @@ function MainApp({ externoEmail, userId, onLogout }) {
           .eq('id', currentRecordId);
         if (error) throw error;
       } else {
-        // 🆕 INSERTAR: Nueva consulta
+        // INSERTAR: Nueva consulta
         const { data, error } = await supabase
           .from('pacientes')
           .insert([{
@@ -2930,7 +2931,7 @@ function MainApp({ externoEmail, userId, onLogout }) {
     } catch (error) {
       console.error("Error al guardar:", error);
       if (esErrorDeRed(error)) {
-        // 📴 MODO OFFLINE: el guardado no subió, pero NO se pierde ni
+        // MODO OFFLINE: el guardado no subió, pero NO se pierde ni
         // queda solo como borrador: entra en la cola persistente de
         // ESTA cuenta, la lista lo refleja ya con su marca de
         // «pendiente de subir» y la sincronización lo subirá sola
@@ -2951,11 +2952,11 @@ function MainApp({ externoEmail, userId, onLogout }) {
           setCreadoEnActual(payload.creadoEn);
         }
         pendienteBaselineRef.current = true; // quedó guardado (en el dispositivo): ya no es «cambio sin guardar»
-        setAlertMessage(t('guardado_offline', '📴 Sin conexión: el registro quedó guardado en este dispositivo y se subirá solo a tu nube cuando vuelva tu conexión. Puedes seguir trabajando.'));
+        setAlertMessage(t('guardado_offline', 'Sin conexión: el registro quedó guardado en este dispositivo y se subirá solo a tu nube cuando vuelva tu conexión. Puedes seguir trabajando.'));
         return true;
       }
       // Arreglo #10: mensajes accionables, no «Error de privacidad».
-      setAlertMessage(t('guardado_fallo', '❌ No se pudo guardar en tu nube privada. Tu captura sigue en pantalla y quedó un borrador en este dispositivo: no se perdió. Inténtalo de nuevo en un momento.'));
+      setAlertMessage(t('guardado_fallo', 'No se pudo guardar en tu nube privada. Tu captura sigue en pantalla y quedó un borrador en este dispositivo: no se perdió. Inténtalo de nuevo en un momento.'));
       return false;
     } finally {
       setIsSaving(false);
@@ -3082,7 +3083,7 @@ function MainApp({ externoEmail, userId, onLogout }) {
       // El borrado falló: el registro VUELVE a la lista y se avisa —
       // nunca desaparece en silencio sin haberse borrado.
       setHistoryData(prev => (prev.some(p => esMismoRegistro(p, registro)) ? prev : [registro, ...prev]));
-      setAlertMessage(t('eliminado_error', '❌ Error: No se pudo eliminar el registro.'));
+      setAlertMessage(t('eliminado_error', 'Error: No se pudo eliminar el registro.'));
       return false;
     }
   };
@@ -3195,7 +3196,7 @@ function MainApp({ externoEmail, userId, onLogout }) {
     persistirBorradosPendientes();
   };
 
-  // --- 📜 CARGA DE HISTORIAL HÍBRIDO (CORREGIDO PARA HISTORIAL) ---
+  // --- CARGA DE HISTORIAL HÍBRIDO (CORREGIDO PARA HISTORIAL) ---
   // Crecimiento: entrar ya NO trae todo el historial de golpe. La
   // primera carga es la VENTANA reciente (los 200 registros más nuevos
   // de la cuenta) y el resto baja en segundo plano (o al instante con
@@ -3228,7 +3229,7 @@ function MainApp({ externoEmail, userId, onLogout }) {
     const sheetsEtiquetados = (sheetsData || []).map(p => ({ ...p, _origenSheets: true }));
     const combined = [...sbParsed, ...sheetsEtiquetados];
     const uniqueData = Array.from(new Map(combined.map(item => [
-      // 👇 CAMBIO CLAVE: Usamos el ID de la fila de la DB como llave
+      // CAMBIO CLAVE: Usamos el ID de la fila de la DB como llave
       item.dbId || `${item.ID || item.id}_${item.fecha}_${item.registroId}`,
       item
     ])).values());
@@ -3435,7 +3436,7 @@ function MainApp({ externoEmail, userId, onLogout }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [historySearchTerm, showHistoryModal, historialListo]);
 
-  // --- 📤 EXPORTAR REGISTROS DE PACIENTES (BD) ---
+  // --- EXPORTAR REGISTROS DE PACIENTES (BD) ---
   // Descarga local de TODOS los registros de la cuenta en sesión (los que ya
   // trajo fetchHistory, aislados por nutriologo_id). No envía datos a terceros.
   const handleExportarPacientes = async (formato) => {
@@ -3447,7 +3448,7 @@ function MainApp({ externoEmail, userId, onLogout }) {
     // primera sincronización del historial sigue en curso, se avisa y
     // no se exporta (lo visible podría ser solo la caché de 30).
     if (!historialListo) {
-      setAlertMessage(t('exportar_descargando', '⏳ Tu historial aún se está descargando de la nube: espera unos segundos a que termine la sincronización y vuelve a exportar, para que el archivo salga completo.'));
+      setAlertMessage(t('exportar_descargando', 'Tu historial aún se está descargando de la nube: espera unos segundos a que termine la sincronización y vuelve a exportar, para que el archivo salga completo.'));
       return;
     }
     setIsExporting(true);
@@ -3463,7 +3464,7 @@ function MainApp({ externoEmail, userId, onLogout }) {
         // (sin conexión) se omiten y se avisa, nunca se truena.
         const prep = await prepararRegistrosParaExportar(supabase, registrosExportables);
         if (prep.fotosFaltantes > 0) {
-          avisoFotos = t('exportar_aviso_fotos', { defaultValue: ' ⚠️ {{n}} foto(s) no se pudieron incluir por falta de conexión; el resto del archivo va completo.', n: prep.fotosFaltantes });
+          avisoFotos = t('exportar_aviso_fotos', { defaultValue: ' {{n}} foto(s) no se pudieron incluir por falta de conexión; el resto del archivo va completo.', n: prep.fotosFaltantes });
         }
         const xml = construirXmlPacientes(prep.registros, usuarioEmail);
         descargarArchivo(xml, `pacientes-nutri-health-${fecha}.xml`, 'application/xml;charset=utf-8');
@@ -3485,16 +3486,16 @@ function MainApp({ externoEmail, userId, onLogout }) {
         XLSX.writeFile(libro, `pacientes-nutri-health-${fecha}.xlsx`);
       }
       setShowExportModal(false);
-      setAlertMessage(t('exportar_ok', { defaultValue: '✅ Se exportaron {{n}} registros de pacientes.{{aviso}}', n: registrosExportables.length, aviso: avisoFotos }));
+      setAlertMessage(t('exportar_ok', { defaultValue: 'Se exportaron {{n}} registros de pacientes.{{aviso}}', n: registrosExportables.length, aviso: avisoFotos }));
     } catch (e) {
       console.error("Error al exportar pacientes:", e);
-      setAlertMessage(t('exportar_error', '❌ No se pudo generar el archivo de exportación. Inténtalo de nuevo.'));
+      setAlertMessage(t('exportar_error', 'No se pudo generar el archivo de exportación. Inténtalo de nuevo.'));
     } finally {
       setIsExporting(false);
     }
   };
 
-  // --- 📂 CARGAR PACIENTE PARA EDICIÓN (CORREGIDO) ---
+  // --- CARGAR PACIENTE PARA EDICIÓN (CORREGIDO) ---
   const loadPatientForEditing = (p, isNewConsultation = false) => {
     // Modo offline: un registro pendiente de subir aún no tiene dbId;
     // su identidad es su idLocal y guardar seguirá siendo una
@@ -3645,7 +3646,7 @@ function MainApp({ externoEmail, userId, onLogout }) {
     setAlertMessage(isNewConsultation ? t('consulta_nueva_msg', 'Iniciando nueva consulta: se copiaron los datos del paciente; el cobro y la próxima cita empiezan en blanco.') : t('expediente_cargado', 'Expediente cargado para editar.'));
   };
 
-  // --- 🛡️ ARREGLO #2: QUE NINGUNA CAPTURA SE PIERDA EN SILENCIO ---
+  // --- ARREGLO #2: QUE NINGUNA CAPTURA SE PIERDA EN SILENCIO ---
   // Se vigila el formulario contra una «foto» base (lo último cargado o
   // guardado). Si hay cambios sin guardar: (a) cargar otro paciente desde el
   // Historial pide confirmación antes de descartar, y (b) se guarda un
@@ -3891,7 +3892,7 @@ function MainApp({ externoEmail, userId, onLogout }) {
       base.portionsJSON = JSON.stringify(portions);
       if (base.extras) base.extras = { ...base.extras, agendaDate: reagFecha, agendaTime: reagHora };
       if (p._localId && !p.dbId) {
-        // 📴 Registro que solo vive en este dispositivo: la nueva cita
+        // Registro que solo vive en este dispositivo: la nueva cita
         // se anota en su propia entrada de la cola offline y subirá
         // junto con el registro cuando vuelva la conexión.
         const entry = regPendientesRef.current.find(x => x.localId === p._localId);
@@ -3901,7 +3902,7 @@ function MainApp({ externoEmail, userId, onLogout }) {
           reflejarPendienteEnLista(actualizada);
         }
         setReagendarTarget(null);
-        setAlertMessage(t('msg_reag_offline', { defaultValue: '📴 Sin conexión: la cita de {{nombre}} quedó reagendada al {{fecha}}{{horaTxt}} en este dispositivo; se subirá con el registro cuando vuelva tu conexión.', nombre: p.Nombre || p.nombre || t('el_paciente', 'el paciente'), fecha: reagFecha, horaTxt: reagHora ? ` ${t('hora_a_las', 'a las')} ${reagHora}` : '' }));
+        setAlertMessage(t('msg_reag_offline', { defaultValue: 'Sin conexión: la cita de {{nombre}} quedó reagendada al {{fecha}}{{horaTxt}} en este dispositivo; se subirá con el registro cuando vuelva tu conexión.', nombre: p.Nombre || p.nombre || t('el_paciente', 'el paciente'), fecha: reagFecha, horaTxt: reagHora ? ` ${t('hora_a_las', 'a las')} ${reagHora}` : '' }));
         return;
       }
       const { error } = await supabase.from('pacientes').update({ datos: base }).eq('id', p.dbId);
@@ -3918,12 +3919,12 @@ function MainApp({ externoEmail, userId, onLogout }) {
         handleExtrasChange('agendaTime', reagHora);
       }
       setReagendarTarget(null);
-      setAlertMessage(t('msg_reag_ok', { defaultValue: '✅ Cita de {{nombre}} movida al {{fecha}}{{horaTxt}}. Ya quedó guardada.', nombre: p.Nombre || p.nombre || t('el_paciente', 'el paciente'), fecha: reagFecha, horaTxt: reagHora ? ` ${t('hora_a_las', 'a las')} ${reagHora}` : '' }));
+      setAlertMessage(t('msg_reag_ok', { defaultValue: 'Cita de {{nombre}} movida al {{fecha}}{{horaTxt}}. Ya quedó guardada.', nombre: p.Nombre || p.nombre || t('el_paciente', 'el paciente'), fecha: reagFecha, horaTxt: reagHora ? ` ${t('hora_a_las', 'a las')} ${reagHora}` : '' }));
       fetchHistory(true);
     } catch (e) {
       console.error('Error al reagendar:', e);
       if (p.dbId && esErrorDeRed(e)) {
-        // 📴 Reagenda sin conexión: se encola como operación «agenda»
+        // Reagenda sin conexión: se encola como operación «agenda»
         // (un UPDATE por dbId: idempotente, reintentarlo no duplica) y
         // la lista refleja la nueva cita desde ya.
         const entry = { localId: `age_${p.dbId}`, op: 'agenda', dbId: p.dbId, datos: base, nombre: p.Nombre || p.nombre || '', encoladoEn: new Date().toISOString() };
@@ -3934,7 +3935,7 @@ function MainApp({ externoEmail, userId, onLogout }) {
           handleExtrasChange('agendaTime', reagHora);
         }
         setReagendarTarget(null);
-        setAlertMessage(t('msg_reag_offline2', { defaultValue: '📴 Sin conexión: la cita de {{nombre}} quedó reagendada al {{fecha}}{{horaTxt}} en este dispositivo y se subirá sola cuando vuelva tu conexión.', nombre: p.Nombre || p.nombre || t('el_paciente', 'el paciente'), fecha: reagFecha, horaTxt: reagHora ? ` ${t('hora_a_las', 'a las')} ${reagHora}` : '' }));
+        setAlertMessage(t('msg_reag_offline2', { defaultValue: 'Sin conexión: la cita de {{nombre}} quedó reagendada al {{fecha}}{{horaTxt}} en este dispositivo y se subirá sola cuando vuelva tu conexión.', nombre: p.Nombre || p.nombre || t('el_paciente', 'el paciente'), fecha: reagFecha, horaTxt: reagHora ? ` ${t('hora_a_las', 'a las')} ${reagHora}` : '' }));
         return;
       }
       setAlertMessage(t('reag_error', 'No se pudo reagendar la cita (revisa tu conexión). El cambio no se guardó.'));
@@ -3979,7 +3980,7 @@ function MainApp({ externoEmail, userId, onLogout }) {
       base.portionsJSON = JSON.stringify(portions);
       if (base.extras) base.extras = { ...base.extras, finance: nuevoFinance };
       if (p._localId && !p.dbId) {
-        // 📴 Registro que solo vive en este dispositivo: el pago se
+        // Registro que solo vive en este dispositivo: el pago se
         // anota en su propia entrada de la cola offline.
         const entry = regPendientesRef.current.find(x => x.localId === p._localId);
         if (entry) {
@@ -3988,7 +3989,7 @@ function MainApp({ externoEmail, userId, onLogout }) {
           reflejarPendienteEnLista(actualizada);
         }
         setPagoTarget(null);
-        setAlertMessage(t('msg_pago_offline', { defaultValue: '📴 Sin conexión: el pago de {{nombre}} quedó registrado en este dispositivo con fecha {{fecha}} y se subirá solo cuando vuelva tu conexión.', nombre: nombreP, fecha: pagoFecha }));
+        setAlertMessage(t('msg_pago_offline', { defaultValue: 'Sin conexión: el pago de {{nombre}} quedó registrado en este dispositivo con fecha {{fecha}} y se subirá solo cuando vuelva tu conexión.', nombre: nombreP, fecha: pagoFecha }));
         return;
       }
       const { error } = await supabase.from('pacientes').update({ datos: base }).eq('id', p.dbId);
@@ -3999,12 +4000,12 @@ function MainApp({ externoEmail, userId, onLogout }) {
         handleExtrasChange('finance', nuevoFinance);
       }
       setPagoTarget(null);
-      setAlertMessage(t('msg_pago_ok', { defaultValue: '✅ Pago de {{nombre}} registrado con fecha {{fecha}}. Ya quedó guardado.', nombre: nombreP, fecha: pagoFecha }));
+      setAlertMessage(t('msg_pago_ok', { defaultValue: 'Pago de {{nombre}} registrado con fecha {{fecha}}. Ya quedó guardado.', nombre: nombreP, fecha: pagoFecha }));
       fetchHistory(true);
     } catch (e) {
       console.error('Error al registrar el pago:', e);
       if (p.dbId && esErrorDeRed(e)) {
-        // 📴 Pago sin conexión: se encola como operación «pago» (un
+        // Pago sin conexión: se encola como operación «pago» (un
         // UPDATE por dbId: idempotente) y la lista lo refleja ya.
         const entry = { localId: `pago_${p.dbId}`, op: 'pago', dbId: p.dbId, datos: base, nombre: p.Nombre || p.nombre || '', encoladoEn: new Date().toISOString() };
         encolarRegistro(entry);
@@ -4013,7 +4014,7 @@ function MainApp({ externoEmail, userId, onLogout }) {
           handleExtrasChange('finance', nuevoFinance);
         }
         setPagoTarget(null);
-        setAlertMessage(t('msg_pago_offline', { defaultValue: '📴 Sin conexión: el pago de {{nombre}} quedó registrado en este dispositivo con fecha {{fecha}} y se subirá solo cuando vuelva tu conexión.', nombre: nombreP, fecha: pagoFecha }));
+        setAlertMessage(t('msg_pago_offline', { defaultValue: 'Sin conexión: el pago de {{nombre}} quedó registrado en este dispositivo con fecha {{fecha}} y se subirá solo cuando vuelva tu conexión.', nombre: nombreP, fecha: pagoFecha }));
         return;
       }
       setAlertMessage(t('pago_error', 'No se pudo registrar el pago (revisa tu conexión). El cambio no se guardó.'));
@@ -4212,7 +4213,7 @@ function MainApp({ externoEmail, userId, onLogout }) {
     setAiDistributionPromptModifier('');
     setDistributionError(false);
     setActiveTab('historia');
-    setAlertMessage(t('practica_listo', '🧪 Paciente de práctica listo. Practica sin miedo: no cuenta en finanzas ni en exportaciones.'));
+    setAlertMessage(t('practica_listo', 'Paciente de práctica listo. Practica sin miedo: no cuenta en finanzas ni en exportaciones.'));
   };
 
   const handleSaveTemplate = () => {
@@ -4455,7 +4456,7 @@ function MainApp({ externoEmail, userId, onLogout }) {
   const handleGenerateWorkoutAI = async (mode) => {
     setIsGeneratingWorkout(true);
 
-    // 1️⃣ Definimos las instrucciones del sistema
+    // 1⃣ Definimos las instrucciones del sistema
     const systemPrompt = `Eres un entrenador personal y clínico experto. 
     REGLAS ESTRICTAS: 
     1) Responde ÚNICAMENTE con la rutina solicitada. 
@@ -4464,7 +4465,7 @@ function MainApp({ externoEmail, userId, onLogout }) {
     4) Evita ejercicios prohibidos si el nutriólogo los menciona. 
     5) Sé directo, sin introducciones largas.`;
 
-    // 2️⃣ Construimos la consulta dependiendo del modo (Rápido o Personalizado)
+    // 2⃣ Construimos la consulta dependiendo del modo (Rápido o Personalizado)
     let query = "";
     if (mode === 'rapido') {
       const finalGoal = aiSelectedGoal === '(Usar motivo de consulta general)'
@@ -4481,7 +4482,7 @@ function MainApp({ externoEmail, userId, onLogout }) {
     }
 
     try {
-      // 3️⃣ Llamada limpia y nativa al SDK de Gemini
+      // 3⃣ Llamada limpia y nativa al SDK de Gemini
       const result = await modelIA.generateContent({
         contents: [{ role: "user", parts: [{ text: query }] }],
         systemInstruction: { parts: [{ text: systemPrompt }] },
@@ -4491,7 +4492,7 @@ function MainApp({ externoEmail, userId, onLogout }) {
       const response = await result.response;
       const aiText = response.text();
 
-      // 4️⃣ Guardamos el texto en el editor de la app
+      // 4⃣ Guardamos el texto en el editor de la app
       if (aiText) {
         setExtras(prev => ({ ...prev, workoutRoutine: aiText.trim() }));
       }
@@ -4587,9 +4588,9 @@ function MainApp({ externoEmail, userId, onLogout }) {
     - CERO introducciones de IA.
     - MÁXIMO 3 líneas cortas.
     - Usa este estilo exacto:
-      🩸 Estado: [Breve análisis]
-      ⚠️ Riesgo: [Nivel]
-      🍽️ Acción: [Recomendación clínica muy corta]`;
+      Estado: [Breve análisis]
+      Riesgo: [Nivel]
+      Acción: [Recomendación clínica muy corta]`;
 
     try {
       // Usamos el modelIA que configuraste en la línea 1, ya no necesitas poner la URL ni la API Key aquí
@@ -4667,7 +4668,7 @@ function MainApp({ externoEmail, userId, onLogout }) {
   const handleGenerateSupplementsAI = async () => {
     setIsGeneratingSupplements(true);
 
-    // 1️⃣ PRIMERO: Construimos el prompt con los datos del paciente
+    // 1⃣ PRIMERO: Construimos el prompt con los datos del paciente
     const prompt = `Eres un nutriólogo deportivo y clínico experto. Calcula y sugiere los suplementos o ayudas ergogénicas adecuadas para el siguiente paciente, con PORCIONES Y DOSIS EXACTAS basadas en evidencia científica y aplicadas a su peso corporal actual.
 
     DATOS DEL PACIENTE:
@@ -4686,7 +4687,7 @@ function MainApp({ externoEmail, userId, onLogout }) {
     5. Si el paciente es sedentario y no menciona objetivos que requieran suplementación deportiva, sugiere únicamente complementos básicos para la salud general (ej. Omega 3, Vitamina D) o indica "No se recomiendan suplementos específicos actualmente, priorizar alimentación."`;
 
     try {
-      // 2️⃣ SEGUNDO: Llamamos a la IA usando el SDK oficial de forma limpia
+      // 2⃣ SEGUNDO: Llamamos a la IA usando el SDK oficial de forma limpia
       const result = await modelIA.generateContent({
         contents: [{ role: "user", parts: [{ text: prompt }] }],
         systemInstruction: { parts: [{ text: "Eres un profesional de la salud escribiendo directamente en el expediente clínico. Responde solo con la posología." }] }
@@ -4695,7 +4696,7 @@ function MainApp({ externoEmail, userId, onLogout }) {
       const response = await result.response;
       const aiText = response.text();
 
-      // 3️⃣ TERCERO: Guardamos el resultado en la caja de texto
+      // 3⃣ TERCERO: Guardamos el resultado en la caja de texto
       setPatient(prev => ({ ...prev, suplementos: aiText.trim() }));
     } catch (error) {
       console.error("Error al generar suplementos:", error);
@@ -4709,7 +4710,7 @@ function MainApp({ externoEmail, userId, onLogout }) {
     setIsGeneratingPortions(true);
     setPortionsError(false);
 
-    // 1️⃣ PRIMERO: Construimos el texto con las instrucciones
+    // 1⃣ PRIMERO: Construimos el texto con las instrucciones
     let prompt = `Eres un experto nutriólogo. Calcula las porciones del Sistema Mexicano de Alimentos Equivalentes (SMAE) para lograr esta meta:
     - Kcal objetivo: ${targets.kcal.toFixed(0)} kcal
     - Proteínas: ${targets.protG.toFixed(1)} g
@@ -4730,7 +4731,7 @@ function MainApp({ externoEmail, userId, onLogout }) {
     }
 
     try {
-      // 2️⃣ SEGUNDO: Llamamos a la IA usando el SDK oficial, obligándola a devolver JSON
+      // 2⃣ SEGUNDO: Llamamos a la IA usando el SDK oficial, obligándola a devolver JSON
       const result = await modelIA.generateContent({
         contents: [{ role: "user", parts: [{ text: prompt }] }],
         systemInstruction: { parts: [{ text: "Debes responder EXCLUSIVAMENTE con un JSON válido." }] },
@@ -4740,11 +4741,11 @@ function MainApp({ externoEmail, userId, onLogout }) {
       const response = await result.response;
       const text = response.text();
 
-      // 3️⃣ TERCERO: Limpiamos la respuesta y la convertimos en objeto JavaScript
+      // 3⃣ TERCERO: Limpiamos la respuesta y la convertimos en objeto JavaScript
       const cleanText = text.replace(/```json|```/g, "").trim();
       const aiPortions = JSON.parse(cleanText);
 
-      // 4️⃣ CUARTO: Actualizamos tu estado de React para que se vea en pantalla
+      // 4⃣ CUARTO: Actualizamos tu estado de React para que se vea en pantalla
       setPortions(prev => {
         const newPortions = { ...prev };
         Object.keys(SMAE).forEach(key => {
@@ -4772,7 +4773,7 @@ function MainApp({ externoEmail, userId, onLogout }) {
     setIsGeneratingDistribution(true);
     setDistributionError(false);
 
-    // 1️⃣ PRIMERO: Se construye el texto del prompt
+    // 1⃣ PRIMERO: Se construye el texto del prompt
     const portionsList = activePortions.map(([key, val]) => `- ${key}: ${val} equivalentes`).join('\n');
 
     let prompt = `Eres un experto nutriólogo clínico. Tienes la siguiente lista de equivalentes totales calculados para un paciente de ${patient.edad} años, género ${patient.genero}:\n\n${portionsList}\n
@@ -4789,7 +4790,7 @@ function MainApp({ externoEmail, userId, onLogout }) {
     }
 
     try {
-      // 2️⃣ SEGUNDO: Se llama a la IA obligando a que responda en JSON perfecto
+      // 2⃣ SEGUNDO: Se llama a la IA obligando a que responda en JSON perfecto
       const result = await modelIA.generateContent({
         contents: [{ role: "user", parts: [{ text: prompt }] }],
         systemInstruction: { parts: [{ text: "Devuelve EXCLUSIVAMENTE un objeto JSON. Las claves principales deben ser los IDs de los grupos de alimentos y el valor un sub-objeto con las claves fijas: des, col1, com, col2, cen. Ejemplo: {\"verduras\": {\"des\": 1, \"col1\": 0, \"com\": 1.5, \"col2\": 0, \"cen\": 0.5}}" }] },
@@ -4800,7 +4801,7 @@ function MainApp({ externoEmail, userId, onLogout }) {
       const cleanText = response.text().replace(/```json|```/g, "").trim();
       const aiDist = JSON.parse(cleanText);
 
-      // 3️⃣ TERCERO: Se actualiza la tabla en pantalla
+      // 3⃣ TERCERO: Se actualiza la tabla en pantalla
       setDistribution(prev => {
         const newDist = { ...prev };
         activePortions.forEach(([key]) => {
@@ -4862,7 +4863,7 @@ function MainApp({ externoEmail, userId, onLogout }) {
       const resultJson = JSON.parse(cleanText);
       if (resultJson.protPercent + resultJson.lipPercent + resultJson.hcPercent === 100) {
         setMacros(resultJson);
-        setAlertMessage(t('macros_ok', '✅ Macros ajustados por la IA basándose en el historial, GET y observaciones del paciente.'));
+        setAlertMessage(t('macros_ok', 'Macros ajustados por la IA basándose en el historial, GET y observaciones del paciente.'));
       } else {
         setAlertMessage(t('macros_no_suman', 'La IA generó porcentajes que no suman 100%. Intenta de nuevo.'));
       }
@@ -4878,7 +4879,7 @@ function MainApp({ externoEmail, userId, onLogout }) {
   const handleGenerateMenuAI = async () => {
     setIsGeneratingMenu(true);
 
-    // 1️⃣ Construimos el resumen de equivalentes
+    // 1⃣ Construimos el resumen de equivalentes
     const buildMealSummary = (mealKey) => {
       return Object.entries(SMAE).map(([k, data]) => {
         const val = distribution[k][mealKey];
@@ -4888,7 +4889,7 @@ function MainApp({ externoEmail, userId, onLogout }) {
 
     const isDouble = menuOptionsCount === 2;
 
-    // 2️⃣ Instrucciones del sistema (Cómo debe actuar la IA)
+    // 2⃣ Instrucciones del sistema (Cómo debe actuar la IA)
     const systemPrompt = `Eres un experto nutriólogo clínico. 
     REGLAS ESTRICTAS: 
     1) Contexto local: Usa ingredientes, marcas y terminología habitual en ${location}. 
@@ -4897,7 +4898,7 @@ function MainApp({ externoEmail, userId, onLogout }) {
     4) Precisión: Respeta exactamente la distribución de equivalentes del SMAE enviada.
     ${isDouble ? '5) Formato de salida: Escribe la Opción A completa, luego el separador "|||", y finalmente la Opción B.' : ''}`;
 
-    // 3️⃣ El texto base con los datos del paciente
+    // 3⃣ El texto base con los datos del paciente
     let prompt = `Genera un plan nutricional de ${energy.get.toFixed(0)} kcal para un paciente ${patient.genero} de ${patient.edad} años.\n`;
     prompt += `Distribución requerida:\n- Desayuno: ${buildMealSummary('des')}\n- Colación 1: ${buildMealSummary('col1')}\n- Comida: ${buildMealSummary('com')}\n- Colación 2: ${buildMealSummary('col2')}\n- Cena: ${buildMealSummary('cen')}.\n`;
 
@@ -4905,7 +4906,7 @@ function MainApp({ externoEmail, userId, onLogout }) {
     if (aiPromptModifier) prompt += `\nRestricciones/Instrucciones adicionales: ${aiPromptModifier}`;
 
     try {
-      // 4️⃣ Llamamos a la IA usando el SDK oficial limpio
+      // 4⃣ Llamamos a la IA usando el SDK oficial limpio
       const result = await modelIA.generateContent({
         contents: [{ role: "user", parts: [{ text: prompt }] }],
         systemInstruction: { parts: [{ text: systemPrompt }] }
@@ -4914,7 +4915,7 @@ function MainApp({ externoEmail, userId, onLogout }) {
       const response = await result.response;
       const aiText = response.text();
 
-      // 5️⃣ Procesamos el texto y lo ponemos en las cajas de la app
+      // 5⃣ Procesamos el texto y lo ponemos en las cajas de la app
       if (aiText) {
         if (isDouble && aiText.includes('|||')) {
           const parts = aiText.split('|||');
@@ -5005,7 +5006,7 @@ function MainApp({ externoEmail, userId, onLogout }) {
           {/* Ronda 9 (punto 5): primera línea corta y en negrita que se
               capta de un vistazo; el detalle va enseguida, ya corto. */}
           <div>
-            <p className="text-sm font-black leading-snug">{t('practica_banner_titulo', '🧪 Esto es práctica.')}</p>
+            <p className="text-sm font-black leading-snug">{t('practica_banner_titulo', 'Esto es práctica.')}</p>
             <p className="text-xs font-bold leading-relaxed mt-0.5">{t('practica_banner', 'Un ejemplo inventado para aprender tocando. No cuenta en finanzas ni en exportaciones; bórralo cuando quieras.')}</p>
           </div>
         </div>
@@ -5578,7 +5579,7 @@ function MainApp({ externoEmail, userId, onLogout }) {
       <div className="space-y-4 animate-in fade-in">
         <h2 className="text-xl font-bold text-gray-800 border-b pb-2">{t('cd_titulo', 'Cuadro Dietosintético y Equivalentes')}</h2>
 
-        {/* 👇 1. ASISTENTE DE CUADRE (SOLO VISIBLE SI SHOWGUIDES ES TRUE) */}
+        {/* 1. ASISTENTE DE CUADRE (SOLO VISIBLE SI SHOWGUIDES ES TRUE) */}
         {showGuides && (
           <div className="bg-gradient-to-br from-indigo-50 to-blue-50 p-3 rounded-xl border border-indigo-100 shadow-sm flex flex-col md:flex-row items-center gap-3">
             <div className="hidden md:flex w-10 h-10 bg-indigo-100 rounded-full items-center justify-center shrink-0">
@@ -5617,7 +5618,7 @@ function MainApp({ externoEmail, userId, onLogout }) {
               </span>
             </div>
 
-            {/* 👇 2. BOTONES DE IA Y PRESETS (SOLO VISIBLE SI SHOWGUIDES ES TRUE) */}
+            {/* 2. BOTONES DE IA Y PRESETS (SOLO VISIBLE SI SHOWGUIDES ES TRUE) */}
             {showGuides && (
               <div className="flex flex-wrap gap-2 items-center">
                 <button
@@ -5710,7 +5711,7 @@ function MainApp({ externoEmail, userId, onLogout }) {
       <div className="space-y-4 animate-in fade-in">
         <h2 className="text-xl font-bold text-gray-800 border-b pb-2">{t('dist_titulo', 'Distribución de Equivalentes por Tiempo de Comida')}</h2>
 
-        {/* 👇 ASISTENTE DE ACOMODO (SOLO VISIBLE SI SHOWGUIDES ES TRUE) */}
+        {/* ASISTENTE DE ACOMODO (SOLO VISIBLE SI SHOWGUIDES ES TRUE) */}
         {showGuides && (
           <div className="bg-gradient-to-br from-amber-50 to-orange-50 p-3 rounded-xl border border-amber-100 shadow-sm flex flex-col md:flex-row items-center gap-3">
             <div className="hidden md:flex w-10 h-10 bg-amber-100 rounded-full items-center justify-center shrink-0">
@@ -5872,15 +5873,18 @@ function MainApp({ externoEmail, userId, onLogout }) {
                     <UserCircle2 className="w-3 h-3" /> {t('menu_importar', 'Importar Perfil')}
                   </button>
 
-                  {QUICK_PROMPTS.map((qp, idx) => (
-                    <button
-                      key={idx}
-                      onClick={() => addQuickPrompt(qp.text)}
-                      className="px-2 py-1 bg-white border border-emerald-200 text-emerald-700 hover:bg-emerald-100 rounded-md text-[10px] font-bold shadow-sm"
-                    >
-                      <span>{qp.icon}</span> {t(qp.claveL, qp.label)}
-                    </button>
-                  ))}
+                  {QUICK_PROMPTS.map((qp, idx) => {
+                    const QpIcon = qp.icon;
+                    return (
+                      <button
+                        key={idx}
+                        onClick={() => addQuickPrompt(qp.text)}
+                        className="px-2 py-1 bg-white border border-emerald-200 text-emerald-700 hover:bg-emerald-100 rounded-md text-[10px] font-bold shadow-sm inline-flex items-center gap-1"
+                      >
+                        <QpIcon className="w-3 h-3" /> {t(qp.claveL, qp.label)}
+                      </button>
+                    );
+                  })}
                 </div>
 
                 <textarea
@@ -6648,8 +6652,8 @@ function MainApp({ externoEmail, userId, onLogout }) {
                       }}
                       className="w-full p-2 border border-gray-300 rounded-lg focus:ring-green-500 text-xs shadow-inner"
                     >
-                      <option value="Pagado">{t('fin_pagado', '✅ Pagado')}</option>
-                      <option value="Pendiente">{t('fin_pendiente', '⏳ Pendiente')}</option>
+                      <option value="Pagado">{t('fin_pagado', 'Pagado')}</option>
+                      <option value="Pendiente">{t('fin_pendiente', 'Pendiente')}</option>
                     </select>
                   </div>
                 </div>
@@ -6976,7 +6980,7 @@ function MainApp({ externoEmail, userId, onLogout }) {
                     // en el archivo (ya están en la lista, con su folio
                     // provisional); el aviso lo dice sin rodeos.
                     <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-3 mb-5 -mt-3">
-                      {t('exp_pendientes', { defaultValue: 'ℹ️ {{n}} {{registroTxt}} solo en este dispositivo (aún sin subir a tu nube): sí vienen incluidos en el archivo, con su folio provisional.', n: regSync.pendientes, registroTxt: regSync.pendientes === 1 ? t('exp_reg_guardado', 'registro está guardado') : t('exp_regs_guardados', 'registros están guardados') })}
+                      {t('exp_pendientes', { defaultValue: '{{n}} {{registroTxt}} solo en este dispositivo (aún sin subir a tu nube): sí vienen incluidos en el archivo, con su folio provisional.', n: regSync.pendientes, registroTxt: regSync.pendientes === 1 ? t('exp_reg_guardado', 'registro está guardado') : t('exp_regs_guardados', 'registros están guardados') })}
                     </p>
                   )}
                 </>
@@ -6984,25 +6988,28 @@ function MainApp({ externoEmail, userId, onLogout }) {
                 // Modo offline sin descarga completa en esta sesión: la
                 // exportación sigue bloqueada (N4) pero el motivo que se
                 // dice es el verdadero: no hay conexión, no «descargando».
-                <p className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-3 mb-5">
-                  {t('exp_offline', '📴 Estás sin conexión y tu historial completo aún no se descarga en esta sesión: la exportación se habilita cuando vuelva tu conexión y la sincronización termine, para que el archivo no salga incompleto.')}
+                <p className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-3 mb-5 flex items-start gap-2">
+                  <WifiOff className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>{t('exp_offline', 'Estás sin conexión y tu historial completo aún no se descarga en esta sesión: la exportación se habilita cuando vuelva tu conexión y la sincronización termine, para que el archivo no salga incompleto.')}</span>
                 </p>
               ) : historialError ? (
                 // Ronda 3 (hallazgo 1): si la descarga FALLÓ (no es que
                 // siga en curso), el modal lo dice tal cual y la
                 // exportación sigue bloqueada hasta que Reintentar la
                 // complete, para que el archivo no salga incompleto.
-                <p className="text-sm text-red-800 bg-red-50 border border-red-200 rounded-xl p-3 mb-5">
-                  {t('exp_error', '⚠️ No se pudo descargar tu historial. Revisa tu conexión y toca «Reintentar» en el Historial: la exportación se habilita cuando la descarga se complete, para que el archivo no salga incompleto.')}
+                <p className="text-sm text-red-800 bg-red-50 border border-red-200 rounded-xl p-3 mb-5 flex items-start gap-2">
+                  <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>{t('exp_error', 'No se pudo descargar tu historial. Revisa tu conexión y toca «Reintentar» en el Historial: la exportación se habilita cuando la descarga se complete, para que el archivo no salga incompleto.')}</span>
                 </p>
               ) : (
-                <p className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-3 mb-5">
+                <p className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-3 mb-5 flex items-start gap-2">
                   {/* Ronda 5 (punto 7): progreso VISIBLE «X de Y» con el
                       total real de la cuenta; sin total (sin conexión),
                       el texto general de espera de siempre. */}
-                  {(totalRegistrosNube && totalRegistrosNube > historyData.length)
+                  <Loader2 className="w-4 h-4 shrink-0 mt-0.5 animate-spin" />
+                  <span>{(totalRegistrosNube && totalRegistrosNube > historyData.length)
                     ? t('exp_progreso', { defaultValue: 'Descargando tu historial: {{x}} de {{y}} registros… La exportación se habilita cuando la descarga termine, para que el archivo no salga incompleto.', x: historyData.length, y: totalRegistrosNube })
-                    : t('exp_descargando', { defaultValue: '⏳ Tu historial todavía se está descargando de la nube (por ahora se ven {{n}} {{registro}} de la caché de este dispositivo). La exportación se habilita cuando la sincronización termine, para que el archivo no salga incompleto.', n: historyData.length, registro: historyData.length === 1 ? t('exp_registro', 'registro') : t('exp_registros', 'registros') })}
+                    : t('exp_descargando', { defaultValue: 'Tu historial todavía se está descargando de la nube (por ahora se ven {{n}} {{registro}} de la caché de este dispositivo). La exportación se habilita cuando la sincronización termine, para que el archivo no salga incompleto.', n: historyData.length, registro: historyData.length === 1 ? t('exp_registro', 'registro') : t('exp_registros', 'registros') })}</span>
                 </p>
               )}
               <div className="flex flex-col space-y-2">
@@ -7139,8 +7146,9 @@ function MainApp({ externoEmail, userId, onLogout }) {
                   descarga buena): el aviso es «copia local», no error. */}
               {historialOffline && !historialError && (
                 <div className="mb-4 bg-amber-50 border border-amber-200 rounded-2xl p-3 shrink-0 flex flex-col sm:flex-row sm:items-center gap-3">
-                  <p className="text-xs font-bold text-amber-800 flex-1">
-                    {t('aviso_copia_local', '📴 Sin conexión: estás viendo tu copia local de este dispositivo. Los registros que guardes se subirán solos cuando vuelva tu conexión.')}
+                  <p className="text-xs font-bold text-amber-800 flex-1 flex items-start gap-2">
+                    <WifiOff className="w-4 h-4 shrink-0" />
+                    <span>{t('aviso_copia_local', 'Sin conexión: estás viendo tu copia local de este dispositivo. Los registros que guardes se subirán solos cuando vuelva tu conexión.')}</span>
                   </p>
                   <button
                     onClick={() => fetchHistory(false)}
@@ -7158,8 +7166,9 @@ function MainApp({ externoEmail, userId, onLogout }) {
                   este dispositivo) y los datos siguen en la cuenta. */}
               {historialError && (
                 <div className="mb-4 bg-red-50 border border-red-200 rounded-2xl p-3 shrink-0 flex flex-col sm:flex-row sm:items-center gap-3">
-                  <p className="text-xs font-bold text-red-800 flex-1">
-                    {t('aviso_error_hist', '⚠️ No se pudo descargar tu historial. Revisa tu conexión. Lo que ves es tu última copia guardada; tus pacientes siguen seguros en tu cuenta.')}
+                  <p className="text-xs font-bold text-red-800 flex-1 flex items-start gap-2">
+                    <AlertTriangle className="w-4 h-4 shrink-0" />
+                    <span>{t('aviso_error_hist', 'No se pudo descargar tu historial. Revisa tu conexión. Lo que ves es tu última copia guardada; tus pacientes siguen seguros en tu cuenta.')}</span>
                   </p>
                   <button
                     onClick={() => fetchHistory(false)}
@@ -7247,8 +7256,9 @@ function MainApp({ externoEmail, userId, onLogout }) {
               {/* Ronda 4 (punto 7): mientras la búsqueda alcanza el
                   historial completo (aún descargándose), se avisa. */}
               {(historySearchTerm || '').trim() !== '' && !historialListo && (
-                <p className="mb-3 text-[11px] font-bold text-sky-700 bg-sky-50 border border-sky-200 rounded-xl px-3 py-2 shrink-0">
-                  {t('hist_buscando', '🔎 Buscando en todo tu historial… el resto de tus registros se está descargando y los resultados se completan solos.')}
+                <p className="mb-3 text-[11px] font-bold text-sky-700 bg-sky-50 border border-sky-200 rounded-xl px-3 py-2 shrink-0 flex items-start gap-2">
+                  <Search className="w-3.5 h-3.5 shrink-0 mt-px" />
+                  <span>{t('hist_buscando', 'Buscando en todo tu historial… el resto de tus registros se está descargando y los resultados se completan solos.')}</span>
                 </p>
               )}
 
@@ -7312,15 +7322,15 @@ function MainApp({ externoEmail, userId, onLogout }) {
                                     {paciente.peso || paciente.Peso || "-"} KG
                                   </span>
                                   {paciente._pendienteSubida && (
-                                    <span className="text-[10px] bg-amber-100 text-amber-800 px-2 py-0.5 rounded-lg font-black border border-amber-200">
-                                      {t('hist_pendiente_subir', '⏳ Pendiente de subir')}
+                                    <span className="text-[10px] bg-amber-100 text-amber-800 px-2 py-0.5 rounded-lg font-black border border-amber-200 inline-flex items-center gap-1">
+                                      <Clock className="w-3 h-3" />{t('hist_pendiente_subir', 'Pendiente de subir')}
                                     </span>
                                   )}
                                   {/* Ronda 8 (punto 3): el registro de
                                       PRÁCTICA se distingue a primera vista. */}
                                   {esRegistroPractica(paciente) && (
-                                    <span className="text-[10px] bg-amber-400 text-amber-950 px-2 py-0.5 rounded-lg font-black border border-amber-500">
-                                      🧪 {t('practica_insignia', 'PRÁCTICA')}
+                                    <span className="text-[10px] bg-amber-400 text-amber-950 px-2 py-0.5 rounded-lg font-black border border-amber-500 inline-flex items-center gap-1">
+                                      <FlaskConical className="w-3 h-3" />{t('practica_insignia', 'PRÁCTICA')}
                                     </span>
                                   )}
                                 </div>
@@ -7446,7 +7456,7 @@ function MainApp({ externoEmail, userId, onLogout }) {
         </div>
       )}
 
-      {/* 👇 AQUÍ ESTÁ EL CAMBIO: MODAL DE CONFIRMACIÓN PARA BORRAR 👇 */}
+      {/* AQUÍ ESTÁ EL CAMBIO: MODAL DE CONFIRMACIÓN PARA BORRAR */}
         {showDeleteConfirm && (
           <div className="fixed inset-0 bg-black/70 z-[100] flex items-center justify-center p-4 backdrop-blur-sm animate-in fade-in">
             <div className="bg-white rounded-3xl p-6 max-w-sm w-full shadow-2xl border border-red-100 text-center animate-in zoom-in-95">
@@ -7666,7 +7676,7 @@ function MainApp({ externoEmail, userId, onLogout }) {
                   </div>
                 </div>
 
-                {/* 👇 AQUÍ INTEGRAMOS EL BOTÓN JUNTO AL DE CERRAR 👇 */}
+                {/* AQUÍ INTEGRAMOS EL BOTÓN JUNTO AL DE CERRAR */}
                 <div className="flex items-center gap-2">
                   <button
                     onClick={() => syncRoutinesToSheets()}
@@ -7683,7 +7693,7 @@ function MainApp({ externoEmail, userId, onLogout }) {
                     <X size={24} />
                   </button>
                 </div>
-                {/* 👆 FIN DE LA INTEGRACIÓN 👆 */}
+                {/* FIN DE LA INTEGRACIÓN */}
 
               </div>
 
@@ -7709,12 +7719,12 @@ function MainApp({ externoEmail, userId, onLogout }) {
                           className="w-full text-xs font-bold text-gray-700 bg-white border border-emerald-200 p-3 rounded-xl outline-none focus:border-emerald-500 shadow-sm"
                         >
                           <option value="(Usar motivo de consulta general)">{t('goal_general', '(Usar motivo de consulta general)')}</option>
-                          <option value="Perder grasa / Adelgazar">{t('goal_grasa', '🔥 Perder grasa / Adelgazar')}</option>
-                          <option value="Definición muscular">{t('goal_definicion', '🔪 Definición muscular')}</option>
-                          <option value="Hipertrofia / Ganar masa muscular">{t('goal_masa', '💪 Hipertrofia / Ganar masa')}</option>
-                          <option value="Recomposición corporal">{t('goal_recomp', '⚖️ Recomposición corporal')}</option>
-                          <option value="Fuerza máxima">{t('goal_fuerza', '🏋️ Fuerza máxima')}</option>
-                          <option value="Mantenimiento / Salud general">{t('goal_mant', '🛡️ Mantenimiento / Salud general')}</option>
+                          <option value="Perder grasa / Adelgazar">{t('goal_grasa', 'Perder grasa / Adelgazar')}</option>
+                          <option value="Definición muscular">{t('goal_definicion', 'Definición muscular')}</option>
+                          <option value="Hipertrofia / Ganar masa muscular">{t('goal_masa', 'Hipertrofia / Ganar masa')}</option>
+                          <option value="Recomposición corporal">{t('goal_recomp', 'Recomposición corporal')}</option>
+                          <option value="Fuerza máxima">{t('goal_fuerza', 'Fuerza máxima')}</option>
+                          <option value="Mantenimiento / Salud general">{t('goal_mant', 'Mantenimiento / Salud general')}</option>
                         </select>
                         <button
                           onClick={() => handleGenerateWorkoutAI('rapido')}
@@ -8054,7 +8064,7 @@ function MainApp({ externoEmail, userId, onLogout }) {
         )}
 
         {/* MODAL VINCULAR / ABRIR CALENDARIO */}
-        {/* 👇 PEGA EL MODAL DEL CALENDARIO AQUÍ 👇 */}
+        {/* PEGA EL MODAL DEL CALENDARIO AQUÍ */}
         {showMiniCalendar && (
           <div className="fixed inset-0 bg-black/50 z-[70] flex items-center justify-center animate-in fade-in px-4">
             <div className="bg-white rounded-2xl p-5 max-w-md w-full shadow-2xl flex flex-col max-h-[85vh]">
@@ -8125,7 +8135,7 @@ function MainApp({ externoEmail, userId, onLogout }) {
             </div>
           </div>
         )}
-        {/* 👆 FIN DEL MODAL 👆 */}
+        {/* FIN DEL MODAL */}
 
         {/* MODAL DE AYUDA V2.8 PRO - MANUAL MAESTRO INTEGRAL */}
         {showHelpModal && (
@@ -8454,7 +8464,7 @@ function MainApp({ externoEmail, userId, onLogout }) {
               {/* Ronda 2 (N12): si la prueba está por vencer y hay captura
                   sin guardar, se avisa AQUÍ, antes del callejón del muro. */}
               {formDirty && diasTrialRestantes <= 2 && (
-                <span className="w-full text-center font-black text-amber-900">{t('banner_sin_guardar', '⚠️ Tienes cambios sin guardar en esta consulta: guárdalos antes de que termine tu prueba.')}</span>
+                <span className="w-full font-black text-amber-900 inline-flex items-center justify-center gap-1.5"><AlertTriangle className="w-3.5 h-3.5 shrink-0" />{t('banner_sin_guardar', 'Tienes cambios sin guardar en esta consulta: guárdalos antes de que termine tu prueba.')}</span>
               )}
             </div>
           )}
@@ -8465,11 +8475,11 @@ function MainApp({ externoEmail, userId, onLogout }) {
           {(!enLinea || regSync.sincronizando || regSync.pendientes > 0) && (
             <div className={`px-4 py-2 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs font-bold shrink-0 z-20 ${!enLinea ? 'bg-slate-700 text-white' : regSync.sincronizando ? 'bg-sky-100 text-sky-900' : 'bg-amber-100 text-amber-900'}`}>
               {!enLinea ? (
-                <span>{t('banner_offline', '📴 Sin conexión: puedes seguir trabajando. Todo se guarda en este dispositivo y se sube solo cuando vuelva tu conexión.')}</span>
+                <span className="inline-flex items-center gap-1.5"><WifiOff className="w-3.5 h-3.5 shrink-0" />{t('banner_offline', 'Sin conexión: puedes seguir trabajando. Todo se guarda en este dispositivo y se sube solo cuando vuelva tu conexión.')}</span>
               ) : regSync.sincronizando ? (
-                <span>{t('banner_sync', '☁️ Sincronizando tus registros con tu nube…')}</span>
+                <span className="inline-flex items-center gap-1.5"><CloudUpload className="w-3.5 h-3.5 shrink-0" />{t('banner_sync', 'Sincronizando tus registros con tu nube…')}</span>
               ) : (
-                <span>{t('banner_pendientes', { defaultValue: '⏳ {{n}} {{txt}} en este dispositivo, {{pend}} de subir. Se reintenta solo.', n: regSync.pendientes, txt: regSync.pendientes === 1 ? t('banner_reg_guardado', 'registro guardado') : t('banner_regs_guardados', 'registros guardados'), pend: regSync.pendientes === 1 ? t('banner_pendiente', 'pendiente') : t('banner_pendientes_pl', 'pendientes') })}</span>
+                <span className="inline-flex items-center gap-1.5"><Hourglass className="w-3.5 h-3.5 shrink-0" />{t('banner_pendientes', { defaultValue: '{{n}} {{txt}} en este dispositivo, {{pend}} de subir. Se reintenta solo.', n: regSync.pendientes, txt: regSync.pendientes === 1 ? t('banner_reg_guardado', 'registro guardado') : t('banner_regs_guardados', 'registros guardados'), pend: regSync.pendientes === 1 ? t('banner_pendiente', 'pendiente') : t('banner_pendientes_pl', 'pendientes') })}</span>
               )}
             </div>
           )}
@@ -8733,7 +8743,7 @@ function MainApp({ externoEmail, userId, onLogout }) {
           <div className="p-4 border-b border-gray-100 flex justify-between items-center bg-gray-50/80 shrink-0">
             <div className="flex items-center text-gray-800 font-black tracking-wide text-sm">
               <Sparkles className="w-4 h-4 mr-2 text-emerald-600" />
-              {/* 👇 BLOQUE DINÁMICO: GESTIÓN DE SUSCRIPCIÓN 👇 */}
+              {/* BLOQUE DINÁMICO: GESTIÓN DE SUSCRIPCIÓN */}
               <div className="relative ml-3">
                 {/* Botón «Mi plan» (ronda 2, N15: antes un círculo «S» sin explicación) */}
                 <button
@@ -8828,7 +8838,7 @@ function MainApp({ externoEmail, userId, onLogout }) {
                   </div>
                 )}
               </div>
-              {/* 👆 FIN DEL BLOQUE ACTUALIZADO 👆 */}
+              {/* FIN DEL BLOQUE ACTUALIZADO */}
 
             </div>
             <button onClick={() => setIsRightDrawerOpen(false)} className="text-gray-400 hover:text-red-500 transition-colors p-1 bg-white rounded shadow-sm border border-gray-200">
@@ -8840,7 +8850,7 @@ function MainApp({ externoEmail, userId, onLogout }) {
               visible solo cuando hay algo que saber o decidir. */}
           {biblioSync.estado !== 'ok' && (
             <div className={`px-4 py-2.5 text-[11px] font-bold border-b shrink-0 ${biblioSync.estado === 'conflicto' ? 'bg-red-50 text-red-800 border-red-200' : biblioSync.estado === 'pendiente' ? 'bg-amber-50 text-amber-800 border-amber-200' : 'bg-sky-50 text-sky-800 border-sky-200'}`}>
-              <p>{biblioSync.estado === 'guardando' ? '☁️ ' : biblioSync.estado === 'conflicto' ? '⚠️ ' : '⏳ '}{biblioSync.mensaje}</p>
+              <p className="flex items-center gap-1.5">{biblioSync.estado === 'guardando' ? <CloudUpload className="w-3.5 h-3.5 shrink-0" /> : biblioSync.estado === 'conflicto' ? <AlertTriangle className="w-3.5 h-3.5 shrink-0" /> : <Hourglass className="w-3.5 h-3.5 shrink-0" />}<span>{biblioSync.mensaje}</span></p>
               {biblioSync.estado === 'conflicto' && (
                 <div className="flex gap-2 mt-2">
                   <button onClick={() => resolverConflictoBiblioteca(false)} className="flex-1 px-2 py-1.5 bg-red-600 text-white rounded-lg text-[11px] font-black">{t('biblio_queda_dispositivo', 'Queda lo de este dispositivo')}</button>
@@ -8992,15 +9002,15 @@ function MainApp({ externoEmail, userId, onLogout }) {
                       onChange={(e) => handleExtrasChange('countryCode', e.target.value)}
                       className="p-2 border border-gray-300 rounded shadow-inner text-sm font-bold text-gray-700 w-28 shrink-0 bg-white focus:ring-green-500 focus:border-green-500"
                     >
-                      <option value="+52">🇲🇽 +52</option>
-                      <option value="+1">🇺🇸/🇨🇦 +1</option>
-                      <option value="+34">🇪🇸 +34</option>
-                      <option value="+54">🇦🇷 +54</option>
-                      <option value="+57">🇨🇴 +57</option>
-                      <option value="+56">🇨🇱 +56</option>
-                      <option value="+51">🇵🇪 +51</option>
-                      <option value="+593">🇪🇨 +593</option>
-                      <option value="+502">🇬🇹 +502</option>
+                      <option value="+52">+52</option>
+                      <option value="+1">+1</option>
+                      <option value="+34">+34</option>
+                      <option value="+54">+54</option>
+                      <option value="+57">+57</option>
+                      <option value="+56">+56</option>
+                      <option value="+51">+51</option>
+                      <option value="+593">+593</option>
+                      <option value="+502">+502</option>
                     </select>
                     <input
                       type="tel"
@@ -9085,8 +9095,8 @@ function MainApp({ externoEmail, userId, onLogout }) {
                     <>
                       <div className="flex space-x-2">
                         <select value={extras.countryCode} onChange={(e) => handleExtrasChange('countryCode', e.target.value)} className="p-2 border border-gray-300 rounded shadow-inner text-sm font-bold text-gray-700 w-28 shrink-0 bg-white">
-                          <option value="+52">🇲🇽 +52</option>
-                          <option value="+1">🇺🇸/🇨🇦 +1</option>
+                          <option value="+52">+52</option>
+                          <option value="+1">+1</option>
                         </select>
                         <input type="tel" placeholder={t('pre_ph_celular', 'Celular')} value={extras.phone} onChange={(e) => handleExtrasChange('phone', e.target.value)} className="p-2 border border-gray-300 rounded shadow-inner w-full text-sm font-bold tracking-widest text-gray-700 bg-white" />
                       </div>
@@ -9132,7 +9142,7 @@ function MainApp({ externoEmail, userId, onLogout }) {
                           }}
                           className={`px-2 py-1 rounded-full text-[10px] font-bold border transition-colors ${isSelected ? 'bg-pink-100 text-pink-700 border-pink-300' : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50'}`}
                         >
-                          {isSelected && "✓ "} {brand}
+                          {isSelected && <Check className="w-3 h-3 inline-block mr-0.5 -mt-0.5" />}{brand}
                         </button>
                       );
                     })}

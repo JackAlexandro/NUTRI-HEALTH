@@ -6,7 +6,7 @@
 // muestra como canal de soporte en la portada pública, en el muro de pago
 // y en la Ayuda dentro de la app.
 //
-// 👉 PARA CAMBIAR EL CANAL DE SOPORTE, cambia SOLO este valor (o define
+// PARA CAMBIAR EL CANAL DE SOPORTE, cambia SOLO este valor (o define
 //    VITE_ADMIN_EMAIL en el entorno de despliegue): todo lo demás lo lee
 //    de aquí.
 // ============================================================================
