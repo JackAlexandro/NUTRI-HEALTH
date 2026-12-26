@@ -89,7 +89,14 @@ const CAPTURAS = [
 ];
 
 export default function Landing({ onLogin, onRegister }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  // Ronda 12 (punto 7): la portada también se puede leer en inglés
+  // antes de entrar; la elección se guarda en el dispositivo y la
+  // respetan la portada y el acceso.
+  const cambiarIdioma = (lng) => {
+    i18n.changeLanguage(lng);
+    try { localStorage.setItem('nutri_idioma_dispositivo', lng); } catch (e) { /* sin almacenamiento */ }
+  };
   return (
     <div className="min-h-screen bg-white text-slate-800 font-sans antialiased">
 
@@ -103,6 +110,10 @@ export default function Landing({ onLogin, onRegister }) {
             </span>
           </div>
           <nav className="flex items-center gap-1.5 sm:gap-3 shrink-0">
+            <div className="flex bg-emerald-50 p-1 rounded-full border border-emerald-600/20" role="group" aria-label={t('aj_idioma', 'Idioma')}>
+              <button type="button" onClick={() => cambiarIdioma('es')} className={`px-2.5 py-1 rounded-full text-[11px] font-black transition-all ${i18n.language === 'es' ? 'bg-white text-emerald-800 shadow' : 'text-emerald-700'}`}>ES</button>
+              <button type="button" onClick={() => cambiarIdioma('en')} className={`px-2.5 py-1 rounded-full text-[11px] font-black transition-all ${i18n.language === 'en' ? 'bg-white text-emerald-800 shadow' : 'text-emerald-700'}`}>EN</button>
+            </div>
             <button
               onClick={onLogin}
               className="whitespace-nowrap px-2.5 py-2 text-xs min-[480px]:px-3.5 min-[480px]:text-sm sm:px-5 sm:py-2.5 rounded-full font-bold text-[#006045] border-2 border-emerald-600/30 hover:border-emerald-600 hover:bg-emerald-50 transition-all"

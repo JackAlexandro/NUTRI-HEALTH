@@ -200,6 +200,8 @@ const resources = {
       "ayuda_q3_c": ". Ajusta el % de actividad física (AF) con el control deslizante; sé conservador si el paciente es sedentario para asegurar resultados.",
       "ayuda_q3_t": "Paso 3: Estrategia Calórica (Gasto de Energía)",
       "ayuda_q4_a": "Asigna el % de Macros (Ej: 20% Prot, 25% Lip, 55% HC). Al terminar, presiona",
+      "ayuda_q4_a_off": "Asigna el % de Macros (Ej: 20% Prot, 25% Lip, 55% HC). Con el Modo Asistido encendido, al terminar presionas el botón",
+      "ayuda_q4_off_nota": "Este paso usa el Asistente de Cuadre del Modo Asistido: si está apagado, el botón «Cuadrar» no aparece. Activa el Modo Asistido en Ajustes para verlo en el Cuadro Dietosintético.",
       "ayuda_q4_b": ". El software calculará por ti cuántas porciones de fruta, carne o cereales debe comer al día para cumplir esa meta exacta. ¡Te ahorra 20 minutos de cálculos manuales!",
       "ayuda_q4_t": "Paso 4: El Cuadro Dietosintético",
       "ayuda_q_frase": "\"El software no reemplaza al nutriólogo, lo potencia\".",
@@ -300,6 +302,7 @@ const resources = {
       "del2_del": "del",
       "del2_nota": "El registro se eliminará en unos segundos.",
       "del_deshacer_nota": "Mientras tanto, puedes deshacerlo.",
+      "del_quedan": "Quedan {{seg}} s",
       "del2_texto": "Estás a punto de borrar la consulta de",
       "del_si": "Sí, Borrar",
       "del_si_eliminar": "Sí, eliminar",
@@ -878,6 +881,7 @@ const resources = {
       "pdf_notas_clinicas": "Notas Clínicas:",
       "pdf_suplementacion": "Plan de Suplementación:",
       "pdf_s2_titulo": "2. Composición e Indicadores ISAK",
+      "pdf_s2_titulo_sin_isak": "2. Composición Corporal",
       "pdf_grasa": "Grasa Corporal",
       "pdf_masa_magra": "Masa Magra:",
       "pdf_sin_capturar": "Sin capturar",
@@ -1122,6 +1126,8 @@ const resources = {
       "ayuda_q3_c": ". Adjust the physical activity % (AF) with the slider; be conservative if the patient is sedentary to ensure results.",
       "ayuda_q3_t": "Step 3: Calorie Strategy (Energy Expenditure)",
       "ayuda_q4_a": "Assign the Macro % (E.g.: 20% Prot, 25% Fat, 55% Carb). When done, press",
+      "ayuda_q4_a_off": "Assign the Macro % (E.g.: 20% Prot, 25% Fat, 55% Carb). With Assisted Mode on, when you finish you press the",
+      "ayuda_q4_off_nota": "This step uses the Assisted Mode's Auto-Balance Assistant: if it is off, the \"Balance\" button does not appear. Turn Assisted Mode on in Settings to see it in the Dietary Framework.",
       "ayuda_q4_b": ". The software will calculate for you how many portions of fruit, meat or cereals they should eat per day to meet that exact goal. It saves you 20 minutes of manual calculations!",
       "ayuda_q4_t": "Step 4: The Dietary Framework",
       "ayuda_q_frase": "\"Software does not replace the nutritionist, it empowers them\".",
@@ -1222,6 +1228,7 @@ const resources = {
       "del2_del": "from",
       "del2_nota": "The record will be deleted in a few seconds.",
       "del_deshacer_nota": "In the meantime, you can undo it.",
+      "del_quedan": "{{seg}} s left",
       "del2_texto": "You are about to delete the consultation of",
       "del_si": "Yes, Delete",
       "del_si_eliminar": "Yes, delete",
@@ -1800,6 +1807,7 @@ const resources = {
       "pdf_notas_clinicas": "Clinical Notes:",
       "pdf_suplementacion": "Supplementation Plan:",
       "pdf_s2_titulo": "2. Body Composition and ISAK Indicators",
+      "pdf_s2_titulo_sin_isak": "2. Body Composition",
       "pdf_grasa": "Body Fat",
       "pdf_masa_magra": "Lean Mass:",
       "pdf_sin_capturar": "Not recorded",
@@ -1844,42 +1852,6 @@ const resources = {
       "pdf_plan_sugerido": "Suggested Plan:",
       "pdf_nutriologo": "Clinical Nutritionist",
       "pdf_expediente_cert": "Certified Clinical Record"
-    }
-  },
-  fr: {
-    translation: {
-      "bienvenida": "Bienvenue à Nutri Santé",
-      "login_title": "Dossier Clinique",
-      "register_title": "Enregistrement de Spécialiste",
-      "reset_title": "Nouveau Mot de Passe",
-      "recovery_title": "Récupération d'Accès",
-      "usuario": "Adresse e-mail",
-      "contrasena": "Mot de passe",
-      "entrar": "Se connecter",
-      "nombre_completo": "Nom Complet",
-      "telefono": "Téléphone",
-      "olvidaste_pass": "Mot de passe oublié ?",
-      "volver_inicio": "← Retour a la connexion",
-      "no_tienes_cuenta": "Pas de compte ?",
-      "registrate": "S'inscrire"
-    }
-  },
-  it: {
-    translation: {
-      "bienvenida": "Benvenuto in Nutri Salute",
-      "login_title": "Cartella Clinica",
-      "register_title": "Registrazione Specialista",
-      "reset_title": "Nuova Password",
-      "recovery_title": "Recupero Accesso",
-      "usuario": "Indirizzo email",
-      "contrasena": "Password",
-      "entrar": "Accedi al sistema",
-      "nombre_completo": "Nome Completo",
-      "telefono": "Telefono",
-      "olvidaste_pass": "Password dimenticata?",
-      "volver_inicio": "← Torna al login",
-      "no_tienes_cuenta": "Non hai un account?",
-      "registrate": "Registrati"
     }
   }
 };
