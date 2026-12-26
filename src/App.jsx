@@ -1246,7 +1246,8 @@ const LoginNutriHealth = ({ onComplete, isDarkMode, initialUser, initialMode, on
           {/* Ronda 8 (punto 11) + Ronda 9 (punto 5): un solo control para
               ver u ocultar AMBAS contraseñas a la vez, ENTRE los dos
               campos — visible ya al escribir la primera contraseña, no
-              recién al llegar al final del formulario. */}
+              recién al llegar al final del formulario. Ronda 11: la
+              etiqueta también alterna («Mostrar» ↔ «Ocultar»). */}
           {(authMode === 'reset' || authMode === 'register') && (
             <button
               type="button"
@@ -1254,7 +1255,7 @@ const LoginNutriHealth = ({ onComplete, isDarkMode, initialUser, initialMode, on
               className="flex items-center justify-center gap-2 w-full text-xs font-bold text-gray-500 hover:text-emerald-600 transition-colors py-1"
               aria-pressed={verPasswords}
             >
-              {verPasswords ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />} {t('auth_mostrar_passwords', 'Mostrar contraseñas')}
+              {verPasswords ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />} {verPasswords ? t('auth_ocultar_passwords', 'Ocultar contraseñas') : t('auth_mostrar_passwords', 'Mostrar contraseñas')}
             </button>
           )}
 
@@ -7486,7 +7487,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                     {formatExpedienteId(patientToDelete.ID || patientToDelete.id || patientToDelete.registroId)}
                   </span>
                 )}
-                <br />{t('del2_nota', 'Esta acción no se puede deshacer en la base de datos.')} {t('del_deshacer_nota', 'Podrás deshacerlo durante unos segundos.')}
+                <br />{t('del2_nota', 'El registro se eliminará en unos segundos.')} {t('del_deshacer_nota', 'Mientras tanto, puedes deshacerlo.')}
               </p>
               <div className="flex space-x-2">
                 <button
