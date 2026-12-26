@@ -78,6 +78,16 @@ const FAQS = [
   { q: 'faq6_q', a: 'faq6_a' }
 ];
 
+// Punto persistente (rondas 6 y 7): la portada muestra la app por dentro
+// con capturas REALES tomadas de la plataforma con una cuenta y una
+// paciente de demostración (datos 100 % ficticios, nada de producción).
+const CAPTURAS = [
+  { img: '/capturas/inicio.svg', titulo: 'land_dentro_inicio_t', texto: 'land_dentro_inicio_x' },
+  { img: '/capturas/expediente.svg', titulo: 'land_dentro_expediente_t', texto: 'land_dentro_expediente_x' },
+  { img: '/capturas/plan.svg', titulo: 'land_dentro_plan_t', texto: 'land_dentro_plan_x' },
+  { img: '/capturas/agenda.svg', titulo: 'land_dentro_agenda_t', texto: 'land_dentro_agenda_x' }
+];
+
 export default function Landing({ onLogin, onRegister }) {
   const { t } = useTranslation();
   return (
@@ -149,6 +159,41 @@ export default function Landing({ onLogin, onRegister }) {
           <p className="mt-3 text-xs sm:text-sm font-semibold text-slate-500 max-w-xl mx-auto">
             {t('prueba_solo_estandar', 'Tu prueba incluye el plan Estándar; las herramientas Plus se activan al contratar el plan Plus.')}
           </p>
+        </div>
+      </section>
+
+      {/* ---------- ASÍ SE VE POR DENTRO (punto persistente rondas 6-7) ---------- */}
+      <section className="py-16 sm:py-20">
+        <div className="max-w-[1200px] mx-auto nh-px">
+          <div className="text-center max-w-2xl mx-auto mb-12">
+            <h2 className="text-3xl sm:text-4xl font-black tracking-tight text-slate-900 mb-3">
+              {t('land_dentro_titulo', 'Así se ve por dentro')}
+            </h2>
+            <p className="text-slate-500 font-medium text-base sm:text-lg">
+              {t('land_dentro_sub', 'Capturas reales de la plataforma con datos de demostración: así se trabaja una consulta, de principio a fin.')}
+            </p>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            {CAPTURAS.map(({ img, titulo, texto }) => (
+              <figure
+                key={titulo}
+                className="bg-white border border-slate-100 rounded-3xl p-4 sm:p-5 shadow-[0_4px_24px_rgba(0,96,69,0.06)] hover:shadow-[0_10px_36px_rgba(0,96,69,0.12)] transition-all"
+              >
+                <div className="bg-slate-100 rounded-2xl overflow-hidden border border-slate-100">
+                  <img
+                    src={img}
+                    alt={t(titulo)}
+                    loading="lazy"
+                    className="w-full h-auto block"
+                  />
+                </div>
+                <figcaption className="px-2 pt-4 pb-1">
+                  <h3 className="font-black text-lg text-slate-800 mb-1">{t(titulo)}</h3>
+                  <p className="text-sm text-slate-500 font-medium leading-relaxed">{t(texto)}</p>
+                </figcaption>
+              </figure>
+            ))}
+          </div>
         </div>
       </section>
 
