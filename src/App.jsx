@@ -338,6 +338,10 @@ const esRegistroPractica = (record) => getRecordExtras(record)?.esPractica === t
 // discreta; sin conexión se convierte en la advertencia que importa:
 // «Sin conexión: la IA no está disponible». Antes era un letrero fijo
 // que se mostraba igual siempre y se aprendía a ignorar.
+// Ronda 9 (punto 4): el círculo se cierra — sin conexión, TODOS los
+// botones que disparan IA quedan deshabilitados y atenuados (el estado
+// `enLinea` de la app), no solo avisados: el toque ya no dispara un
+// intento condenado a fallar.
 const AvisoInternet = () => {
   const { t } = useTranslation();
   const [enLineaIA, setEnLineaIA] = useState(() => (typeof navigator !== 'undefined' ? navigator.onLine : true));
@@ -1239,6 +1243,21 @@ const LoginNutriHealth = ({ onComplete, isDarkMode, initialUser, initialMode, on
             </div>
           )}
 
+          {/* Ronda 8 (punto 11) + Ronda 9 (punto 5): un solo control para
+              ver u ocultar AMBAS contraseñas a la vez, ENTRE los dos
+              campos — visible ya al escribir la primera contraseña, no
+              recién al llegar al final del formulario. */}
+          {(authMode === 'reset' || authMode === 'register') && (
+            <button
+              type="button"
+              onClick={() => setVerPasswords(v => !v)}
+              className="flex items-center justify-center gap-2 w-full text-xs font-bold text-gray-500 hover:text-emerald-600 transition-colors py-1"
+              aria-pressed={verPasswords}
+            >
+              {verPasswords ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />} {t('auth_mostrar_passwords', 'Mostrar contraseñas')}
+            </button>
+          )}
+
           {(authMode === 'reset' || authMode === 'register') && (
             <div>
               <label className="block text-xs font-bold text-gray-500 mb-1 ml-1">{authMode === 'reset' ? t('auth_lab_confirma_nueva', 'Confirma tu nueva contraseña') : t('auth_lab_confirma', 'Confirma tu contraseña')}</label>
@@ -1252,19 +1271,6 @@ const LoginNutriHealth = ({ onComplete, isDarkMode, initialUser, initialMode, on
               />
               </div>
             </div>
-          )}
-
-          {/* Ronda 8 (punto 11): un solo control para ver u ocultar
-              AMBAS contraseñas a la vez. */}
-          {(authMode === 'reset' || authMode === 'register') && (
-            <button
-              type="button"
-              onClick={() => setVerPasswords(v => !v)}
-              className="flex items-center justify-center gap-2 w-full text-xs font-bold text-gray-500 hover:text-emerald-600 transition-colors py-1"
-              aria-pressed={verPasswords}
-            >
-              {verPasswords ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />} {t('auth_mostrar_passwords', 'Mostrar contraseñas')}
-            </button>
           )}
 
           {/* Arreglo #10: errores y avisos en letra legible (12 px), sin gritar en mayúsculas */}
@@ -1488,6 +1494,9 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
   // Cierre de sesión REAL: signOut en Supabase + limpiar el estado de la app.
   // destino: 'landing' (portada) o 'login' (ingreso completo directo).
   const cerrarSesionReal = async (destino = 'landing') => {
+    // Ronda 9 (punto 3): los borrados en ventana se EJECUTAN antes de
+    // salir, con la sesión aún viva; no quedan esperando en el limbo.
+    try { await vaciarBorradosPendientes(); } catch (e) { /* los que fallen quedan persistidos para el próximo ingreso */ }
     try { await supabase.auth.signOut(); } catch (e) { /* la limpieza local va igual abajo */ }
     localStorage.removeItem('nutri_auth');
     if (onLogout) {
@@ -2068,11 +2077,17 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
   // Ronda 8 (punto 9): campo resaltado tras tocar «Completar los datos»
   // en el aviso de faltantes — el aviso lleva al campo, no solo se cierra.
   const [campoResaltado, setCampoResaltado] = useState(null);
-  // Ronda 8 (punto 10): borrado con deshacer — el registro sale de la
-  // lista al confirmar, pero el borrado real espera unos segundos con
-  // un botón «Deshacer» visible; si se deshace, no se borró nada.
-  const [borradoPendiente, setBorradoPendiente] = useState(null);
-  const borradoTimerRef = useRef(null);
+  // Ronda 8 (punto 10) + Ronda 9 (punto 3): borrado con deshacer
+  // ROBUSTO — cada borrado confirmado tiene su PROPIA ventana de 10 s
+  // (pueden convivir varios, cada uno deshacible por separado) y la
+  // ventana SOBREVIVE al cierre de la app: los borrados en ventana se
+  // persisten por cuenta y, al volver a abrir, los vencidos se ejecutan
+  // y los vigentes reanudan su ventana. Al cerrar sesión se ejecutan
+  // todos. Antes: una sola ventana (el segundo borrado ejecutaba el
+  // primero al momento) y cerrar la app en la ventana perdía el borrado.
+  const [borradosPendientes, setBorradosPendientes] = useState([]);
+  const borradosPendientesRef = useRef([]);
+  const borradoTimersRef = useRef({});
   const [showTemplatesModal, setShowTemplatesModal] = useState(false);
   const [showLibModal, setShowLibModal] = useState(false);
   const [showNewConfirm, setShowNewConfirm] = useState(false);
@@ -2962,20 +2977,76 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
     }, 90);
   };
 
+  // --- Ronda 9 (punto 3): BORRADOS EN VENTANA, robustos ---
+  // Identidad de un registro para el sistema de borrados: los que solo
+  // viven en este dispositivo se identifican por su idLocal; los del
+  // servidor, por su dbId.
+  const claveBorradoDe = (registro) => (registro?._localId && !registro?.dbId)
+    ? `local:${registro._localId}`
+    : `db:${registro?.dbId || registro?.id}`;
+  const esMismoRegistro = (a, b) => {
+    if (!a || !b) return false;
+    if (a._localId && b._localId) return a._localId === b._localId;
+    const ida = a.dbId || a.id;
+    const idb = b.dbId || b.id;
+    return ida != null && idb != null && Number(ida) === Number(idb);
+  };
+
+  // Los borrados en ventana se PERSISTEN por cuenta: cerrar la app ya
+  // no los pierde. Al volver, los vencidos se ejecutan y los vigentes
+  // reanudan su ventana con el tiempo que les quedaba.
+  const persistirBorradosPendientes = () => {
+    try {
+      const clave = `nutri_borrados_pendientes_${userId}`;
+      if (borradosPendientesRef.current.length > 0) {
+        localStorage.setItem(clave, JSON.stringify(borradosPendientesRef.current));
+      } else {
+        localStorage.removeItem(clave);
+      }
+    } catch (e) { /* sin almacenamiento: la ventana vive solo en memoria */ }
+  };
+
+  const quitarBorradoPendiente = (clave) => {
+    if (borradoTimersRef.current[clave]) {
+      clearTimeout(borradoTimersRef.current[clave]);
+      delete borradoTimersRef.current[clave];
+    }
+    borradosPendientesRef.current = borradosPendientesRef.current.filter(b => b.clave !== clave);
+    setBorradosPendientes(borradosPendientesRef.current);
+    persistirBorradosPendientes();
+  };
+
+  const programarVencimientoBorrado = (clave, ms) => {
+    if (borradoTimersRef.current[clave]) clearTimeout(borradoTimersRef.current[clave]);
+    borradoTimersRef.current[clave] = setTimeout(() => { vencerBorrado(clave); }, Math.max(0, ms));
+  };
+
+  // Vence la ventana de UN borrado: sale de la lista de pendientes y
+  // el borrado real se ejecuta. Los demás borrados en ventana no se
+  // tocan (cada uno tiene la suya).
+  const vencerBorrado = (clave) => {
+    const entrada = borradosPendientesRef.current.find(b => b.clave === clave);
+    if (!entrada) return;
+    quitarBorradoPendiente(clave);
+    ejecutarBorradoReal(entrada.registro);
+  };
+
   // Ronda 8 (punto 10): el BORRADO REAL de un registro (en la nube o
   // solo en este dispositivo). Ya no lo invoca la confirmación: primero
-  // corre la ventana de deshacer de executeDelete.
+  // corre la ventana de deshacer de executeDelete. Devuelve true si el
+  // registro quedó borrado (o ya no existía) y false si falló.
   const ejecutarBorradoReal = async (registro) => {
-    if (!registro) return;
+    if (!registro) return true;
 
     // Modo offline: un registro que solo vive en este dispositivo
     // (pendiente de subir) se borra quitándolo de la cola; en el
-    // servidor no hay nada que borrar.
+    // servidor no hay nada que borrar. (executeDelete ya lo sacó de la
+    // cola al confirmar; esto es la red de seguridad.)
     if (registro._localId && !registro.dbId) {
       regPendientesRef.current = regPendientesRef.current.filter(x => x.localId !== registro._localId);
       persistirRegPendientes();
       if (pendienteLocalIdRef.current === registro._localId) setPendienteLocalId(null);
-      return;
+      return true;
     }
 
     try {
@@ -2994,58 +3065,123 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
         regPendientesRef.current = regPendientesRef.current.filter(x => !(x.dbId != null && Number(x.dbId) === Number(dbIdBorrado)));
         persistirRegPendientes();
       }
+      return true;
     } catch (error) {
       console.error("Error al borrar:", error);
       // El borrado falló: el registro VUELVE a la lista y se avisa —
       // nunca desaparece en silencio sin haberse borrado.
-      setHistoryData(prev => (prev.some(p => (p.dbId || p.id) === (registro.dbId || registro.id)) ? prev : [registro, ...prev]));
+      setHistoryData(prev => (prev.some(p => esMismoRegistro(p, registro)) ? prev : [registro, ...prev]));
       setAlertMessage(t('eliminado_error', '❌ Error: No se pudo eliminar el registro.'));
+      return false;
     }
   };
 
   // Confirmar el borrado: el registro sale de la lista AL MOMENTO y
-  // arranca una ventana de 10 segundos con «Deshacer» visible; el
-  // borrado real ocurre al vencer la ventana. Si ya había otro borrado
-  // en ventana, ese se ejecuta de inmediato (una sola ventana a la vez).
+  // arranca SU ventana de 10 segundos con «Deshacer» visible. Varios
+  // borrados pueden estar en ventana a la vez, cada uno con su barra
+  // y su botón; ninguno ejecuta a otro. La ventana se persiste: si la
+  // app se cierra, el borrado no se pierde (se ejecuta al volver o al
+  // cerrar sesión).
   const executeDelete = () => {
     if (!patientToDelete) return;
-    if (borradoTimerRef.current) {
-      clearTimeout(borradoTimerRef.current);
-      borradoTimerRef.current = null;
-      if (borradoPendiente) ejecutarBorradoReal(borradoPendiente.registro);
-    }
     const registro = patientToDelete;
+    const clave = claveBorradoDe(registro);
     const esLocal = registro._localId && !registro.dbId;
-    const indice = historyDataRef.current.findIndex(p => esLocal ? p._localId === registro._localId : (p.dbId || p.id) === (registro.dbId || registro.id));
-    setHistoryData(prev => prev.filter(p => esLocal ? p._localId !== registro._localId : (p.dbId || p.id) !== (registro.dbId || registro.id)));
-    setBorradoPendiente({ registro, indice });
+    // Un registro que solo vive en este dispositivo sale de la cola
+    // offline DESDE YA (con su entrada resguardada en la ventana): así
+    // la sincronización no lo sube mientras su borrado está en ventana.
+    // Al deshacer, la entrada regresa a la cola tal como estaba.
+    let entradaCola = null;
+    if (esLocal) {
+      const idx = regPendientesRef.current.findIndex(x => x.localId === registro._localId);
+      if (idx >= 0) {
+        entradaCola = regPendientesRef.current[idx];
+        regPendientesRef.current = regPendientesRef.current.filter(x => x.localId !== registro._localId);
+        persistirRegPendientes();
+      }
+    }
+    const indice = historyDataRef.current.findIndex(p => esMismoRegistro(p, registro));
+    setHistoryData(prev => prev.filter(p => !esMismoRegistro(p, registro)));
+    const entrada = { clave, registro, indice, venceEn: Date.now() + 10000, entradaCola };
+    borradosPendientesRef.current = [...borradosPendientesRef.current.filter(b => b.clave !== clave), entrada];
+    setBorradosPendientes(borradosPendientesRef.current);
+    persistirBorradosPendientes();
     setShowDeleteConfirm(false);
     setPatientToDelete(null);
-    borradoTimerRef.current = setTimeout(() => {
-      borradoTimerRef.current = null;
-      setBorradoPendiente(null);
-      ejecutarBorradoReal(registro);
-    }, 10000);
+    programarVencimientoBorrado(clave, 10000);
   };
 
-  // Deshacer: el registro regresa a su lugar de la lista y el borrado
-  // real nunca ocurre.
-  const deshacerBorrado = () => {
-    if (borradoTimerRef.current) {
-      clearTimeout(borradoTimerRef.current);
-      borradoTimerRef.current = null;
+  // Deshacer UN borrado: su registro regresa a su lugar de la lista y
+  // el borrado real nunca ocurre. Los demás en ventana siguen su curso.
+  const deshacerBorrado = (clave) => {
+    const entrada = borradosPendientesRef.current.find(b => b.clave === clave);
+    if (!entrada) return;
+    quitarBorradoPendiente(clave);
+    const { registro, indice, entradaCola } = entrada;
+    if (entradaCola) {
+      // Era un registro solo de este dispositivo: su entrada regresa
+      // a la cola offline y la fusión lo vuelve a pintar en la lista.
+      encolarRegistro(entradaCola);
+      setHistoryData(prev => fusionarPendientesEnLista(prev, [entradaCola]));
+      return;
     }
-    if (borradoPendiente) {
-      const { registro, indice } = borradoPendiente;
-      setHistoryData(prev => {
-        if (prev.some(p => (p.dbId || p.id) === (registro.dbId || registro.id))) return prev;
-        const copia = [...prev];
-        const pos = indice >= 0 && indice <= copia.length ? indice : 0;
-        copia.splice(pos, 0, registro);
-        return copia;
-      });
+    setHistoryData(prev => {
+      if (prev.some(p => esMismoRegistro(p, registro))) return prev;
+      const copia = [...prev];
+      const pos = indice >= 0 && indice <= copia.length ? indice : 0;
+      copia.splice(pos, 0, registro);
+      return copia;
+    });
+  };
+
+  // Al entrar con la cuenta: se restauran los borrados que quedaron en
+  // ventana de una sesión anterior (la app se cerró a media ventana).
+  // Los ya vencidos se ejecutan de inmediato; los vigentes reanudan su
+  // ventana con el tiempo restante y sus registros quedan fuera del
+  // historial que se cargue (aplicarHistorial los filtra por la ref).
+  const borradosRestauradosRef = useRef(false);
+  useEffect(() => {
+    if (!userId || borradosRestauradosRef.current) return;
+    borradosRestauradosRef.current = true;
+    let guardados = [];
+    try {
+      guardados = JSON.parse(localStorage.getItem(`nutri_borrados_pendientes_${userId}`) || '[]');
+    } catch (e) { guardados = []; }
+    if (!Array.isArray(guardados) || guardados.length === 0) return;
+    const ahora = Date.now();
+    const vigentes = [];
+    guardados.forEach((entrada) => {
+      if (!entrada || !entrada.registro || !entrada.clave) return;
+      if ((entrada.venceEn || 0) <= ahora) {
+        ejecutarBorradoReal(entrada.registro);
+      } else {
+        vigentes.push(entrada);
+        programarVencimientoBorrado(entrada.clave, entrada.venceEn - ahora);
+      }
+    });
+    borradosPendientesRef.current = vigentes;
+    setBorradosPendientes(vigentes);
+    persistirBorradosPendientes();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userId]);
+
+  // Cerrar sesión con borrados en ventana: se ejecutan TODOS antes de
+  // salir (la sesión sigue viva para poder borrar). Los que fallen se
+  // quedan persistidos y se ejecutan al próximo ingreso de la cuenta.
+  const vaciarBorradosPendientes = async () => {
+    const entradas = [...borradosPendientesRef.current];
+    for (const entrada of entradas) {
+      if (borradoTimersRef.current[entrada.clave]) {
+        clearTimeout(borradoTimersRef.current[entrada.clave]);
+        delete borradoTimersRef.current[entrada.clave];
+      }
+      const ok = await ejecutarBorradoReal(entrada.registro);
+      if (ok) {
+        borradosPendientesRef.current = borradosPendientesRef.current.filter(b => b.clave !== entrada.clave);
+      }
     }
-    setBorradoPendiente(null);
+    setBorradosPendientes(borradosPendientesRef.current);
+    persistirBorradosPendientes();
   };
 
   // --- 📜 CARGA DE HISTORIAL HÍBRIDO (CORREGIDO PARA HISTORIAL) ---
@@ -3131,7 +3267,11 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
   // encima, actualiza estados y caché. `completo` = la lista ES todo
   // el historial de la cuenta (solo entonces historialListo se enciende).
   const aplicarHistorial = (sorted, completo) => {
-    const fusionada = fusionarPendientesEnLista(sorted, regPendientesRef.current);
+    // Ronda 9 (punto 3): los registros con borrado EN VENTANA no
+    // reaparecen al recargar el historial (su ventana puede venir de
+    // una sesión anterior, restaurada al entrar).
+    const visibles = (sorted || []).filter(r => !borradosPendientesRef.current.some(b => b.clave === claveBorradoDe(r)));
+    const fusionada = fusionarPendientesEnLista(visibles, regPendientesRef.current);
     setHistoryData(fusionada);
     setHistorialError(false); // descarga sana: el aviso de error se apaga
     setHistorialOffline(false);
@@ -3665,7 +3805,11 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
     });
     return Array.from(porPaciente.values())
       .map((registro) => ({ registro, extras: getRecordExtras(registro) }))
-      .filter((x) => x.extras && x.extras.agendaDate);
+      // Ronda 9 (punto 2): el paciente de PRÁCTICA queda fuera de la
+      // agenda también — ni «Citas de hoy» ni el Mini Calendario lo
+      // muestran como un paciente real (finanzas, cobranza y
+      // exportaciones ya lo excluían; la agenda era el hueco).
+      .filter((x) => x.extras && x.extras.agendaDate && !esRegistroPractica(x.registro));
   })();
 
   // Citas del día: visibles para todos los planes.
@@ -4040,7 +4184,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
     setAiDistributionPromptModifier('');
     setDistributionError(false);
     setActiveTab('historia');
-    setAlertMessage(t('practica_listo', '🧪 Paciente de práctica listo: es un ejemplo inventado. Toca «Guardar Paciente» para conservarlo y practica sin miedo; no cuenta en finanzas ni en exportaciones.'));
+    setAlertMessage(t('practica_listo', '🧪 Paciente de práctica listo. Practica sin miedo: no cuenta en finanzas ni en exportaciones.'));
   };
 
   const handleSaveTemplate = () => {
@@ -4830,7 +4974,12 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
       {esPracticaActual && (
         <div className="bg-amber-100 border-2 border-amber-300 text-amber-900 rounded-xl px-4 py-3 flex items-start gap-2.5">
           <FlaskConical className="w-5 h-5 shrink-0 mt-0.5" />
-          <p className="text-xs font-bold leading-relaxed">{t('practica_banner', '🧪 Este es el paciente de PRÁCTICA: un ejemplo inventado para aprender tocando. No cuenta en finanzas ni en exportaciones, y puedes borrarlo cuando quieras desde el historial.')}</p>
+          {/* Ronda 9 (punto 5): primera línea corta y en negrita que se
+              capta de un vistazo; el detalle va enseguida, ya corto. */}
+          <div>
+            <p className="text-sm font-black leading-snug">{t('practica_banner_titulo', '🧪 Esto es práctica.')}</p>
+            <p className="text-xs font-bold leading-relaxed mt-0.5">{t('practica_banner', 'Un ejemplo inventado para aprender tocando. No cuenta en finanzas ni en exportaciones; bórralo cuando quieras.')}</p>
+          </div>
         </div>
       )}
 
@@ -5400,15 +5549,15 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                 type="text"
                 value={aiPortionsPromptModifier}
                 onChange={(e) => setAiPortionsPromptModifier(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && !isGeneratingPortions && handleGeneratePortionsAI()}
+                onKeyDown={(e) => e.key === 'Enter' && !isGeneratingPortions && enLinea && handleGeneratePortionsAI()}
                 placeholder={t('cd_ph', 'Ej. Paciente vegetariano estricto, sin lácteos...')}
                 className="w-full px-2 py-1.5 border border-indigo-200 rounded-md focus:ring-2 focus:ring-indigo-500 text-sm shadow-inner"
               />
             </div>
             <button
               onClick={handleGeneratePortionsAI}
-              disabled={isGeneratingPortions}
-              className="w-full md:w-auto flex items-center justify-center px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700 shadow-sm transition-all text-sm font-bold mt-2 md:mt-0"
+              disabled={isGeneratingPortions || !enLinea}
+              className={`w-full md:w-auto flex items-center justify-center px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700 shadow-sm transition-all text-sm font-bold mt-2 md:mt-0${!enLinea ? ' opacity-50 cursor-not-allowed' : ''}`}
             >
               {isGeneratingPortions ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Sparkles className="w-4 h-4 mr-2" />}
               {t('cd_cuadrar', 'Cuadrar')}
@@ -5430,8 +5579,8 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
               <div className="flex flex-wrap gap-2 items-center">
                 <button
                   onClick={handleGenerateMacrosAI}
-                  disabled={isGeneratingMacros}
-                  className="px-3 py-1.5 text-xs font-black bg-gradient-to-r from-emerald-500 to-teal-600 text-white hover:from-emerald-600 hover:to-teal-700 rounded-lg transition-colors shadow-sm active:scale-95 flex items-center disabled:opacity-70"
+                  disabled={isGeneratingMacros || !enLinea}
+                  className={`px-3 py-1.5 text-xs font-black bg-gradient-to-r from-emerald-500 to-teal-600 text-white hover:from-emerald-600 hover:to-teal-700 rounded-lg transition-colors shadow-sm active:scale-95 flex items-center disabled:opacity-70${!enLinea ? ' opacity-50 cursor-not-allowed' : ''}`}
                   title={t('cd_titulo_ia', 'Calcula los macros ideales usando la Historia Clínica, Observaciones y GET')}
                 >
                   {isGeneratingMacros ? <Loader2 className="w-3 h-3 mr-1.5 animate-spin" /> : <Sparkles className="w-3 h-3 mr-1.5" />}
@@ -5532,15 +5681,15 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                 type="text"
                 value={aiDistributionPromptModifier}
                 onChange={(e) => setAiDistributionPromptModifier(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && !isGeneratingDistribution && handleGenerateDistributionAI()}
+                onKeyDown={(e) => e.key === 'Enter' && !isGeneratingDistribution && enLinea && handleGenerateDistributionAI()}
                 placeholder={t('dist_ph', 'Ej. Cena muy ligera, pan en la mañana...')}
                 className="w-full px-2 py-1.5 border border-amber-200 rounded-md focus:ring-2 focus:ring-amber-500 text-sm shadow-inner"
               />
             </div>
             <button
               onClick={handleGenerateDistributionAI}
-              disabled={isGeneratingDistribution}
-              className="w-full md:w-auto flex items-center justify-center px-4 py-2 bg-amber-600 text-white rounded-md hover:bg-amber-700 shadow-sm transition-all text-sm font-bold mt-2 md:mt-0"
+              disabled={isGeneratingDistribution || !enLinea}
+              className={`w-full md:w-auto flex items-center justify-center px-4 py-2 bg-amber-600 text-white rounded-md hover:bg-amber-700 shadow-sm transition-all text-sm font-bold mt-2 md:mt-0${!enLinea ? ' opacity-50 cursor-not-allowed' : ''}`}
             >
               {isGeneratingDistribution ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Sparkles className="w-4 h-4 mr-2" />}
               {t('dist_distribuir', 'Distribuir')}
@@ -5632,8 +5781,8 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
               </div>
               <button
                 onClick={handleGenerateSupplementsAI}
-                disabled={isGeneratingSupplements}
-                className="flex items-center justify-center px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-bold hover:bg-blue-700 disabled:bg-blue-300 transition-colors shadow-sm w-full md:w-auto shrink-0"
+                disabled={isGeneratingSupplements || !enLinea}
+                className={`flex items-center justify-center px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-bold hover:bg-blue-700 disabled:bg-blue-300 transition-colors shadow-sm w-full md:w-auto shrink-0${!enLinea ? ' opacity-50 cursor-not-allowed' : ''}`}
               >
                 {isGeneratingSupplements ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Sparkles className="w-4 h-4 mr-2" />}
                 {t('menu_calcular_dosis', 'Calcular Dosis (IA)')}
@@ -5701,8 +5850,8 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
 
               <button
                 onClick={handleGenerateMenuAI}
-                disabled={isGeneratingMenu}
-                className="w-full md:w-auto md:h-full flex flex-col items-center justify-center gap-0.5 px-4 py-3 bg-gradient-to-r from-emerald-500 to-teal-600 text-white rounded-xl text-sm font-bold disabled:opacity-70 self-stretch"
+                disabled={isGeneratingMenu || !enLinea}
+                className={`w-full md:w-auto md:h-full flex flex-col items-center justify-center gap-0.5 px-4 py-3 bg-gradient-to-r from-emerald-500 to-teal-600 text-white rounded-xl text-sm font-bold disabled:opacity-70 self-stretch${!enLinea ? ' opacity-50 cursor-not-allowed' : ''}`}
               >
                 <span className="flex items-center">
                   {isGeneratingMenu ? <Loader2 className="w-5 h-5 mr-2 animate-spin" /> : <Sparkles className="w-5 h-5 mr-2" />}
@@ -7194,18 +7343,23 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
           </div>
         )}
 
-        {/* Ronda 8 (punto 10): ventana de DESHACER tras borrar — el
-          registro ya salió de la lista, pero el borrado real espera
-          10 segundos; con este botón regresa sin perder nada. */}
-      {borradoPendiente && (
-        <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-[110] flex items-center gap-3 bg-slate-900 text-white pl-4 pr-2 py-2 rounded-2xl shadow-2xl border border-slate-700 max-w-[92vw]">
-          <span className="text-xs font-bold leading-snug">{t('eliminado_deshacer', 'Registro eliminado.')}</span>
-          <button
-            onClick={deshacerBorrado}
-            className="px-3 py-2 bg-emerald-600 hover:bg-emerald-500 rounded-xl text-xs font-black uppercase tracking-wide transition-colors shrink-0"
-          >
-            {t('deshacer_btn', 'Deshacer')}
-          </button>
+        {/* Ronda 8 (punto 10) + Ronda 9 (punto 3): ventanas de DESHACER
+          tras borrar — una barra por borrado en ventana, cada una con
+          su propio «Deshacer»; el borrado real espera 10 segundos y la
+          ventana sobrevive al cierre de la app. */}
+      {borradosPendientes.length > 0 && (
+        <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-[110] flex flex-col items-center gap-2 max-w-[92vw]">
+          {borradosPendientes.map((b) => (
+            <div key={b.clave} className="flex items-center gap-3 bg-slate-900 text-white pl-4 pr-2 py-2 rounded-2xl shadow-2xl border border-slate-700 max-w-[92vw]">
+              <span className="text-xs font-bold leading-snug truncate">{t('eliminado_deshacer', 'Registro eliminado.')}{b.registro?.nombre || b.registro?.Nombre ? ` ${b.registro.nombre || b.registro.Nombre}` : ''}</span>
+              <button
+                onClick={() => deshacerBorrado(b.clave)}
+                className="px-3 py-2 bg-emerald-600 hover:bg-emerald-500 rounded-xl text-xs font-black uppercase tracking-wide transition-colors shrink-0"
+              >
+                {t('deshacer_btn', 'Deshacer')}
+              </button>
+            </div>
+          ))}
         </div>
       )}
 
@@ -7220,6 +7374,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
               <p className="text-xs text-gray-500 mt-2 font-medium">
                 {t('del_texto', 'Esta acción es permanente y no podrás recuperar los datos de')} <span className="font-black text-red-600">{patientToDelete?.nombre}</span>.
               </p>
+              <p className="text-xs text-gray-400 mt-1.5 font-medium">{t('del_deshacer_nota', 'Podrás deshacerlo durante unos segundos.')}</p>
               <div className="flex gap-3 mt-6">
                 <button
                   onClick={() => { setShowDeleteConfirm(false); setPatientToDelete(null); }}
@@ -7331,7 +7486,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                     {formatExpedienteId(patientToDelete.ID || patientToDelete.id || patientToDelete.registroId)}
                   </span>
                 )}
-                <br />{t('del2_nota', 'Esta acción no se puede deshacer en la base de datos.')}
+                <br />{t('del2_nota', 'Esta acción no se puede deshacer en la base de datos.')} {t('del_deshacer_nota', 'Podrás deshacerlo durante unos segundos.')}
               </p>
               <div className="flex space-x-2">
                 <button
@@ -7496,8 +7651,8 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                         </select>
                         <button
                           onClick={() => handleGenerateWorkoutAI('rapido')}
-                          disabled={isGeneratingWorkout}
-                          className="w-full py-3 bg-emerald-950 text-white rounded-xl text-[10px] font-black uppercase tracking-widest flex items-center justify-center gap-2 hover:bg-emerald-900 transition-colors disabled:opacity-70"
+                          disabled={isGeneratingWorkout || !enLinea}
+                          className={`w-full py-3 bg-emerald-950 text-white rounded-xl text-[10px] font-black uppercase tracking-widest flex items-center justify-center gap-2 hover:bg-emerald-900 transition-colors disabled:opacity-70${!enLinea ? ' opacity-50 cursor-not-allowed' : ''}`}
                         >
                           {isGeneratingWorkout ? <Loader2 size={16} className="animate-spin" /> : <Sparkles size={16} />} {t('rut_crear', 'Crear Plan con IA')}
                         </button>
@@ -7512,8 +7667,8 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                         />
                         <button
                           onClick={() => handleGenerateWorkoutAI('avanzado')}
-                          disabled={isGeneratingWorkout}
-                          className="w-full py-3 bg-emerald-950 text-white rounded-xl text-[10px] font-black uppercase tracking-widest flex items-center justify-center gap-2 hover:bg-emerald-900 transition-colors disabled:opacity-70"
+                          disabled={isGeneratingWorkout || !enLinea}
+                          className={`w-full py-3 bg-emerald-950 text-white rounded-xl text-[10px] font-black uppercase tracking-widest flex items-center justify-center gap-2 hover:bg-emerald-900 transition-colors disabled:opacity-70${!enLinea ? ' opacity-50 cursor-not-allowed' : ''}`}
                         >
                           {isGeneratingWorkout ? <Loader2 size={16} className="animate-spin" /> : <Sparkles size={16} />} {t('rut_generar_especial', 'Generar Especial')}
                         </button>
@@ -8660,7 +8815,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
               {expandedTool === 'labs' && (
                 <div className="p-3 border-t border-gray-100 bg-red-50/30 text-xs space-y-2">
                   <div className="mb-3 flex gap-2">
-                    <label className="flex-1 py-2 bg-red-100 text-red-700 rounded-md font-bold text-center cursor-pointer hover:bg-red-200 transition-colors text-xs flex flex-col justify-center items-center shadow-sm gap-0.5">
+                    <label className={`flex-1 py-2 bg-red-100 text-red-700 rounded-md font-bold text-center cursor-pointer hover:bg-red-200 transition-colors text-xs flex flex-col justify-center items-center shadow-sm gap-0.5${!enLinea ? ' opacity-50 pointer-events-none' : ''}`}>
                       <span className="flex items-center">
                         {isScanningOCR ? <Loader2 className="w-3 h-3 animate-spin mr-1.5" /> : <Scan className="w-3 h-3 mr-1.5" />}
                         {isScanningOCR ? t('labs_escaneando', 'Escaneando...') : t('labs_subir', 'Subir PDF/Foto')}
@@ -8669,7 +8824,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                           avisa antes del toque que necesita internet, con
                           el aviso que reacciona a la conexión real. */}
                       <AvisoInternet />
-                      <input type="file" accept="image/*,.pdf" className="hidden" onChange={handleFileUploadOCR} disabled={isScanningOCR} />
+                      <input type="file" accept="image/*,.pdf" className="hidden" onChange={handleFileUploadOCR} disabled={isScanningOCR || !enLinea} />
                     </label>
                   </div>
                   <div className="grid grid-cols-2 gap-2">
@@ -8690,7 +8845,7 @@ function MainApp({ externoEmail, userId, onLogout }) { // 👈 Asegúrate que di
                     <label className="text-[10px] font-bold text-gray-500">{t('labs_otras', 'Otras notas')}</label>
                     <textarea placeholder={t('labs_ph', 'Valores adicionales...')} value={extras.labs.notas} onChange={(e) => handleExtrasChange('notas', e.target.value, true)} className="mt-1 p-2 border rounded shadow-inner w-full resize-none h-16 bg-white"></textarea>
                   </div>
-                  <button onClick={handleAnalyzeLabsAI} disabled={isAnalyzingLabs} className="w-full py-2 bg-red-600 text-white font-bold rounded border hover:bg-red-700 flex flex-col justify-center items-center transition-colors shadow-sm mt-2 gap-0.5">
+                  <button onClick={handleAnalyzeLabsAI} disabled={isAnalyzingLabs || !enLinea} className={`w-full py-2 bg-red-600 text-white font-bold rounded border hover:bg-red-700 flex flex-col justify-center items-center transition-colors shadow-sm mt-2 gap-0.5${!enLinea ? ' opacity-50 cursor-not-allowed' : ''}`}>
                     <span className="flex items-center">{isAnalyzingLabs ? <Loader2 className="w-3 h-3 animate-spin mr-1.5" /> : <Sparkles className="w-3 h-3 mr-1.5" />} {t('labs_asistente', 'Asistente IA')}</span>
                     <AvisoInternet />
                   </button>
