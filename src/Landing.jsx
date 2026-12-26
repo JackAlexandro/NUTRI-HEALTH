@@ -2,8 +2,9 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   ClipboardList, Ruler, Calculator, Utensils, TrendingUp, Sparkles,
-  Check, MonitorSmartphone, ShieldCheck, Zap, ArrowRight, HeartPulse
+  Check, MonitorSmartphone, ShieldCheck, Zap, ArrowRight, HeartPulse, Mail
 } from 'lucide-react';
+import { SOPORTE_EMAIL, SOPORTE_MAILTO } from './soporte';
 
 // ============================================================================
 // PORTADA PÚBLICA DE NUTRI HEALTH
@@ -66,6 +67,15 @@ const INCLUYE_PLUS = [
   'incp_graficas',
   'incp_whatsapp',
   'incp_preconsulta'
+];
+
+const FAQS = [
+  { q: 'faq1_q', a: 'faq1_a' },
+  { q: 'faq2_q', a: 'faq2_a' },
+  { q: 'faq3_q', a: 'faq3_a' },
+  { q: 'faq4_q', a: 'faq4_a' },
+  { q: 'faq5_q', a: 'faq5_a' },
+  { q: 'faq6_q', a: 'faq6_a' }
 ];
 
 export default function Landing({ onLogin, onRegister }) {
@@ -228,7 +238,9 @@ export default function Landing({ onLogin, onRegister }) {
                 onClick={onRegister}
                 className="mt-auto w-full py-3.5 rounded-full bg-white text-[#006045] font-black hover:bg-emerald-50 transition-all shadow-lg"
               >
-                {t('land_empezar_prueba', 'Empezar prueba gratuita')}
+                {/* Ronda 6 (punto 6): el botón de la tarjeta Plus dice
+                    la verdad — la prueba es del plan Estándar. */}
+                {t('land_prueba_estandar', 'Empezar prueba del plan Estándar')}
               </button>
             </article>
           </div>
@@ -253,6 +265,26 @@ export default function Landing({ onLogin, onRegister }) {
           </p>
           <div className="mt-8 flex items-center justify-center gap-2 text-sm font-bold text-[#006045]">
             <ShieldCheck size={18} /> {t('land_web_protegidos', 'Tus datos y los de tus pacientes, protegidos con tu cuenta personal.')}
+          </div>
+        </div>
+      </section>
+
+      {/* ---------- PREGUNTAS FRECUENTES (ronda 6, punto 7) ---------- */}
+      <section className="py-16 sm:py-20 bg-emerald-50/70">
+        <div className="max-w-3xl mx-auto nh-px">
+          <h2 className="text-3xl sm:text-4xl font-black tracking-tight text-slate-900 mb-10 text-center">
+            {t('faq_titulo', 'Preguntas frecuentes')}
+          </h2>
+          <div className="space-y-3">
+            {FAQS.map(({ q, a }) => (
+              <details key={q} className="group bg-white border border-slate-100 rounded-2xl px-6 py-4 shadow-[0_2px_12px_rgba(0,96,69,0.05)]">
+                <summary className="font-black text-slate-800 cursor-pointer list-none flex items-center justify-between gap-3">
+                  {t(q)}
+                  <span className="text-emerald-600 font-black text-xl leading-none group-open:rotate-45 transition-transform">+</span>
+                </summary>
+                <p className="text-sm sm:text-base text-slate-500 font-medium leading-relaxed mt-3">{t(a)}</p>
+              </details>
+            ))}
           </div>
         </div>
       </section>
@@ -291,6 +323,13 @@ export default function Landing({ onLogin, onRegister }) {
             <a href="/eliminar-cuenta.html" className="hover:text-white transition-colors">{t('land_eliminar', 'Eliminar mi cuenta')}</a>
           </nav>
         </div>
+        {/* Ronda 6 (punto 1): canal de soporte visible en el pie de la
+            portada pública. */}
+        <p className="text-center text-sm font-bold mt-7 nh-px">
+          <Mail size={15} className="inline-block mr-1.5 -mt-0.5 text-emerald-400" />
+          {t('soporte_titulo', '¿Necesitas ayuda?')} {t('soporte_texto', 'Escríbenos y te ayudamos con tu cuenta, tu plan o cualquier duda de la plataforma:')}{' '}
+          <a href={SOPORTE_MAILTO} className="text-white underline underline-offset-2 hover:text-emerald-300 transition-colors">{SOPORTE_EMAIL}</a>
+        </p>
         <p className="text-center text-[11px] font-medium text-emerald-200/50 mt-7 nh-px">
           © {new Date().getFullYear()} {t('land_derechos', 'Nutri Health. Todos los derechos reservados.')}
         </p>
