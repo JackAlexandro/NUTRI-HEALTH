@@ -8742,18 +8742,28 @@ export default function App() {
   // tema GUARDADO en este dispositivo (la preferencia por cuenta que la
   // app guarda como nutri_tema_<userId>): si alguna cuenta de este
   // aparato quedó en oscuro, las pantallas públicas se muestran en
-  // oscuro y no hay salto visual al entrar o salir. Un visitante que
-  // nunca ha entrado no tiene preferencia guardada y ve el tema claro.
+  // oscuro y no hay salto visual al entrar o salir.
+  // Ronda 7 (punto persistente 2): un visitante que nunca ha entrado no
+  // tiene preferencia guardada; en ese caso manda el tema del SISTEMA
+  // (prefers-color-scheme), igual que hace MainApp al iniciar una
+  // cuenta sin preferencia. Con preferencia guardada, esa manda.
   // Con sesión manda el efecto de MainApp (tema de la cuenta activa).
   useEffect(() => {
     if (sessionUser) return;
     let oscuro = false;
+    let hayPreferencia = false;
     try {
       for (let i = 0; i < localStorage.length; i++) {
         const k = localStorage.key(i);
-        if (k && k.startsWith('nutri_tema_') && localStorage.getItem(k) === 'oscuro') { oscuro = true; break; }
+        if (k && k.startsWith('nutri_tema_')) {
+          hayPreferencia = true;
+          if (localStorage.getItem(k) === 'oscuro') { oscuro = true; break; }
+        }
       }
-    } catch (e) { /* sin almacenamiento: tema claro */ }
+    } catch (e) { /* sin almacenamiento: se intenta el tema del sistema */ }
+    if (!hayPreferencia) {
+      try { oscuro = !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches); } catch (e) { oscuro = false; }
+    }
     document.documentElement.classList.toggle('dark', oscuro);
   }, [sessionUser, authView]);
 
