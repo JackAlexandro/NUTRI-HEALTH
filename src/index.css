@@ -91,22 +91,114 @@ body {
 .dark .text-gray-700 { color: #cbd5e1; }
 .dark .text-gray-600 { color: #a9b7c9; }
 .dark .text-gray-500 { color: #93a3ba; }
-.dark .text-gray-400 { color: #7e90a9; }
+.dark .text-gray-400 { color: #8ea1b9; }
 .dark .text-slate-900 { color: #f1f5f9; }
 .dark .text-slate-800 { color: #e8edf5; }
 .dark .text-slate-700 { color: #cbd5e1; }
 .dark .text-slate-600 { color: #a9b7c9; }
 .dark .text-slate-500 { color: #93a3ba; }
-.dark .text-slate-400 { color: #7e90a9; }
+.dark .text-slate-400 { color: #8ea1b9; }
 .dark .text-black { color: #f1f5f9; }
 
+/* Textos de color (corrección de legibilidad, hallazgo de Alex):
+   los tonos 500–950 de cada familia están pensados para fondos claros;
+   sobre las superficies oscuras su contraste caía a 1.0–4.4:1 (ilegible,
+   sobre todo en los chips y paneles con tinte de su propia familia).
+   En oscuro cada familia se aclara a sus tonos 300/400 —mismo matiz,
+   luminancia legible—: todos quedan ≥ 4.5:1 sobre la tarjeta, el fondo
+   y el tinte oscuro de su familia. El tema claro no se toca. */
+.dark .text-emerald-600 { color: #34d399; }
+.dark .text-emerald-700 { color: #6ee7b7; }
+.dark .text-emerald-800 { color: #6ee7b7; }
+.dark .text-emerald-900 { color: #6ee7b7; }
+.dark .text-emerald-950 { color: #6ee7b7; }
+.dark .text-teal-600 { color: #2dd4bf; }
+.dark .text-teal-800 { color: #5eead4; }
+.dark .text-teal-900 { color: #5eead4; }
+.dark .text-amber-600 { color: #fbbf24; }
+.dark .text-amber-700 { color: #fcd34d; }
+.dark .text-amber-800 { color: #fcd34d; }
+.dark .text-amber-900 { color: #fcd34d; }
+.dark .text-amber-950 { color: #fcd34d; }
+.dark .text-red-500 { color: #f87171; }
+.dark .text-red-600 { color: #f87171; }
+.dark .text-red-700 { color: #fca5a5; }
+.dark .text-red-800 { color: #fca5a5; }
+.dark .text-rose-500 { color: #fb7185; }
+.dark .text-rose-700 { color: #fda4af; }
+.dark .text-blue-500 { color: #60a5fa; }
+.dark .text-blue-600 { color: #60a5fa; }
+.dark .text-blue-700 { color: #93c5fd; }
+.dark .text-blue-800 { color: #93c5fd; }
+.dark .text-blue-900 { color: #93c5fd; }
+.dark .text-sky-700 { color: #7dd3fc; }
+.dark .text-sky-800 { color: #7dd3fc; }
+.dark .text-sky-900 { color: #7dd3fc; }
+.dark .text-purple-500 { color: #c084fc; }
+.dark .text-purple-600 { color: #c084fc; }
+.dark .text-purple-700 { color: #d8b4fe; }
+.dark .text-purple-800 { color: #d8b4fe; }
+.dark .text-purple-900 { color: #d8b4fe; }
+.dark .text-indigo-500 { color: #939efb; }
+.dark .text-indigo-600 { color: #939efb; }
+.dark .text-indigo-700 { color: #a5b4fc; }
+.dark .text-indigo-800 { color: #a5b4fc; }
+.dark .text-indigo-900 { color: #a5b4fc; }
+.dark .text-green-600 { color: #4ade80; }
+.dark .text-green-700 { color: #86efac; }
+.dark .text-orange-600 { color: #fb923c; }
+.dark .text-orange-700 { color: #fdba74; }
+.dark .text-orange-800 { color: #fdba74; }
+.dark .text-pink-500 { color: #f472b6; }
+.dark .text-pink-700 { color: #f9a8d4; }
+.dark .text-yellow-800 { color: #fde047; }
+
+/* Superficies claras que la primera capa no repintaba (mismo hallazgo):
+   blancos translúcidos, tintes pastel con alfa y los extremos blancos
+   del degradado de la portada conservaban su valor claro en oscuro,
+   dejando texto claro sobre fondo claro. Se repintan a su equivalente
+   oscuro con la misma lógica de tintes de arriba. */
+.dark .bg-white\/92 { background-color: rgba(11, 18, 32, 0.92); }
+.dark .bg-white\/90 { background-color: rgba(17, 25, 40, 0.92); }
+.dark .bg-white\/80 { background-color: rgba(11, 18, 32, 0.82); }
+.dark .bg-white\/50 { background-color: rgba(255, 255, 255, 0.1); }
+.dark .hover\:bg-white:hover { background-color: rgba(35, 47, 71, 0.95); }
+.dark .from-emerald-50 { --tw-gradient-from: #10231b; }
+.dark .via-white { --tw-gradient-via: #0d1524; }
+.dark .to-white { --tw-gradient-to: #0b1220; }
+.dark .bg-gray-50\/80 { background-color: rgba(21, 29, 46, 0.8); }
+.dark .bg-emerald-50\/70 { background-color: rgba(6, 78, 59, 0.3); }
+.dark .bg-emerald-50\/60 { background-color: rgba(6, 78, 59, 0.26); }
+.dark .bg-emerald-50\/20 { background-color: rgba(6, 78, 59, 0.12); }
+.dark .bg-emerald-100\/50 { background-color: rgba(6, 95, 70, 0.28); }
+.dark .bg-purple-50\/50 { background-color: rgba(88, 28, 135, 0.22); }
+.dark .bg-purple-50\/30 { background-color: rgba(88, 28, 135, 0.16); }
+.dark .bg-purple-100\/50 { background-color: rgba(107, 33, 168, 0.24); }
+.dark .bg-blue-50\/20 { background-color: rgba(30, 58, 138, 0.14); }
+.dark .bg-blue-100\/50 { background-color: rgba(30, 64, 175, 0.26); }
+.dark .bg-amber-50\/30 { background-color: rgba(120, 53, 15, 0.16); }
+.dark .bg-amber-50\/20 { background-color: rgba(120, 53, 15, 0.12); }
+.dark .bg-amber-100\/50 { background-color: rgba(146, 64, 14, 0.26); }
+.dark .bg-red-50\/30 { background-color: rgba(127, 29, 29, 0.16); }
+.dark .bg-rose-50\/30 { background-color: rgba(136, 19, 55, 0.16); }
+.dark .bg-pink-50\/30 { background-color: rgba(157, 23, 77, 0.16); }
+.dark .bg-orange-50\/50 { background-color: rgba(124, 45, 18, 0.22); }
+.dark .bg-indigo-50\/30 { background-color: rgba(49, 46, 129, 0.18); }
+.dark .border-emerald-50 { border-color: rgba(6, 95, 70, 0.55); }
+.dark .border-blue-50 { border-color: rgba(30, 64, 175, 0.5); }
+.dark .border-amber-50 { border-color: rgba(146, 64, 14, 0.5); }
+.dark .border-red-50 { border-color: rgba(153, 27, 27, 0.5); }
+
 /* Bordes neutros */
-.dark .border-gray-50 { border-color: #232f47; }
-.dark .border-gray-100 { border-color: #2a3752; }
-.dark .border-gray-200 { border-color: #334155; }
-.dark .border-gray-300 { border-color: #3d4f6e; }
-.dark .border-slate-100 { border-color: #2a3752; }
-.dark .border-slate-200 { border-color: #334155; }
+/* Bordes neutros: se aclaran un paso respecto a la primera versión del
+   tema — a 1.2–1.5:1 las secciones y tarjetas se fundían entre sí. */
+.dark .border-gray-50 { border-color: #2a3752; }
+.dark .border-gray-100 { border-color: #3a4a6b; }
+.dark .border-gray-200 { border-color: #47597a; }
+.dark .border-gray-300 { border-color: #54688c; }
+.dark .border-slate-100 { border-color: #3a4a6b; }
+.dark .border-slate-200 { border-color: #47597a; }
+.dark .divide-gray-50 > :not([hidden]) ~ :not([hidden]) { border-color: #2a3752; }
 .dark .border-emerald-100 { border-color: rgba(6, 95, 70, 0.55); }
 .dark .border-emerald-200 { border-color: rgba(4, 120, 87, 0.6); }
 
@@ -121,7 +213,7 @@ body {
 }
 .dark input::placeholder,
 .dark textarea::placeholder {
-  color: #64748b;
+  color: #93a3ba;
 }
 .dark option {
   background-color: #1c2536;
