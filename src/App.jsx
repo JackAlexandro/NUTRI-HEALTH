@@ -131,6 +131,14 @@ const SMAE = {
   aceites_cp: { nombre: 'Aceites y grasas c/proteína', energia: 70, prot: 3, lip: 5, hc: 3 },
   azucares_sg: { nombre: 'Azúcares s/grasa', energia: 40, prot: 0, lip: 0, hc: 10 },
   azucares_cg: { nombre: 'Azúcares c/grasa', energia: 85, prot: 0, lip: 5, hc: 10 },
+  // Ronda 15 (punto 4): la tabla canónica SMAE (4ª ed.) trae 19 grupos
+  // y a la app le faltaban los dos últimos: «Bebidas alcohólicas»
+  // (140 kcal, 0/0/20) — sin él no había equivalente honesto para
+  // registrar el consumo de alcohol de un paciente — y «Alimentos
+  // libres de energía» (0/0/0/0, sin efecto numérico). Los 17 grupos
+  // de arriba quedan EXACTOS, sin tocar.
+  bebidas_alcoholicas: { nombre: 'Bebidas alcohólicas', energia: 140, prot: 0, lip: 0, hc: 20 },
+  libres_energia: { nombre: 'Alimentos libres de energía', energia: 0, prot: 0, lip: 0, hc: 0 },
 };
 
 // URLS POR DEFECTO PARA GOOGLE SHEETS Y APPS SCRIPT
@@ -199,21 +207,29 @@ const navItems = [
 // subestimaba el % de grasa en ~6.1 puntos (24.5 % contra 30.6 %
 // ajustado por edad) y en una mujer de 35 en ~2.0 puntos.
 // Grupos: [17–19, 20–29, 30–39, 40–49, 50+].
+// Ronda 15 (punto 1): la tabla canónica de 1974 trae además una fila
+// propia para MENORES DE 17 años (M: 1.1533/0.0643; F: 1.1369/0.0598)
+// que la app no tenía: todo menor de 20 caía en la banda 17–19 y su
+// % de grasa salía bajo de más (varón de 16, Σ37 mm: 15.57 % contra
+// 20.32 % canónico). La fila «<17» va PRIMERA en cada arreglo y las
+// demás bandas quedan intactas, en el mismo orden de siempre.
 const TABLA_DURNIN_WOMERSLEY = {
-  Masculino: [[1.1620, 0.0630], [1.1631, 0.0632], [1.1422, 0.0544], [1.1620, 0.0700], [1.1715, 0.0779]],
-  Femenino: [[1.1549, 0.0678], [1.1599, 0.0717], [1.1423, 0.0632], [1.1333, 0.0612], [1.1339, 0.0645]]
+  Masculino: [[1.1533, 0.0643], [1.1620, 0.0630], [1.1631, 0.0632], [1.1422, 0.0544], [1.1620, 0.0700], [1.1715, 0.0779]],
+  Femenino: [[1.1369, 0.0598], [1.1549, 0.0678], [1.1599, 0.0717], [1.1423, 0.0632], [1.1333, 0.0612], [1.1339, 0.0645]]
 };
 const grupoEdadDW = (edad) => {
   const e = parseFloat(edad);
-  // Sin edad válida no hay grupo que elegir: se usa el de 20–29 (la
-  // pantalla de resultados ya pide capturar la edad en Historia
-  // Clínica para ver la composición).
-  if (!Number.isFinite(e) || e <= 0) return 1;
-  if (e < 20) return 0;
-  if (e < 30) return 1;
-  if (e < 40) return 2;
-  if (e < 50) return 3;
-  return 4;
+  // Sin edad válida no hay grupo que elegir: se usa el de 20–29 SOLO
+  // como respaldo interno de esta función — desde la ronda 15 la
+  // composición sin edad NO se presenta ni se guarda como resultado
+  // (ver `valida` en bodyComp): la edad es un insumo obligatorio.
+  if (!Number.isFinite(e) || e <= 0) return 2;
+  if (e < 17) return 0;
+  if (e < 20) return 1;
+  if (e < 30) return 2;
+  if (e < 40) return 3;
+  if (e < 50) return 4;
+  return 5;
 };
 export const densidadDurninWomersley = (genero, edad, sumaPliegues) => {
   const tabla = genero === 'Masculino' ? TABLA_DURNIN_WOMERSLEY.Masculino : TABLA_DURNIN_WOMERSLEY.Femenino;
@@ -2067,6 +2083,11 @@ function MainApp({ externoEmail, userId, onLogout }) {
   // Ronda 4 (punto 4): la app abre en «Inicio», no en el formulario.
   const [activeTab, setActiveTab] = useState('inicio');
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  // Ronda 15 (punto 3): lo secundario del pie del menú (idioma, tema,
+  // ayuda, exportar, PDF, recetario, biblioteca) vive agrupado en
+  // «Más opciones», plegado por omisión; lo de diario (Guardar, Nuevo
+  // Paciente, Bloquear, Cerrar sesión) queda siempre a la vista.
+  const [showMasOpciones, setShowMasOpciones] = useState(false);
   const [isRightDrawerOpen, setIsRightDrawerOpen] = useState(false);
   const [expandedTool, setExpandedTool] = useState(null);
   const [showWorkoutModal, setShowWorkoutModal] = useState(false);
@@ -2694,9 +2715,20 @@ function MainApp({ externoEmail, userId, onLogout }) {
     // defecto). Si falta algo, `valida` es false y la app muestra y
     // guarda «sin capturar» en vez de un 0.0 % fabricado. Con los
     // insumos completos el cálculo es exactamente el de siempre.
-    const valida = sumaPliegues > 0 && peso > 0 && (patient.genero === 'Masculino' || patient.genero === 'Femenino');
+    // Ronda 15 (punto 2): la EDAD también es insumo obligatorio —
+    // Durnin-Womersley elige sus coeficientes POR grupo de edad, y sin
+    // edad la app calculaba y guardaba el % de grasa EN SILENCIO con
+    // la banda 20–29 (una paciente de 52 sin edad: 33.66 % en vez de
+    // 39.54 %). Ahora, sin edad válida no hay resultado: `valida` es
+    // false, la pantalla muestra «—» con el aviso específico
+    // (`faltaEdad`) y lo guardado queda «sin capturar», igual que en
+    // pantalla y en el PDF, que leen esta misma bandera.
+    const edadNum = parseFloat(patient.edad);
+    const edadValida = Number.isFinite(edadNum) && edadNum > 0;
+    const valida = sumaPliegues > 0 && peso > 0 && edadValida && (patient.genero === 'Masculino' || patient.genero === 'Femenino');
+    const faltaEdad = sumaPliegues > 0 && peso > 0 && (patient.genero === 'Masculino' || patient.genero === 'Femenino') && !edadValida;
 
-    return { densidad, siriFat, fatMass, leanMass, sumaPliegues, valida };
+    return { densidad, siriFat, fatMass, leanMass, sumaPliegues, valida, faltaEdad };
   }, [antropo, patient.genero, patient.peso, patient.edad]);
 
   // CALCULO ISAK
@@ -4772,7 +4804,7 @@ function MainApp({ externoEmail, userId, onLogout }) {
     - Carbohidratos: ${targets.hcG.toFixed(1)} g
 
     Devuelve un objeto JSON donde las claves son EXACTAMENTE los IDs mencionados abajo y los valores son la cantidad de porciones (usa números enteros o terminados en .5).
-    IDs válidos: verduras, frutas, cereales_sg, cereales_cg, leguminosas, aoa_mbg, aoa_bg, aoa_mg, aoa_ag, leche_des, leche_semi, leche_entera, leche_azucar, aceites_sp, aceites_cp, azucares_sg, azucares_cg.
+    IDs válidos: verduras, frutas, cereales_sg, cereales_cg, leguminosas, aoa_mbg, aoa_bg, aoa_mg, aoa_ag, leche_des, leche_semi, leche_entera, leche_azucar, aceites_sp, aceites_cp, azucares_sg, azucares_cg, bebidas_alcoholicas, libres_energia.
     
     Asegúrate que al multiplicar las porciones por el aporte de cada grupo, la suma total se acerque lo más posible (95-105%) a los macros objetivo. Prioriza alimentos saludables habituales en ${location}.`;
 
@@ -5411,7 +5443,13 @@ function MainApp({ externoEmail, userId, onLogout }) {
                   <span className="text-xs font-bold uppercase">{t('res_masa_magra', 'Masa Magra')}</span>
                   <span className="text-xl font-black">{!bodyComp.valida ? '—' : `${bodyComp.leanMass.toFixed(1)}kg`}</span>
                 </div>
-                {(!bodyComp.valida || faltanDatosBase) && (
+                {bodyComp.faltaEdad ? (
+                  /* Ronda 15 (punto 2): cuando el ÚNICO insumo que falta
+                     es la edad, el aviso lo dice en voz alta y por su
+                     nombre — la composición no se calcula con una banda
+                     supuesta; se captura la edad y aparece el resultado. */
+                  <p className="text-xs font-bold text-amber-100 bg-amber-500/25 border border-amber-200/40 rounded-xl px-3 py-2 text-center leading-snug">{t('res_falta_edad', 'Falta la edad: sin ella NO se calcula la composición corporal, porque Durnin-Womersley usa los coeficientes de tu grupo de edad y no se asume ninguno. Captura la edad en Historia Clínica para ver estos resultados.')}</p>
+                ) : (!bodyComp.valida || faltanDatosBase) && (
                   <p className="text-xs font-bold text-emerald-50/90 text-center leading-snug">{t('res_faltan', 'Captura peso y los 4 pliegues de Siri en esta pestaña (y edad, talla y género en Historia Clínica) para ver los resultados. Sin género no se calcula: no se asume ninguno.')}</p>
                 )}
                 {/* Ronda 5 (puntos 1 y 13): la nota ya no declara una
@@ -5419,7 +5457,7 @@ function MainApp({ externoEmail, userId, onLogout }) {
                     usa la tabla de Durnin-Womersley POR GRUPO DE EDAD.
                     Y va a 12 px: es información clínica, no letra legal. */}
                 <p className="text-xs text-emerald-50/80 text-center leading-snug border-t border-white/15 pt-2">
-                  {t('nota_durnin', 'Nota: la densidad corporal se calcula con Durnin-Womersley usando los coeficientes de tu grupo de edad (17–19, 20–29, 30–39, 40–49 o 50 años y más) y la ecuación de Siri para el % de grasa.')}
+                  {t('nota_durnin', 'Nota: la densidad corporal se calcula con Durnin-Womersley usando los coeficientes de tu grupo de edad (menores de 17, 17–19, 20–29, 30–39, 40–49 o 50 años y más) y la ecuación de Siri para el % de grasa.')}
                 </p>
               </div>
             </div>
@@ -6527,6 +6565,28 @@ function MainApp({ externoEmail, userId, onLogout }) {
           </nav>
 
           <div className="p-3 border-t border-emerald-700/50 space-y-2 shrink-0">
+            {/* Ronda 15 (punto 3): el pie se rebalancea en dos zonas.
+                ZONA DE DIARIO, siempre visible: Guardar Paciente y
+                Nuevo Paciente arriba, y Bloquear / Cerrar sesión al
+                final. ZONA SECUNDARIA «Más opciones»: un botón siempre
+                visible y rotulado que despliega idioma, tema, Ayuda,
+                Exportar, PDF, Recetario y Biblioteca — plegada por
+                omisión para que lo secundario no compita con lo
+                principal. Nada vuelve a esconderse tras un scroll
+                interno sin señal: desplegar es un toque deliberado en
+                un control etiquetado y la barra sigue siendo UNA sola
+                columna (lo ganado en la ronda 14 se conserva). */}
+            <button onClick={handleSave} disabled={isSaving} className="w-full flex items-center justify-center px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 disabled:bg-emerald-400 rounded-lg transition-colors text-sm font-medium">
+              {isSaving ? <Loader2 className="w-3 h-3 mr-2 animate-spin" /> : <Save className="w-3 h-3 mr-2" />} {isSaving ? t('ui_guardando', 'Guardando...') : t('btn_guardar_paciente', 'Guardar Paciente')}
+            </button>
+            <button onClick={() => setShowNewConfirm(true)} className="w-full flex items-center justify-center px-3 py-1.5 bg-emerald-700 hover:bg-emerald-600 rounded-lg transition-colors text-sm font-medium">
+              <PlusCircle className="w-3 h-3 mr-2" /> {t('ui_nuevo_paciente', 'Nuevo Paciente')}
+            </button>
+            <button type="button" onClick={() => setShowMasOpciones(v => !v)} aria-expanded={showMasOpciones} className="w-full flex items-center justify-center px-3 py-1.5 bg-emerald-900/40 hover:bg-emerald-900/70 border border-emerald-600/40 rounded-lg transition-colors text-[11px] font-bold text-emerald-100">
+              {t('ui_mas_opciones', 'Más opciones')} {showMasOpciones ? <ChevronUp className="w-3.5 h-3.5 ml-1.5" /> : <ChevronDown className="w-3.5 h-3.5 ml-1.5" />}
+            </button>
+            {showMasOpciones && (
+            <div className="space-y-2 animate-in slide-in-from-top-1">
             {/* Ronda 6 (punto 12): acceso rápido a idioma y tema SIN ir
                 a Ajustes — los mismos controles de la configuración,
                 en el pie del menú lateral. */}
@@ -6552,9 +6612,6 @@ function MainApp({ externoEmail, userId, onLogout }) {
               </button>
             </div>
 
-            <button onClick={() => setShowNewConfirm(true)} className="w-full flex items-center justify-center px-3 py-1.5 bg-emerald-700 hover:bg-emerald-600 rounded-lg transition-colors text-sm font-medium">
-              <PlusCircle className="w-3 h-3 mr-2" /> {t('ui_nuevo_paciente', 'Nuevo Paciente')}
-            </button>
             {/* Ronda 4 (punto 12): «Mi Recetario» y la Biblioteca tienen
                 entrada propia en el menú principal; ya no viven solo
                 dentro del cajón de un paciente abierto. */}
@@ -6574,9 +6631,8 @@ function MainApp({ externoEmail, userId, onLogout }) {
                 <BookOpen className="w-3 h-3 mr-1.5" /> {t('btn_biblioteca', 'Biblioteca')}
               </button>
             </div>
-            <button onClick={handleSave} disabled={isSaving} className="w-full flex items-center justify-center px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 disabled:bg-emerald-400 rounded-lg transition-colors text-sm font-medium">
-              {isSaving ? <Loader2 className="w-3 h-3 mr-2 animate-spin" /> : <Save className="w-3 h-3 mr-2" />} {isSaving ? t('ui_guardando', 'Guardando...') : t('btn_guardar_paciente', 'Guardar Paciente')}
-            </button>
+            </div>
+            )}
 
             <button onClick={handleBloquear} className="w-full flex items-center justify-center px-3 py-1.5 mt-2 bg-amber-50 text-amber-700 hover:bg-amber-100 rounded-lg transition-colors text-[11px] font-bold border border-amber-100">
               <Lock className="w-3 h-3 mr-1.5" /> {t('ui_bloquear', 'Bloquear')}
