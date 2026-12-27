@@ -9093,11 +9093,18 @@ function MainApp({ externoEmail, userId, onLogout }) {
 
         {/* SIDEBAR DERECHO (HERRAMIENTAS EXTRA INYECTADAS) */}
         <aside className={`fixed inset-y-0 right-0 w-80 max-w-[88vw] bg-white shadow-2xl border-l border-gray-200 transform transition-transform duration-300 ease-in-out z-40 flex flex-col ${isRightDrawerOpen ? 'translate-x-0' : 'translate-x-full'}`}>
-          <div className="p-4 border-b border-gray-100 flex justify-between items-center bg-gray-50/80 shrink-0">
+          {/* El encabezado es el contexto de posición del panel de
+              suscripción (relative): el panel se ancla al borde derecho
+              del drawer completo, no al botón «Mi plan». Anclarlo al botón
+              (que vive a la izquierda del encabezado) lo hacía desbordar
+              ~131 px a la izquierda del drawer, y al cerrarse el drawer
+              esa rebanada quedaba visible, partida, en el borde derecho
+              de la pantalla (reporte de Alex, 2026-12-27). */}
+          <div className="relative p-4 border-b border-gray-100 flex justify-between items-center bg-gray-50/80 shrink-0">
             <div className="flex items-center text-gray-800 font-black tracking-wide text-sm">
               <Sparkles className="w-4 h-4 mr-2 text-emerald-600" />
               {/* BLOQUE DINÁMICO: GESTIÓN DE SUSCRIPCIÓN */}
-              <div className="relative ml-3">
+              <div className="ml-3">
                 {/* Botón «Mi plan» (ronda 2, N15: antes un círculo «S» sin explicación) */}
                 <button
                   onClick={() => setMostrarInfoTrial(!mostrarInfoTrial)}
@@ -9108,7 +9115,7 @@ function MainApp({ externoEmail, userId, onLogout }) {
 
                 {/* Ventana de información / selección */}
                 {mostrarInfoTrial && (
-                  <div className="absolute top-8 right-0 w-64 bg-white border border-emerald-200 rounded-2xl shadow-2xl p-5 z-50 animate-in fade-in zoom-in-95">
+                  <div className="absolute top-full right-4 mt-2 w-64 max-w-[calc(100%-2rem)] bg-white border border-emerald-200 rounded-2xl shadow-2xl p-5 z-50 animate-in fade-in zoom-in-95">
                     <p className="text-xs font-black text-emerald-900 uppercase tracking-widest mb-2 border-b border-emerald-100 pb-1 text-center">
                       {t('drawer_tu_suscripcion', 'Tu Suscripción')}
                     </p>
