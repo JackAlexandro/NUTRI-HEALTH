@@ -2,7 +2,8 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   ClipboardList, Ruler, Calculator, Utensils, TrendingUp, Sparkles,
-  Check, MonitorSmartphone, ShieldCheck, Zap, ArrowRight, HeartPulse, Mail
+  Check, MonitorSmartphone, ShieldCheck, Zap, ArrowRight, HeartPulse, Mail,
+  Sun, Moon
 } from 'lucide-react';
 import { SOPORTE_EMAIL, SOPORTE_MAILTO, SOPORTE_PLAZO_TEXTO } from './soporte';
 
@@ -88,7 +89,7 @@ const CAPTURAS = [
   { img: '/capturas/agenda.svg', titulo: 'land_dentro_agenda_t', texto: 'land_dentro_agenda_x' }
 ];
 
-export default function Landing({ onLogin, onRegister }) {
+export default function Landing({ onLogin, onRegister, temaOscuro, onCambiarTema }) {
   const { t, i18n } = useTranslation();
   // Ronda 12 (punto 7): la portada también se puede leer en inglés
   // antes de entrar; la elección se guarda en el dispositivo y la
@@ -114,6 +115,21 @@ export default function Landing({ onLogin, onRegister }) {
               <button type="button" onClick={() => cambiarIdioma('es')} className={`px-2.5 py-1 rounded-full text-[11px] font-black transition-all ${i18n.language === 'es' ? 'bg-white text-emerald-800 shadow' : 'text-emerald-700'}`}>ES</button>
               <button type="button" onClick={() => cambiarIdioma('en')} className={`px-2.5 py-1 rounded-full text-[11px] font-black transition-all ${i18n.language === 'en' ? 'bg-white text-emerald-800 shadow' : 'text-emerald-700'}`}>EN</button>
             </div>
+            {/* Ronda 16 (punto 4): el visitante también puede cambiar
+                el tema SIN tener cuenta — antes el único interruptor
+                vivía tras iniciar sesión y la portada se aguantaba en
+                el tema heredado. La elección se guarda como
+                preferencia del aparato y la respeta toda la puerta de
+                entrada (portada y acceso). */}
+            <button
+              type="button"
+              onClick={onCambiarTema}
+              aria-label={temaOscuro ? t('aj_tema_claro', 'Claro') : t('aj_tema_oscuro', 'Oscuro')}
+              title={temaOscuro ? t('aj_tema_claro', 'Claro') : t('aj_tema_oscuro', 'Oscuro')}
+              className="w-9 h-9 shrink-0 flex items-center justify-center rounded-full bg-emerald-50 border border-emerald-600/20 text-emerald-700 hover:bg-emerald-100 transition-all"
+            >
+              {temaOscuro ? <Sun size={16} /> : <Moon size={16} />}
+            </button>
             <button
               onClick={onLogin}
               className="whitespace-nowrap px-2.5 py-2 text-xs min-[480px]:px-3.5 min-[480px]:text-sm sm:px-5 sm:py-2.5 rounded-full font-bold text-[#006045] border-2 border-emerald-600/30 hover:border-emerald-600 hover:bg-emerald-50 transition-all"
@@ -244,7 +260,7 @@ export default function Landing({ onLogin, onRegister }) {
               {t('land_planes_titulo', 'Planes claros, sin sorpresas')}
             </h2>
             <p className="text-slate-500 font-medium text-base sm:text-lg">
-              {t('land_planes_empieza', 'Empieza con')} <strong className="text-[#006045]">{t('land_planes_prueba', '14 días de prueba gratuita')}</strong> {t('land_planes_resto', 'y elige tu plan cuando estés listo. La prueba incluye el plan Estándar; las herramientas Plus se activan al contratar el plan Plus. El pago se realiza dentro de la app, de forma segura con Mercado Pago.')}
+              {t('land_planes_empieza', 'Empieza con')} <strong className="text-[#006045]">{t('land_planes_prueba', '14 días de prueba gratuita')}</strong> {t('land_planes_resto', 'y elige tu plan cuando estés listo. La prueba incluye el plan Estándar; las herramientas Plus se activan al contratar el plan Plus. El pago se realiza de forma segura: en la web, con Mercado Pago; en la app de Android, con Google Play Billing.')}
             </p>
           </div>
 
@@ -278,7 +294,7 @@ export default function Landing({ onLogin, onRegister }) {
                 <Zap size={12} className="fill-current" /> {t('plan_mas_completo', 'Más completo')}
               </span>
               <h3 className="font-black text-xl">Plus</h3>
-              <p className="text-sm font-medium text-emerald-200 mt-1 mb-6">{t('plan_plus_desc', 'Toda la plataforma, sin límites')}</p>
+              <p className="text-sm font-medium text-emerald-200 mt-1 mb-6">{t('plan_plus_desc', 'Todo lo del plan Estándar y las herramientas Plus')}</p>
               <p className="mb-7">
                 <span className="text-5xl font-black">$799</span>
                 <span className="font-bold text-emerald-200"> {t('mxn_mes', 'MXN / mes')}</span>

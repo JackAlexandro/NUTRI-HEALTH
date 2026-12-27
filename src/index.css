@@ -231,6 +231,21 @@ body {
 .dark .hover\:bg-orange-200:hover { background-color: rgba(194, 65, 12, 0.55); }
 .dark .hover\:bg-teal-200:hover { background-color: rgba(15, 118, 110, 0.6); }
 
+/* Hovers y DESHABILITADOS claros que faltaban (ronda 16, punto 3):
+   hover:bg-blue-100, hover:bg-purple-100 y hover:bg-orange-50 saltaban
+   a su fondo claro original al pasar el cursor, y los botones
+   inactivos con disabled:bg-*-300 quedaban como superficies
+   medio-claras sobre el tema oscuro. Se repintan al tinte oscuro de
+   su familia, con la misma lógica de las reglas de arriba. El tema
+   claro no se toca: todo vive tras .dark. */
+.dark .hover\:bg-blue-100:hover { background-color: rgba(30, 64, 175, 0.55); }
+.dark .hover\:bg-purple-100:hover { background-color: rgba(107, 33, 168, 0.5); }
+.dark .hover\:bg-orange-50:hover { background-color: rgba(124, 45, 18, 0.45); }
+.dark .disabled\:bg-blue-300:disabled { background-color: rgba(30, 64, 175, 0.5); }
+.dark .disabled\:bg-emerald-300:disabled { background-color: rgba(6, 95, 70, 0.55); }
+.dark .disabled\:bg-teal-300:disabled { background-color: rgba(15, 118, 110, 0.55); }
+.dark .disabled\:bg-rose-300:disabled { background-color: rgba(136, 19, 55, 0.5); }
+
 /* Bordes neutros */
 /* Bordes neutros: se aclaran un paso respecto a la primera versión del
    tema — a 1.2–1.5:1 las secciones y tarjetas se fundían entre sí. */

@@ -865,7 +865,7 @@ function ComparativaPlanes({ correoUsuario, esContextoPlay }) {
       <div className="border-2 border-emerald-600 bg-emerald-50/60 rounded-2xl p-4 flex flex-col relative">
         <span className="absolute -top-2.5 right-4 bg-amber-400 text-emerald-950 text-[10px] font-black uppercase tracking-widest px-2 py-0.5 rounded-full">{t('plan_mas_completo', 'Más completo')}</span>
         <h3 className="font-black text-emerald-900">Plus</h3>
-        <p className="text-xs font-bold text-emerald-600/70 mb-2">{t('plan_plus_desc', 'Toda la plataforma, sin límites')}</p>
+        <p className="text-xs font-bold text-emerald-600/70 mb-2">{t('plan_plus_desc', 'Todo lo del plan Estándar y las herramientas Plus')}</p>
         <p className="mb-3"><span className="text-2xl font-black text-emerald-900">$799</span> <span className="text-xs font-bold text-emerald-600/70">{t('mxn_mes', 'MXN / mes')}</span></p>
         <ul className="space-y-1.5 mb-4">
           {INCLUYE_PLUS_MURO.map(item => (
@@ -1380,10 +1380,24 @@ const verificarNip = async (userId, nip) => {
 // Ronda 14 (punto 2): la pantalla de bloqueo NO muestra el correo
 // completo de la cuenta (queda a la vista de quien pase frente al
 // aparato del mostrador). Se enmascara: primeras letras + dominio.
+// Ronda 16 (punto 8): el enmascarado se endurece. Con un nombre de
+// usuario de 1 o 2 letras, mostrar «las dos primeras» lo revelaba
+// COMPLETO, y el dominio siempre iba íntegro. Ahora: nombre de 1
+// letra no muestra ninguna; de 2, solo la primera; de 3 o más, las
+// dos primeras. Del dominio solo se ve la primera letra de su
+// primera parte y la extensión final (.com, .mx, .test…):
+// «e2***@g***.com». El dueño sigue reconociendo su cuenta sin que
+// la dirección quede expuesta en el mostrador.
 const enmascararCorreo = (correo) => {
   const partes = String(correo || '').split('@');
   if (partes.length !== 2 || !partes[1]) return '***';
-  return `${partes[0].slice(0, 2)}***@${partes[1]}`;
+  const local = partes[0];
+  const visibleLocal = local.length <= 1 ? '' : local.length === 2 ? local.slice(0, 1) : local.slice(0, 2);
+  const dominioPartes = partes[1].split('.');
+  const dominioVisible = dominioPartes.length > 1
+    ? `${dominioPartes[0].slice(0, 1)}***.${dominioPartes[dominioPartes.length - 1]}`
+    : `${dominioPartes[0].slice(0, 1)}***`;
+  return `${visibleLocal}***@${dominioVisible}`;
 };
 
 // Pantalla de bloqueo: pide el NIP del usuario actual. Tras 5 intentos
@@ -2753,10 +2767,16 @@ function MainApp({ externoEmail, userId, onLogout }) {
     }
 
     if (energySettings.formula === 'harris') {
+      // Ronda 16 (punto 2): coeficientes ORIGINALES de Harris-Benedict
+      // (1919) con 4 decimales. Antes se usaban los redondeados de uso
+      // común (66.5/13.75/5.003/6.75 y 655.1/9.563/1.850/4.676), que
+      // diferían del cálculo canónico en +0.01 a +0.06 kcal por caso:
+      // era la última fórmula que no cerraba al centésimo contra su
+      // fuente.
       if (patient.genero === 'Masculino') {
-        geb = 66.5 + (13.75 * p) + (5.003 * t) - (6.75 * e);
+        geb = 66.4730 + (13.7516 * p) + (5.0033 * t) - (6.7550 * e);
       } else {
-        geb = 655.1 + (9.563 * p) + (1.850 * t) - (4.676 * e);
+        geb = 655.0955 + (9.5634 * p) + (1.8496 * t) - (4.6756 * e);
       }
     } else if (energySettings.formula === 'mifflin') {
       if (patient.genero === 'Masculino') {
@@ -6564,7 +6584,7 @@ function MainApp({ externoEmail, userId, onLogout }) {
             })}
           </nav>
 
-          <div className="p-3 border-t border-emerald-700/50 space-y-2 shrink-0">
+          <div className="p-3 border-t border-emerald-700/50 space-y-2 shrink-0 mt-auto sticky bottom-0 bg-emerald-800 shadow-[0_-8px_16px_-8px_rgba(0,0,0,0.45)]">
             {/* Ronda 15 (punto 3): el pie se rebalancea en dos zonas.
                 ZONA DE DIARIO, siempre visible: Guardar Paciente y
                 Nuevo Paciente arriba, y Bloquear / Cerrar sesión al
@@ -6575,7 +6595,16 @@ function MainApp({ externoEmail, userId, onLogout }) {
                 principal. Nada vuelve a esconderse tras un scroll
                 interno sin señal: desplegar es un toque deliberado en
                 un control etiquetado y la barra sigue siendo UNA sola
-                columna (lo ganado en la ronda 14 se conserva). */}
+                columna (lo ganado en la ronda 14 se conserva).
+                Ronda 16 (punto 7): el pie va FIJO al fondo visible de
+                la barra (mt-auto + sticky bottom-0, con su propio
+                fondo y sombra superior): en pantallas bajas «Bloquear»
+                y «Cerrar sesión» quedan SIEMPRE a la vista sin tener
+                que desplazar la barra entera, y la navegación se
+                desplaza por debajo del pie. La estructura de dos
+                zonas no cambia y no nace ningún cajón interno: la
+                barra sigue siendo una sola columna con un solo
+                desplazamiento. */}
             <button onClick={handleSave} disabled={isSaving} className="w-full flex items-center justify-center px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 disabled:bg-emerald-400 rounded-lg transition-colors text-sm font-medium">
               {isSaving ? <Loader2 className="w-3 h-3 mr-2 animate-spin" /> : <Save className="w-3 h-3 mr-2" />} {isSaving ? t('ui_guardando', 'Guardando...') : t('btn_guardar_paciente', 'Guardar Paciente')}
             </button>
@@ -9353,6 +9382,33 @@ function MainApp({ externoEmail, userId, onLogout }) {
   ); // Cierre del return
 } // Cierre de la función MainApp
 
+// Ronda 16 (punto 4): regla ÚNICA para resolver el tema de las
+// pantallas públicas (portada y acceso) sin sesión, en este orden:
+// 1) la elección expresa del visitante en este aparato
+//    (nutri_tema_dispositivo, la del interruptor de la portada);
+// 2) cualquier preferencia por cuenta guardada en este aparato
+//    (nutri_tema_<userId>, ronda 6);
+// 3) el tema del sistema (prefers-color-scheme, ronda 7).
+// La usan tanto el estado inicial del interruptor como el efecto
+// que aplica la clase `dark`, para que nunca se contradigan.
+function resolverTemaPublico() {
+  try {
+    const delAparato = localStorage.getItem('nutri_tema_dispositivo');
+    if (delAparato === 'oscuro' || delAparato === 'claro') return delAparato === 'oscuro';
+    let oscuro = false;
+    let hayPreferencia = false;
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith('nutri_tema_')) {
+        hayPreferencia = true;
+        if (localStorage.getItem(k) === 'oscuro') { oscuro = true; break; }
+      }
+    }
+    if (hayPreferencia) return oscuro;
+  } catch { /* sin almacenamiento: se intenta el tema del sistema */ }
+  try { return !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches); } catch { return false; }
+}
+
 // --- COMPONENTE RAÍZ ---
 // --- AL FINAL DEL ARCHIVO ---
 export default function App() {
@@ -9362,6 +9418,12 @@ export default function App() {
   const [authView, setAuthView] = useState('landing');
   const [authMode, setAuthMode] = useState('login'); // modo inicial del acceso: 'login' | 'register'
   const [checkingSession, setCheckingSession] = useState(true);
+  // Ronda 16 (punto 4): el tema de las pantallas públicas (portada y
+  // acceso) vive también como estado, para que el interruptor de la
+  // portada lo refleje. Se resuelve UNA sola vez con la misma regla
+  // del efecto de abajo (función resolverTemaPublico) y después solo
+  // cambia con el interruptor.
+  const [oscuroPublico, setOscuroPublico] = useState(resolverTemaPublico);
 
   // Ronda 6 (punto 9): sin sesión, la portada y el acceso respetan el
   // tema GUARDADO en este dispositivo (la preferencia por cuenta que la
@@ -9372,25 +9434,27 @@ export default function App() {
   // tiene preferencia guardada; en ese caso manda el tema del SISTEMA
   // (prefers-color-scheme), igual que hace MainApp al iniciar una
   // cuenta sin preferencia. Con preferencia guardada, esa manda.
+  // Ronda 16 (punto 4): por encima de todo manda la elección EXPRESA
+  // del visitante en este aparato (el interruptor Claro/Oscuro de la
+  // portada, guardada como nutri_tema_dispositivo).
   // Con sesión manda el efecto de MainApp (tema de la cuenta activa).
   useEffect(() => {
     if (sessionUser) return;
-    let oscuro = false;
-    let hayPreferencia = false;
-    try {
-      for (let i = 0; i < localStorage.length; i++) {
-        const k = localStorage.key(i);
-        if (k && k.startsWith('nutri_tema_')) {
-          hayPreferencia = true;
-          if (localStorage.getItem(k) === 'oscuro') { oscuro = true; break; }
-        }
-      }
-    } catch (e) { /* sin almacenamiento: se intenta el tema del sistema */ }
-    if (!hayPreferencia) {
-      try { oscuro = !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches); } catch (e) { oscuro = false; }
-    }
-    document.documentElement.classList.toggle('dark', oscuro);
+    document.documentElement.classList.toggle('dark', resolverTemaPublico());
   }, [sessionUser, authView]);
+
+  // Ronda 16 (punto 4): el interruptor de tema de la portada. Parte
+  // del tema REALMENTE aplicado (la clase en <html>), aplica el
+  // cambio al momento y lo guarda como preferencia DEL APARATO
+  // (nutri_tema_dispositivo), que la regla de arriba respeta por
+  // encima de las preferencias por cuenta de este mismo aparato; la
+  // preferencia propia de cada cuenta no se toca.
+  const cambiarTemaPublico = () => {
+    const nuevo = !document.documentElement.classList.contains('dark');
+    setOscuroPublico(nuevo);
+    document.documentElement.classList.toggle('dark', nuevo);
+    try { localStorage.setItem('nutri_tema_dispositivo', nuevo ? 'oscuro' : 'claro'); } catch { /* sin almacenamiento */ }
+  };
 
   // Ronda 12 (punto 7): sin sesión, la portada y el acceso respetan el
   // idioma guardado en este dispositivo (el del interruptor de la
@@ -9480,6 +9544,8 @@ export default function App() {
       <Landing
         onLogin={() => { setAuthMode('login'); setAuthView('login'); }}
         onRegister={() => { setAuthMode('register'); setAuthView('login'); }}
+        temaOscuro={oscuroPublico}
+        onCambiarTema={cambiarTemaPublico}
       />
     );
   }

@@ -500,7 +500,7 @@ const resources = {
       "land_pie_tagline": "Plataforma profesional para nutriólogos",
       "land_planes_empieza": "Empieza con",
       "land_planes_prueba": "14 días de prueba gratuita",
-      "land_planes_resto": "y elige tu plan cuando estés listo. La prueba incluye el plan Estándar; las herramientas Plus se activan al contratar el plan Plus. El pago se realiza dentro de la app, de forma segura con Mercado Pago.",
+      "land_planes_resto": "y elige tu plan cuando estés listo. La prueba incluye el plan Estándar; las herramientas Plus se activan al contratar el plan Plus. El pago se realiza de forma segura: en la web, con Mercado Pago; en la app de Android, con Google Play Billing.",
       "land_planes_titulo": "Planes claros, sin sorpresas",
       "land_privacidad": "Aviso de privacidad",
       "land_recibes_sub": "Las herramientas reales de tu consulta diaria, integradas en una sola plataforma.",
@@ -617,7 +617,7 @@ const resources = {
       "plan_estandar_desc": "Lo esencial para tu consulta diaria",
       "plan_estandar_visible": "Plan Estándar",
       "plan_mas_completo": "Más completo",
-      "plan_plus_desc": "Toda la plataforma, sin límites",
+      "plan_plus_desc": "Todo lo del plan Estándar y las herramientas Plus",
       "plan_plus_visible": "Plan Plus",
       "plan_prueba": "Prueba gratuita",
       "planes_elige": "Elige el plan que le queda a tu consulta. Al pagar, tu acceso se activa solo, sin refrescar.",
@@ -864,9 +864,9 @@ const resources = {
       "faq1_q": "¿Qué incluye la prueba gratuita?",
       "faq1_a": "La prueba dura 14 días, no pide tarjeta e incluye el plan Estándar completo. Las herramientas Plus (recetario inteligente, rutinas con IA, lectura de laboratorios y más) se activan al contratar el plan Plus.",
       "faq2_q": "¿Cómo y dónde pago mi suscripción?",
-      "faq2_a": "El pago se realiza dentro de la plataforma web, de forma segura con Mercado Pago. Eliges tu plan (Estándar o Plus) y tu acceso se activa en cuanto el pago se confirma.",
+      "faq2_a": "Si contratas desde la web, el pago se realiza dentro de la plataforma, de forma segura con Mercado Pago. Si usas la app de Android, tu suscripción se cobra con Google Play Billing. Eliges tu plan (Estándar o Plus) y tu acceso se activa en cuanto el pago se confirma.",
       "faq3_q": "¿Puedo cancelar cuando quiera?",
-      "faq3_a": "Sí. Puedes cancelar tu suscripción en cualquier momento. Tu cuenta y la información de tus pacientes quedan guardados, y puedes reactivarla cuando lo necesites.",
+      "faq3_a": "Sí. Puedes cancelar tu suscripción en cualquier momento y tu acceso sigue activo hasta que termine el periodo que ya pagaste. Después tu cuenta queda en pausa, pero tu información y la de tus pacientes se conservan en tu cuenta, para que puedas reactivarla cuando quieras sin perder nada. Y si prefieres el borrado definitivo, puedes solicitar la eliminación de tu cuenta y de tus datos en cualquier momento.",
       "faq4_q": "¿Qué pasa con los datos de mis pacientes?",
       "faq4_a": "Tus datos y los de tus pacientes viven en tu cuenta personal, protegidos: solo tú entras con tu correo y contraseña. Además puedes exportar tus registros (Excel o XML) cuando quieras.",
       "faq5_q": "¿Funciona sin internet?",
@@ -1432,7 +1432,7 @@ const resources = {
       "land_pie_tagline": "Professional platform for nutritionists",
       "land_planes_empieza": "Start with",
       "land_planes_prueba": "a 14-day free trial",
-      "land_planes_resto": "and choose your plan when you are ready. The trial includes the Standard plan; Plus tools are activated when you subscribe to the Plus plan. Payment is made securely inside the app with Mercado Pago.",
+      "land_planes_resto": "and choose your plan when you are ready. The trial includes the Standard plan; Plus tools are activated when you subscribe to the Plus plan. Payment is made securely: on the web, with Mercado Pago; in the Android app, with Google Play Billing.",
       "land_planes_titulo": "Clear plans, no surprises",
       "land_privacidad": "Privacy notice",
       "land_recibes_sub": "The real tools of your daily practice, integrated into a single platform.",
@@ -1549,7 +1549,7 @@ const resources = {
       "plan_estandar_desc": "The essentials for your daily practice",
       "plan_estandar_visible": "Standard Plan",
       "plan_mas_completo": "Most complete",
-      "plan_plus_desc": "The whole platform, no limits",
+      "plan_plus_desc": "Everything in the Standard plan plus the Plus tools",
       "plan_plus_visible": "Plus Plan",
       "plan_prueba": "Free trial",
       "planes_elige": "Choose the plan that fits your practice. When you pay, your access is activated automatically, no refresh needed.",
@@ -1796,9 +1796,9 @@ const resources = {
       "faq1_q": "What does the free trial include?",
       "faq1_a": "The trial lasts 14 days, requires no card, and includes the full Standard plan. The Plus tools (smart recipe book, AI workouts, lab reading, and more) are activated when you subscribe to the Plus plan.",
       "faq2_q": "How and where do I pay for my subscription?",
-      "faq2_a": "Payment is made inside the web platform, securely with Mercado Pago. You choose your plan (Standard or Plus) and your access is activated as soon as the payment is confirmed.",
+      "faq2_a": "If you subscribe from the web, payment is made inside the platform, securely with Mercado Pago. If you use the Android app, your subscription is charged through Google Play Billing. You choose your plan (Standard or Plus) and your access is activated as soon as the payment is confirmed.",
       "faq3_q": "Can I cancel whenever I want?",
-      "faq3_a": "Yes. You can cancel your subscription at any time. Your account and your patients' information stay saved, and you can reactivate it whenever you need to.",
+      "faq3_a": "Yes. You can cancel your subscription at any time, and your access stays active until the end of the period you already paid for. After that your account is paused, but your information and your patients' information stay saved in your account, so you can reactivate it whenever you want without losing anything. And if you prefer permanent deletion, you can request the removal of your account and your data at any time.",
       "faq4_q": "What happens to my patients' data?",
       "faq4_a": "Your data and your patients' data live in your personal account, protected: only you sign in with your email and password. You can also export your records (Excel or XML) whenever you want.",
       "faq5_q": "Does it work offline?",
@@ -1878,5 +1878,16 @@ i18n
       escapeValue: false 
     }
   });
+
+// Ronda 16 (punto 9): el atributo `lang` del documento sigue al
+// idioma ACTIVO de la interfaz — antes quedaba fijo en «es» aunque
+// todo el contenido se viera en inglés, con lo que la declaración
+// del documento mentía para accesibilidad y SEO. Se aplica al
+// arrancar y en cada cambio de idioma.
+const aplicarLangDocumento = (lng) => {
+  try { document.documentElement.lang = (lng || 'es').split('-')[0]; } catch { /* sin DOM disponible */ }
+};
+i18n.on('languageChanged', aplicarLangDocumento);
+aplicarLangDocumento(i18n.language);
 
 export default i18n;
