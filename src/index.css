@@ -153,6 +153,32 @@ body {
 .dark .text-pink-700 { color: #f9a8d4; }
 .dark .text-yellow-800 { color: #fde047; }
 
+/* Color de marca como valor arbitrario (ronda 18): la portada usa el
+   verde de marca como valor suelto —text-[#006045] y su variante
+   hover:text-[#006045]— y esa clase no es un nombre de la paleta, así
+   que la capa no la remapeaba: en oscuro esos textos quedaban a
+   1.53–2.44:1 sobre las superficies ya remapeadas (los botones de los
+   planes, el «Crear mi cuenta» final, el «Iniciar sesión», los iconos
+   de las tarjetas). En oscuro pasa al mismo tono claro de los
+   esmeralda con nombre (#6ee7b7: 7.5–12:1 sobre las superficies
+   oscuras). El tema claro no se toca (#006045 sobre blanco = 7.61:1).
+   El fondo de marca bg-[#006045] (tarjeta Plus y pantalla de carga)
+   NO se remapea a propósito: es una superficie de marca constante en
+   ambos temas y su texto blanco/claro da 6.7–7.6:1 en los dos. */
+.dark .text-\[\#006045\] { color: #6ee7b7; }
+.dark .hover\:text-\[\#006045\]:hover { color: #6ee7b7; }
+
+/* Botones de WhatsApp del interior (resto de la app): su fondo es el
+   valor suelto bg-[#25D366] con texto blanco, que la capa tampoco
+   remapeaba (el blanco queda a 1.98:1, el mismo valor que en claro:
+   es el verde de marca de WhatsApp, constante entre temas). Solo en
+   oscuro el fondo pasa a un verde profundo de la misma familia donde
+   el blanco sí pasa (5.41:1; su hover bg-[#1ebd5a], 5.02:1); en claro
+   queda intacto. El título text-[#25D366] del modal no necesita
+   regla: sobre la tarjeta oscura remapeada da 7.74:1. */
+.dark .bg-\[\#25D366\] { background-color: #0b7a43; }
+.dark .hover\:bg-\[\#1ebd5a\]:hover { background-color: #0c8043; }
+
 /* Superficies claras que la primera capa no repintaba (mismo hallazgo):
    blancos translúcidos, tintes pastel con alfa y los extremos blancos
    del degradado de la portada conservaban su valor claro en oscuro,
