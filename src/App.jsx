@@ -6,7 +6,8 @@ import {
   FileSpreadsheet, FileCode,
   TestTube, MessageCircle, Clock, CalendarDays, Calendar, Dumbbell, ChevronDown, ChevronUp, DollarSign, ShoppingCart, Hash, BarChart, ShoppingBag,
   Scan, Tag, Bookmark, FolderOpen, PanelRightOpen, PanelRightClose, Sparkles, WifiOff, Wifi, FlaskConical,
-  Home, Moon, Wallet, Ban, Sprout, PiggyBank, Timer, Wheat, AlertTriangle, CloudUpload, Hourglass, Check
+  Home, Moon, Wallet, Ban, Sprout, PiggyBank, Timer, Wheat, AlertTriangle, CloudUpload, Hourglass, Check,
+  ClipboardList
 } from 'lucide-react';
 
 // Cliente del motor de IA de Google (Gemini)
@@ -30,6 +31,7 @@ export const supabase = createClient(supabaseUrl, supabaseKey);
 
 // Portada pública (landing) para visitantes sin sesión
 import Landing from './Landing.jsx';
+import { GoogleFormsView, GoogleFormsPacienteTool } from './GoogleFormsView.jsx';
 
 // Exportador de registros de pacientes (hoja de cálculo / XML), descarga local
 import { construirFilasPacientes, construirResumenPacientes, construirXmlPacientes, descargarArchivo } from './exportarPacientes.js';
@@ -2263,6 +2265,16 @@ function MainApp({ externoEmail, userId, onLogout }) {
   // --- 8. MODALES, NAVEGACIÓN Y CONFIGURACIÓN ---
   // Ronda 4 (punto 4): la app abre en «Inicio», no en el formulario.
   const [activeTab, setActiveTab] = useState('inicio');
+  // Integración con Google Forms: al volver del consentimiento de Google
+  // la URL trae ?google=conectado|error y la app abre directo la pantalla
+  // de Formularios (la vista lee el mismo parámetro para mostrar su
+  // aviso y limpiarlo de la URL).
+  useEffect(() => {
+    try {
+      const g = new URLSearchParams(window.location.search).get('google');
+      if (g === 'conectado' || g === 'error') setActiveTab('formularios');
+    } catch { /* sin URL disponible */ }
+  }, []);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   // Ronda 15 (punto 3): lo secundario del pie del menú (idioma, tema,
   // ayuda, exportar, PDF, recetario, biblioteca) vive agrupado en
@@ -6833,7 +6845,7 @@ function MainApp({ externoEmail, userId, onLogout }) {
             {/* Ronda 4 (punto 12): «Mi Recetario» y la Biblioteca tienen
                 entrada propia en el menú principal; ya no viven solo
                 dentro del cajón de un paciente abierto. */}
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-3 gap-2">
               <button
                 onClick={() => { if (!hasPlusPlan) { setShowPlusInfo(true); } else { setExpandedTool('recipes'); setIsRightDrawerOpen(true); } setIsMobileMenuOpen(false); }}
                 className="flex items-center justify-center px-2 py-1.5 bg-rose-700/80 hover:bg-rose-600 rounded-lg transition-colors text-[11px] font-bold"
@@ -6847,6 +6859,16 @@ function MainApp({ externoEmail, userId, onLogout }) {
                 title={t('titulo_biblioteca', 'Biblioteca de menús y notas')}
               >
                 <BookOpen className="w-3 h-3 mr-1.5" /> {t('btn_biblioteca', 'Biblioteca')}
+              </button>
+              {/* Integración con Google Forms: su pantalla propia (la
+                  conexión de la cuenta vive DENTRO de esa pantalla, no
+                  a la vista en el menú: regla de «Mi cuenta»). */}
+              <button
+                onClick={() => { setActiveTab('formularios'); setIsMobileMenuOpen(false); }}
+                className="flex items-center justify-center px-2 py-1.5 bg-indigo-700 hover:bg-indigo-600 rounded-lg transition-colors text-[11px] font-bold"
+                title={t('gf_titulo', 'Formularios de Google')}
+              >
+                <ClipboardList className="w-3 h-3 mr-1.5" /> {t('gf_btn', 'Formularios')}
               </button>
             </div>
             </div>
@@ -9082,6 +9104,14 @@ function MainApp({ externoEmail, userId, onLogout }) {
               {activeTab === 'cuadro' && renderCuadroDietosintetico()}
               {activeTab === 'distribucion' && renderDistribucion()}
               {activeTab === 'menu' && renderMenuYNotas()}
+              {activeTab === 'formularios' && (
+                <GoogleFormsView
+                  supabase={supabase}
+                  userId={userId}
+                  historyData={historyData}
+                  onVolver={() => setActiveTab('inicio')}
+                />
+              )}
             </div>
           </div>
         </main>
@@ -9477,6 +9507,21 @@ function MainApp({ externoEmail, userId, onLogout }) {
                 </div>
               )}
             </div>
+
+            {/* TOOL 7B: FORMULARIOS DE GOOGLE (integración completa):
+                enviar al paciente abierto uno de los formularios
+                creados desde la app y ver los envíos anotados en su
+                ficha. La gestión completa vive en su pantalla propia
+                (Más opciones → Formularios). */}
+            <GoogleFormsPacienteTool
+              supabase={supabase}
+              userId={userId}
+              pacienteUid={pacienteUidActual}
+              nombrePaciente={patient.nombre}
+              telefono={extras.phone}
+              codigoPais={extras.countryCode}
+              onAbrirVista={() => { setActiveTab('formularios'); setIsRightDrawerOpen(false); setIsMobileMenuOpen(false); }}
+            />
 
             {/* TOOL 8: MARCAS COMERCIALES */}
             <div className="bg-white border border-gray-200 rounded-xl overflow-hidden shadow-sm">
